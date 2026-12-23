@@ -43,7 +43,7 @@ There's also a machine behind this: my family's old Acer, with a Core 2 Quad Q84
 
 In 2024 I tried. [enan](https://github.com/enricoangelon/enan) stopped at a README and a licence, because a compiler felt too big for one person. AI agents changed that: I design and decide, agents help write and attack the code, and independent tests check it.
 
-The name is mine too: **Enr**ico **Ang**elon. One day it will boot that Acer.
+The name is mine too: **Enr**ico **Ang**elon. One day Enrang will boot that Acer.
 
 ## Why Enrang?
 
