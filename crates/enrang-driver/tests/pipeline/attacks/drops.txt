@@ -1,0 +1,657 @@
+=== question mark while earlier arguments are held
+for (const n of 0..3) { console.log(run(n)); }
+
+private function run(n: int): Result<string> {
+  const s = join3(new T("a"), step(n, 1)?, step(n, 2)?);
+  return Ok(s);
+}
+private function step(n: int, at: int): Result<T> {
+  if (n == at) { return Err(`stop ${at}`); }
+  return Ok(new T(`s${at}`));
+}
+private function join3(a: T, b: T, c: T): string { return `${a.n}${b.n}${c.n}`; }
+private class T {
+  public constructor(public n: string) {}
+  public destructor() { console.log("drop", this.n); }
+}
+--- exit 0
+drop s2
+drop s1
+drop a
+Ok { value: 'as1s2' }
+drop a
+Err { error: 'stop 1' }
+drop s1
+drop a
+Err { error: 'stop 2' }
+
+=== break out of a loop while temporaries are held
+let i = 0;
+while (true) {
+  i += 1;
+  const s = join(new T(`a${i}`), i == 2 ? stop() : new T("b"));
+  console.log(s);
+  if (i == 3) { break; }
+}
+
+function stop(): T { return new T("stop"); }
+
+private function join(a: T, b: T): string { return `${a.n}${b.n}`; }
+private class T {
+  public constructor(public n: string) {}
+  public destructor() { console.log("drop", this.n); }
+}
+--- exit 0
+drop b
+drop a1
+a1b
+drop stop
+drop a2
+a2stop
+drop b
+drop a3
+a3b
+
+=== conditional move in a loop with reinit
+let t = new T("0");
+for (const i of 1..5) {
+  if (i % 2 == 0) {
+    eat(t);
+    t = new T(`r${i}`);
+  }
+  console.log(t.n);
+}
+
+private function eat(t: T): void { console.log("eat", t.n); }
+private class T {
+  public constructor(public n: string) {}
+  public destructor() { console.log("drop", this.n); }
+}
+--- exit 0
+0
+eat 0
+drop 0
+r2
+r2
+eat r2
+drop r2
+r4
+drop r4
+
+=== partial moves out of nested fields by branch
+for (const k of 0..3) { go(k); }
+
+private function go(k: int): void {
+  const p = new P(new Q("a", "b"), "c");
+  if (k == 0) { eat(p.q.a); }
+  if (k == 1) {
+    const { q: { b } } = p;
+    console.log(b);
+  }
+  if (k == 2) {
+    const q = p.q;
+    console.log(q.a);
+  }
+}
+private function eat(s: string): void { console.log("eat", s); }
+private class Q {
+  public constructor(public a: string, public b: string) {}
+}
+private class P {
+  public constructor(public q: Q, public c: string) {}
+}
+--- EN0601@11
+
+=== move out of an enum payload by arm
+for (const k of 0..3) { go(k); }
+
+private function go(k: int): void {
+  const e =
+    k == 0
+      ? E.A { s: "one".repeat(3), n: "x".repeat(2) }
+      : k == 1 ? E.B { b: new Box("two".repeat(2)) } : E.C;
+  match (e) {
+    E.A => {
+      eat(e.s);
+      console.log(e.n);
+    },
+    E.B => {
+      const s = e.b.unbox();
+      console.log(s);
+    },
+    E.C => console.log("c"),
+  }
+}
+private enum E {
+  A { s: string, n: string },
+  B { b: Box<string> },
+  C,
+}
+private function eat(s: string): void { console.log("eat", s); }
+--- exit 0
+eat oneoneone
+xx
+twotwo
+c
+
+=== coalesce moves one side only
+for (const k of 0..2) {
+  let a: T | null = k == 0 ? new T("a") : null;
+  const r = a ?? new T("b");
+  console.log(r.n);
+}
+
+private class T {
+  public constructor(public n: string) {}
+  public destructor() { console.log("drop", this.n); }
+}
+--- exit 0
+a
+drop a
+b
+drop b
+
+=== coalesce of a field then use of the rest
+const p = new P(new T("x"), new T("y"));
+const r = p.a ?? new T("z");
+console.log(r.n, p.b.n);
+
+private class T {
+  public constructor(public n: string) {}
+  public destructor() { console.log("drop", this.n); }
+}
+private class P {
+  public a: T | null;
+  public b: T;
+  public constructor(a: T, b: T) {
+    this.a = a;
+    this.b = b;
+  }
+}
+--- exit 0
+x y
+drop x
+drop y
+
+=== ternary with moves of the same local in both arms
+for (const k of 0..2) {
+  const t = new T("t");
+  const u = new T("u");
+  const r = k == 0 ? t : u;
+  console.log(r.n);
+}
+
+private class T {
+  public constructor(public n: string) {}
+  public destructor() { console.log("drop", this.n); }
+}
+--- exit 0
+t
+drop t
+drop u
+u
+drop u
+drop t
+
+=== short-circuit right operand moves
+for (const k of 0..2) {
+  const t = new T("t");
+  if (k == 0 && eat(t)) { console.log("yes"); }
+  console.log("end");
+}
+
+private function eat(t: T): bool {
+  console.log("eat", t.n);
+  return true;
+}
+private class T {
+  public constructor(public n: string) {}
+  public destructor() { console.log("drop", this.n); }
+}
+--- exit 0
+eat t
+drop t
+yes
+end
+end
+drop t
+
+=== owned loop left by break return and question mark
+for (const k of 0..4) { console.log(go(k)); }
+
+private function go(k: int): Result<int> {
+  const xs = [new T("a"), new T("b"), new T("c")];
+  for (const x of xs) {
+    if (k == 0 && x.n == "b") { break; }
+    if (k == 1 && x.n == "b") { return Ok(1); }
+    if (k == 2 && x.n == "b") { fail()?; }
+    console.log("see", x.n);
+  }
+  return Ok(0);
+}
+private function fail(): Result<void> { return Err("failed"); }
+private class T {
+  public constructor(public n: string) {}
+  public destructor() { console.log("drop", this.n); }
+}
+--- exit 0
+see a
+drop a
+drop b
+drop c
+Ok { value: 0 }
+see a
+drop a
+drop b
+drop c
+Ok { value: 1 }
+see a
+drop a
+drop b
+drop c
+Err { error: 'failed' }
+see a
+drop a
+see b
+drop b
+see c
+drop c
+Ok { value: 0 }
+
+=== owned loop that moves its binding
+const xs = [new T("a"), new T("b"), new T("c")];
+let out: T[] = [];
+for (const x of xs) {
+  if (x.n != "b") { out.push(x); }
+}
+console.log(out.length());
+
+private class T {
+  public constructor(public n: string) {}
+  public destructor() { console.log("drop", this.n); }
+}
+--- exit 0
+drop b
+2
+drop c
+drop a
+
+=== owned loop inside an owned loop
+const g = [[new T("a"), new T("b")], [new T("c")]];
+outer: for (const row of g) {
+  for (const t of row) {
+    if (t.n == "a") { continue outer; }
+    console.log("see", t.n);
+  }
+}
+
+private class T {
+  public constructor(public n: string) {}
+  public destructor() { console.log("drop", this.n); }
+}
+--- exit 0
+drop a
+drop b
+see c
+drop c
+
+=== constructor that fails between fields
+for (const k of 0..2) {
+  const r = P.make(k);
+  console.log(r);
+}
+
+private class P {
+  private constructor(public a: T, public b: T) {}
+  public static make(k: int): Result<P> {
+    return Ok(new P(new T("a"), k == 0 ? mk()? : new T("b")));
+  }
+}
+private function mk(): Result<T> { return Err("no"); }
+private class T {
+  public constructor(public n: string) {}
+  public destructor() { console.log("drop", this.n); }
+}
+--- exit 0
+drop a
+Err { error: 'no' }
+Ok { value: P { a: T { n: 'a' }, b: T { n: 'b' } } }
+drop b
+drop a
+
+=== constructor returning early after assignments
+const a = new P(true);
+const b = new P(false);
+console.log(a.a.n, b.a.n);
+
+private class P {
+  public a: T = new T("default a");
+  public b: T;
+  public constructor(early: bool) {
+    this.b = new T("b");
+    if (early) { return; }
+    this.a = new T("late a");
+  }
+}
+private class T {
+  public constructor(public n: string) {}
+  public destructor() { console.log("drop", this.n); }
+}
+--- exit 0
+drop default a
+default a late a
+drop b
+drop late a
+drop b
+drop default a
+
+=== move method that moves one field out
+const p = new P(new T("a"), new T("b"));
+const a = p.takeA();
+console.log(a.n);
+
+private class P {
+  public constructor(private a: T, private b: T) {}
+  public move takeA(): T { return this.a; }
+}
+private class T {
+  public constructor(public n: string) {}
+  public destructor() { console.log("drop", this.n); }
+}
+--- exit 0
+drop b
+a
+drop a
+
+=== move method with a branch
+for (const k of 0..2) {
+  const p = new P(new T("a"), new T("b"));
+  const a = p.either(k == 0);
+  console.log(a.n);
+}
+
+private class P {
+  public constructor(private a: T, private b: T) {}
+  public move either(first: bool): T {
+    if (first) { return this.a; }
+    return this.b;
+  }
+}
+private class T {
+  public constructor(public n: string) {}
+  public destructor() { console.log("drop", this.n); }
+}
+--- exit 0
+drop b
+a
+drop a
+drop a
+b
+drop b
+
+=== assignment drops the old value after the new is made
+let t = new T("old");
+t = make(&t);
+console.log(t.n);
+
+private function make(t: &T): T {
+  console.log("make from", t.n);
+  return new T("new");
+}
+private class T {
+  public constructor(public n: string) {}
+  public destructor() { console.log("drop", this.n); }
+}
+--- exit 0
+make from old
+drop old
+new
+drop new
+
+=== field assignment through a box chain
+let n: Box<Node> | null = new Box(new Node(1, new Box(new Node(2, null))));
+if (n != null) {
+  n.next = n.next?.clone();
+  n.next = null;
+  console.log(n.v);
+}
+n = null;
+
+private class Node {
+  public constructor(public v: i64, public next: Box<Node> | null) {}
+  public destructor() { console.log("drop", this.v); }
+  public clone(): Node { return new Node(this.v + 10, null); }
+}
+--- exit 0
+drop 2
+drop 12
+1
+drop 1
+
+=== list popped by moving next out
+let head: Box<Node> | null = null;
+for (const i of 0..4) { head = new Box(new Node(`n${i}`.repeat(2), head)); }
+while (head != null) {
+  const node = head.unbox();
+  console.log(node.v);
+  head = node.next;
+}
+
+private class Node {
+  public constructor(public v: string, public next: Box<Node> | null) {}
+}
+--- exit 0
+n3n3
+n2n2
+n1n1
+n0n0
+
+=== list reversed in place
+let head: Box<Node> | null = null;
+for (const i of 0..4) { head = new Box(new Node(`n${i}`, head)); }
+let done: Box<Node> | null = null;
+while (head != null) {
+  const next = head.next;
+  head.next = done;
+  done = head;
+  head = next;
+}
+console.log(done);
+
+private class Node {
+  public constructor(public v: string, public next: Box<Node> | null) {}
+}
+--- EN0605@5
+
+=== dispose in a branch and at scope end
+for (const k of 0..2) {
+  const t = new T(`t${k}`);
+  if (k == 0) { dispose(t); }
+  console.log("end", k);
+}
+
+private class T {
+  public constructor(public n: string) {}
+  public destructor() { console.log("drop", this.n); }
+}
+--- exit 0
+drop t0
+end 0
+end 1
+drop t1
+
+=== temp in a while condition
+let n = 0;
+while (ok(&new T(`c${n}`)) && n < 2) {
+  console.log("body", n);
+  n += 1;
+}
+
+private function ok(t: &T): bool { return t.n != "zz"; }
+private class T {
+  public constructor(public n: string) {}
+  public destructor() { console.log("drop", this.n); }
+}
+--- exit 0
+drop c0
+body 0
+drop c1
+body 1
+drop c2
+
+=== temp held by a borrowing result in an expression statement
+console.log(new T("x").name(), new T("y").name());
+
+private class T {
+  public constructor(public n: string) {}
+  public name(): &string { return &this.n; }
+  public destructor() { console.log("drop", this.n); }
+}
+--- exit 0
+x y
+drop y
+drop x
+
+=== optional chain on an owned temp
+const t = make(true);
+const r = t?.n;
+console.log(r);
+
+private function make(b: bool): T | null { return b ? new T("abc") : null; }
+private class T {
+  public constructor(public n: string) {}
+  public destructor() { console.log("drop", this.n); }
+}
+--- exit 0
+abc
+drop abc
+
+=== tuple with one part moved by branch
+for (const k of 0..2) {
+  const p: [T, T] = [new T("a"), new T("b")];
+  if (k == 0) {
+    const q = p[0];
+    console.log("took", q.n);
+  }
+  console.log("end");
+}
+
+private class T {
+  public constructor(public n: string) {}
+  public destructor() { console.log("drop", this.n); }
+}
+--- exit 0
+took a
+drop a
+end
+drop b
+end
+drop b
+drop a
+
+=== result payload moved by the question mark in a loop
+console.log(all(3));
+console.log(all(1));
+
+private function all(stop: int): Result<T[]> {
+  let out: T[] = [];
+  for (const i of 0..3) { out.push(one(i, stop)?); }
+  return Ok(out);
+}
+private function one(i: int, stop: int): Result<T> {
+  if (i == stop) { return Err("stop"); }
+  return Ok(new T(`t${i}`));
+}
+private class T {
+  public constructor(public n: string) {}
+  public destructor() { console.log("drop", this.n); }
+}
+--- exit 0
+Ok { value: [T { n: 't0' }, T { n: 't1' }, T { n: 't2' }] }
+drop t2
+drop t1
+drop t0
+drop t0
+Err { error: 'stop' }
+
+=== array of boxes of a base sorted and truncated
+let xs: Box<B>[] = [new Box(new D("c")), new Box(new B("a")), new Box(new D("b"))];
+xs.sortBy((a, b) => a.k.compare(&b.k));
+console.log(xs);
+xs.truncate(1);
+console.log(xs.length());
+
+private class B {
+  public constructor(public k: string) {}
+  public destructor() { console.log("~", this.k); }
+}
+private class D extends B {
+  public extra: string = "e".repeat(3);
+  public constructor(k: string) { super(k); }
+}
+--- exit 0
+[B { k: 'a' }, D { k: 'b', extra: 'eee' }, D { k: 'c', extra: 'eee' }]
+~ c
+~ b
+1
+~ a
+
+=== replace returns the old and drops nothing
+import { mem } from "core";
+let t: T | null = new T("a");
+const old = mem.replace(&t, null);
+console.log(old?.n, t == null);
+let u = new T("u");
+const was = mem.replace(&u, new T("v"));
+console.log(was.n, u.n);
+
+private class T {
+  public constructor(public n: string) {}
+  public destructor() { console.log("drop", this.n); }
+}
+--- exit 0
+a true
+u v
+drop u
+drop v
+drop a
+
+=== closure result moved into an array and a reduce over owned
+const xs = [1, 2, 3];
+const ts = xs.map(x => new T(`t${x}`));
+const s = ts.reduce("".toString(), (acc, t) => acc + t.n);
+console.log(s);
+const few = ["aa", "b", "cc"].filter(w => w.length() > 1);
+console.log(few);
+
+private class T {
+  public constructor(public n: string) {}
+  public destructor() { console.log("drop", this.n); }
+}
+--- exit 0
+t1t2t3
+['aa', 'cc']
+drop t3
+drop t2
+drop t1
+
+=== match on a tuple of owned values keeps drops right
+for (const k of 0..2) {
+  const r: Result<T> = k == 0 ? Ok(new T("o")) : Err("bad");
+  match (r) {
+    Result.Ok => {
+      const t = r.value;
+      console.log("moved", t.n);
+    },
+    Result.Err => console.log(r.error),
+  }
+}
+
+private class T {
+  public constructor(public n: string) {}
+  public destructor() { console.log("drop", this.n); }
+}
+--- exit 0
+moved o
+drop o
+bad

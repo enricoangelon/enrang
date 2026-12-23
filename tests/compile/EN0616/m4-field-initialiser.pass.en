@@ -1,0 +1,12 @@
+// SPEC 4.3: a field's initialiser is checked as an assignment in a constructor is, also where the class declares none
+console.log(new Plain().get(), new Written().get());
+
+private class Plain {
+  private t: readonly &string = "x";
+  public get(): readonly &string { return this.t; }
+}
+private class Written {
+  private t: readonly &string = "x";
+  public constructor() {}
+  public get(): readonly &string { return this.t; }
+}

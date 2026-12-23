@@ -1,0 +1,6 @@
+const r = find(1);
+console.log(r.cents); //~ EN0303 "has no member `cents`"
+console.log(find(2)?.cents); //~ EN0303 "has no member `cents`"
+console.log(r.dollars); //~ EN0303 "has no member `dollars`"
+
+private function find(id: i64): Result<{ cents: i64 }> { return Ok({ cents: id }); }

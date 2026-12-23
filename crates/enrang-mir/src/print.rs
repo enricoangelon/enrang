@@ -12,7 +12,8 @@ use std::fmt::Write as _;
 use enrang_base::Idx;
 use enrang_hir::{
     AluOp, CastKind, ConstTree, ConstValue, ConvKind, DefId, Fact, FieldIdx, FnRef, IntrinsicKind,
-    ItemPath, ModulePath, PathStep, Perm, Reason, RecordKind, Repr, Tcx, Ty, TyKind, VariantIdx,
+    ItemPath, ModulePath, ParamId, PathStep, Perm, Reason, RecordKind, Repr, Tcx, Ty, TyKind,
+    VariantIdx, quote,
 };
 
 use crate::body::{
@@ -44,7 +45,12 @@ pub fn print_module<'a>(tcx: &Tcx, bodies: impl IntoIterator<Item = &'a Body>) -
         .find_map(|b| owner_module(tcx, b.owner))
         .unwrap_or(ModulePath::new(DEFAULT_MODULE));
     bodies.sort_by_cached_key(|b| owner_key(tcx, b.owner));
-    let p = Printer { tcx, module };
+    let p = Printer {
+        tcx,
+        module,
+        scope: None,
+        contracts: true,
+    };
     let mut out = String::new();
     let target: &str = &tcx.target().name;
     if target != DEFAULT_TARGET {
@@ -63,69 +69,51 @@ pub fn print_module<'a>(tcx: &Tcx, bodies: impl IntoIterator<Item = &'a Body>) -
     out
 }
 
+/// Prints a function's or an arrow's body as an interface file stores it
+/// (ARCHITECTURE 6.8): no declarations and no contract, types spelled so that they
+/// read back against a `Tcx` that already has the module's declarations
+/// ([`parse_stored_bodies`](crate::parse_stored_bodies)).
+pub fn print_stored_body(tcx: &Tcx, b: &Body) -> String {
+    let sig = b.owner.def(tcx).and_then(|d| tcx.sig_opt(d));
+    let params = sig.map_or_else(Vec::new, |s| tcx.all_params(s.generics));
+    let module = owner_module(tcx, b.owner).unwrap_or(ModulePath::new(DEFAULT_MODULE));
+    let p = Printer::stored(tcx, module, params);
+    let mut out = String::new();
+    p.body(b, &mut out);
+    out
+}
+
 /// The module whose items a body's owner belongs to.
 fn owner_module(tcx: &Tcx, owner: BodyOwner) -> Option<ModulePath> {
-    let of_hir = |o: enrang_hir::BodyOwner| match o {
-        enrang_hir::BodyOwner::Fn(d)
-        | enrang_hir::BodyOwner::Const(d)
-        | enrang_hir::BodyOwner::Test(d) => tcx.def(d).path.module,
-        enrang_hir::BodyOwner::Statements(m) => tcx.module(m).path,
-    };
-    match owner {
-        BodyOwner::Fn(d) | BodyOwner::Test(d) => Some(tcx.def(d).path.module),
-        BodyOwner::Statements(m) => Some(tcx.module(m).path),
-        BodyOwner::Arrow(parent, _) => Some(of_hir(parent)),
-        BodyOwner::Shim(_) => None,
+    match owner.def(tcx) {
+        Some(d) => Some(tcx.def(d).path.module),
+        None => owner.module(tcx).map(|m| tcx.module(m).path),
     }
 }
 
-/// Owner order (plan b.6): the statements body and its arrows first, then by
-/// path, an arrow after its parent by `ArrowId`, shims last by their text.
-fn owner_key(tcx: &Tcx, owner: BodyOwner) -> (u8, Option<ItemPath>, u32, String) {
-    let parent = |o: enrang_hir::BodyOwner| match o {
-        enrang_hir::BodyOwner::Fn(d)
-        | enrang_hir::BodyOwner::Const(d)
-        | enrang_hir::BodyOwner::Test(d) => (1, Some(tcx.def(d).path.clone())),
-        enrang_hir::BodyOwner::Statements(_) => (0, None),
+/// Where a body stands in every output (plan b.6): the statements body and its arrows
+/// first, then by the path of the definition whose source it is, an arrow after its
+/// parent by `ArrowId`, then the shims by their text. Never an id's interning order
+/// (ARCHITECTURE 1).
+pub fn owner_key(tcx: &Tcx, owner: BodyOwner) -> (u8, Option<ItemPath>, u32, String) {
+    let arrow = match owner {
+        BodyOwner::Arrow(_, a) => a.0 + 1,
+        _ => 0,
     };
-    match owner {
-        BodyOwner::Statements(_) => (0, None, 0, String::new()),
-        BodyOwner::Fn(d) | BodyOwner::Test(d) => {
-            (1, Some(tcx.def(d).path.clone()), 0, String::new())
-        }
-        BodyOwner::Arrow(o, a) => {
-            let (rank, path) = parent(o);
-            (rank, path, a.0 + 1, String::new())
-        }
-        BodyOwner::Shim(k) => {
+    let path = owner.def(tcx).map(|d| tcx.def(d).path.clone());
+    match (path, owner) {
+        (Some(path), _) => (1, Some(path), arrow, String::new()),
+        (None, BodyOwner::Shim(k)) => {
             let p = Printer {
                 tcx,
                 module: ModulePath::new(DEFAULT_MODULE),
+                scope: None,
+                contracts: true,
             };
             (2, None, 0, p.shim(k))
         }
+        (None, _) => (0, None, arrow, String::new()),
     }
-}
-
-/// A string literal as the text form writes it.
-pub(crate) fn quote(s: &str) -> String {
-    let mut out = String::from("\"");
-    for c in s.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\t' => out.push_str("\\t"),
-            '\r' => out.push_str("\\r"),
-            '\0' => out.push_str("\\0"),
-            c if c.is_control() => {
-                let _ = write!(out, "\\u{{{:x}}}", c as u32);
-            }
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
 }
 
 /// A float constant: Rust's shortest round-trip spelling, `inf`, `-inf`, or the
@@ -154,11 +142,11 @@ fn float_text(tcx: &Tcx, bits: u64, ty: Ty) -> String {
 
 /// The class a constructor body builds, whose fields `overridden(f)` names.
 pub(crate) fn ctor_class(tcx: &Tcx, b: &Body) -> Option<Ty> {
-    let BodyOwner::Fn(d) = b.owner else {
-        return None;
-    };
-    let adt = tcx.adt_of(tcx.def(d).parent?)?;
-    Some(tcx.adt_identity(adt))
+    match b.owner {
+        BodyOwner::Fn(d) => Some(tcx.adt_identity(tcx.adt_of(tcx.def(d).parent?)?)),
+        BodyOwner::Shim(ShimKind::ImplicitCtor { class }) => Some(class),
+        _ => None,
+    }
 }
 
 /// What every printing function needs: the types, and the module paths print
@@ -166,11 +154,29 @@ pub(crate) fn ctor_class(tcx: &Tcx, b: &Body) -> Option<Ty> {
 pub(crate) struct Printer<'t> {
     pub tcx: &'t Tcx,
     pub module: ModulePath,
+    /// The type parameters in scope of stored code, whose types and item paths print
+    /// as `module` sees them ([`ModulePath::seen_from`]).
+    pub scope: Option<Vec<ParamId>>,
+    /// Whether a declaration states its contract, and a class its flag.
+    pub contracts: bool,
 }
 
-impl Printer<'_> {
+impl<'t> Printer<'t> {
+    /// Prints what an interface file of `module` holds.
+    pub fn stored(tcx: &'t Tcx, module: ModulePath, scope: Vec<ParamId>) -> Printer<'t> {
+        Printer {
+            tcx,
+            module,
+            scope: Some(scope),
+            contracts: false,
+        }
+    }
+
     pub fn ty(&self, t: Ty) -> String {
-        self.tcx.ty_string(t)
+        match &self.scope {
+            Some(scope) => self.tcx.ty_exact_string(t, self.module, scope),
+            None => self.tcx.ty_string(t),
+        }
     }
 
     /// An item path, its module first when it is not the printed module, an
@@ -182,8 +188,15 @@ impl Printer<'_> {
     /// A path whose segments carry type arguments (`Stack<i64>::pop`).
     pub fn path_with_args(&self, path: &ItemPath, args: &[(usize, Vec<String>)]) -> String {
         let mut out = String::new();
+        let stored = self.scope.is_some();
         if path.module != self.module {
-            let _ = write!(out, "{}::", quote(path.module.as_str()));
+            out.push_str(&match stored {
+                true => quote(&path.module.seen_from(self.module)),
+                false => quote(path.module.as_str()),
+            });
+        }
+        if path.module != self.module || stored {
+            out.push_str("::");
         }
         for (i, seg) in path.segments.iter().enumerate() {
             if i > 0 {
@@ -197,7 +210,10 @@ impl Printer<'_> {
             }
         }
         if let Some(overload) = &path.overload {
-            let parts: Vec<String> = overload.iter().map(|s| quote(s)).collect();
+            let seen = (stored.then(|| decls::def_at(self.tcx, path)).flatten())
+                .and_then(|d| decls::overload_from(self.tcx, d, self.module));
+            let parts = seen.as_ref().unwrap_or(overload).iter();
+            let parts: Vec<String> = parts.map(|s| quote(s)).collect();
             let _ = write!(out, "@[{}]", parts.join(", "));
         }
         out
@@ -207,11 +223,9 @@ impl Printer<'_> {
         self.path(&self.tcx.def(d).path)
     }
 
-    /// Field `f` of `pt` by name; a tuple part, or a field of no known type, by
-    /// number.
+    /// Field `f` of `pt` ([`PlaceTy::field_label`]); one of no known type by number.
     pub fn field(&self, pt: Option<PlaceTy>, f: FieldIdx) -> String {
-        let name = pt.and_then(|pt| pt.field_name(self.tcx, f));
-        name.map_or_else(|| f.index().to_string(), |n| n.to_string())
+        pt.map_or_else(|| f.index().to_string(), |pt| pt.field_label(self.tcx, f))
     }
 
     /// Case `v` of `ty` by name, or by number.
@@ -294,6 +308,8 @@ impl Printer<'_> {
                 let value = match &c.kind {
                     ConstKind::Value(v) => self.const_value(Some(b), v),
                     ConstKind::LiteralAddr(k) => format!("static_addr(literal#{k})"),
+                    ConstKind::Inst(i) => format!("{i}"),
+                    ConstKind::Static(s) => format!("{s}"),
                 };
                 format!("const {value}: {}", self.ty(c.ty))
             }
@@ -419,8 +435,16 @@ impl Printer<'_> {
     pub fn rvalue(&self, b: &Body, rv: &Rvalue) -> String {
         match rv {
             Rvalue::Use(op) => self.operand(b, op),
-            Rvalue::Ref { place, origin } => {
-                format!("&{} [{}]", self.place(b, *place), name_of(ORIGINS, origin))
+            Rvalue::Ref {
+                place,
+                origin,
+                excl,
+            } => {
+                let mut text = format!("&{} [{}]", self.place(b, *place), name_of(ORIGINS, origin));
+                if *excl {
+                    text.push_str(" excl");
+                }
+                text
             }
             Rvalue::AddrOf(p) => format!("addr_of {}", self.place(b, *p)),
             Rvalue::Binary(op, x, y) => format!(
@@ -454,6 +478,7 @@ impl Printer<'_> {
                     ClosureFn::Arrow(a) => format!("arrow#{}", a.0),
                     ClosureFn::Named(f) => format!("fn {}", self.fn_ref(*f)),
                     ClosureFn::FnValue => "fn_value".to_owned(),
+                    ClosureFn::Inst(i) => format!("{i}"),
                 };
                 format!("closure({f}, {})", self.place(b, *env))
             }
@@ -568,18 +593,18 @@ impl Printer<'_> {
                 self.operands(b, args)
             ),
             StatementKind::Asm(asm) => {
-                let mut parts = vec![quote(asm.template.as_str())];
+                let mut parts = vec![quote(asm.template.text.as_str())];
                 for (name, op) in &asm.ins {
-                    parts.push(format!("{name} in {}", self.operand(b, op)));
+                    parts.push(format!("{} in {}", name.text, self.operand(b, op)));
                 }
                 for (name, p) in &asm.outs {
                     match p {
-                        Some(p) => parts.push(format!("{name} out {}", self.place(b, *p))),
-                        None => parts.push(format!("{name} out")),
+                        Some(p) => parts.push(format!("{} out {}", name.text, self.place(b, *p))),
+                        None => parts.push(format!("{} out", name.text)),
                     }
                 }
                 for c in &asm.clobbers {
-                    parts.push(format!("clobber {}", quote(c.as_str())));
+                    parts.push(format!("clobber {}", quote(c.text.as_str())));
                 }
                 format!("asm({})", parts.join(", "))
             }
@@ -643,7 +668,7 @@ impl Printer<'_> {
             }
             Callee::Form(FormCall::Expect { matcher, negated }) => {
                 let not = if *negated { "not " } else { "" };
-                format!("form expect {not}{matcher}")
+                format!("form expect {not}{}", matcher.name())
             }
             Callee::Form(form) => format!("form {}", name_of(FORMS, form)),
             Callee::FormParts { form, parts } => {
@@ -661,6 +686,7 @@ impl Printer<'_> {
                 )
             }
             Callee::ImplicitCtor { class } => format!("implicit_ctor {}", self.ty(*class)),
+            Callee::Inst(i) => format!("inst {i}"),
         }
     }
 
@@ -708,7 +734,6 @@ impl Printer<'_> {
             ShimKind::DropGlue(t)
             | ShimKind::CloneGlue(t)
             | ShimKind::EqGlue(t)
-            | ShimKind::ShowGlue(t)
             | ShimKind::DisplayGlue(t)
             | ShimKind::NamedFill(t) => {
                 let name = TY_SHIMS.iter().find(|s| s.0(t) == k).map_or("", |s| s.1);
@@ -718,6 +743,24 @@ impl Printer<'_> {
             ShimKind::StringForm(f) => format!("string_form({})", self.fn_ref(f)),
             ShimKind::StringFormEnv { from, to } => {
                 format!("string_form_env({}, {})", self.ty(from), self.ty(to))
+            }
+            ShimKind::Start => "start".to_owned(),
+            ShimKind::Test(d) => format!("test({})", self.def_path(d)),
+            ShimKind::ImplicitCtor { class } => {
+                let class = match self.tcx.kind(class) {
+                    TyKind::Adt(adt, _) if self.tcx.adt_identity(adt) == class => {
+                        self.def_path(self.tcx.adt(adt).def)
+                    }
+                    _ => self.ty(class),
+                };
+                format!("implicit_ctor({class})")
+            }
+            ShimKind::AbstractStub(f) => format!("abstract_stub({})", self.fn_ref(f)),
+            ShimKind::FnValueAsClosure(ty) => {
+                format!("fn_value_as_closure({})", self.ty(ty))
+            }
+            ShimKind::ArrowAsFn(parent, a) => {
+                format!("arrow_as_fn({})", self.arrow_of(parent, a))
             }
         }
     }
@@ -731,6 +774,16 @@ impl Printer<'_> {
         format!("({})", parts.join(", "))
     }
 
+    fn arrow_of(&self, parent: enrang_hir::BodyOwner, a: enrang_hir::ArrowId) -> String {
+        let parent = match parent {
+            enrang_hir::BodyOwner::Fn(d) => format!("fn {}", self.def_path(d)),
+            enrang_hir::BodyOwner::Const(d) => format!("const {}", self.def_path(d)),
+            enrang_hir::BodyOwner::Test(d) => format!("test {}", self.def_path(d)),
+            enrang_hir::BodyOwner::Statements(_) => "statements".to_owned(),
+        };
+        format!("arrow#{} of {parent}", a.0)
+    }
+
     /// The body's head: a function's declaration, or the owner and its arguments.
     fn head(&self, b: &Body) -> (String, usize) {
         let simple = |owner: String| {
@@ -738,18 +791,14 @@ impl Printer<'_> {
             (head, b.arg_count as usize)
         };
         match b.owner {
+            BodyOwner::Fn(d) if self.scope.is_some() => {
+                let declared = usize::from(self.tcx.takes_this(d)) + self.tcx.sig(d).params.len();
+                (format!("fn {}", self.def_path(d)), declared)
+            }
             BodyOwner::Fn(d) => decls::fn_head(self, d),
             BodyOwner::Statements(_) => simple("statements".to_owned()),
             BodyOwner::Test(d) => simple(format!("test {}", self.def_path(d))),
-            BodyOwner::Arrow(parent, a) => {
-                let parent = match parent {
-                    enrang_hir::BodyOwner::Fn(d) => format!("fn {}", self.def_path(d)),
-                    enrang_hir::BodyOwner::Const(d) => format!("const {}", self.def_path(d)),
-                    enrang_hir::BodyOwner::Test(d) => format!("test {}", self.def_path(d)),
-                    enrang_hir::BodyOwner::Statements(_) => "statements".to_owned(),
-                };
-                simple(format!("arrow#{} of {parent}", a.0))
-            }
+            BodyOwner::Arrow(parent, a) => simple(self.arrow_of(parent, a)),
             BodyOwner::Shim(k) => simple(format!("shim {}", self.shim(k))),
         }
     }
@@ -917,7 +966,8 @@ names! {
         BoolToInt "bool_to_int", UsizeToRaw "usize_to_raw", RawToUsize "raw_to_usize",
         RefToRaw "ref_to_raw", RawToRaw "raw_to_raw"];
     CONVS: ConvKind = [FixedToSlice "fixed_to_slice", ArrayToSlice "array_to_slice",
-        Upcast "upcast", BoxToInterface "box_to_interface", RefToInterface "ref_to_interface"];
+        Upcast "upcast", BoxToInterface "box_to_interface", RefToInterface "ref_to_interface",
+        StringForm "string_form"];
     FORMS: FormCall = [Log "log", Error "error", WriteTo "write_to", Panic "panic",
         Template "template", ToString "to_string", Assert "assert", Unreachable "unreachable",
         FailureText "failure_text", FailureMove "failure_move", FailureCopy "failure_copy",
@@ -952,11 +1002,10 @@ pub(crate) fn named<T: Clone>(table: &[(T, &str)], s: &str) -> Option<T> {
 }
 
 /// The shims whose payload is a type, with their spellings.
-pub(crate) const TY_SHIMS: [(fn(Ty) -> ShimKind, &str); 6] = [
+pub(crate) const TY_SHIMS: [(fn(Ty) -> ShimKind, &str); 5] = [
     (ShimKind::DropGlue, "drop_glue"),
     (ShimKind::CloneGlue, "clone_glue"),
     (ShimKind::EqGlue, "eq_glue"),
-    (ShimKind::ShowGlue, "show_glue"),
     (ShimKind::DisplayGlue, "display_glue"),
     (ShimKind::NamedFill, "named_fill"),
 ];

@@ -1,0 +1,150 @@
+=== EN1201
+--- rule
+The VM runs Enrang code, and an `asm` holds instructions of a processor, which it doesn't have. A program whose code can reach an `asm` is EN1201 before it starts, with the path of calls that leads there; an `asm` that nothing reaches does no harm. Build such a program for its target and run it there. To run the rest of it in the VM, keep the `asm` in a function of its own that only the machine's part calls. `enrang test` counts a test that reaches one as `native-only` and runs the others; with `--strict` it is this error.
+--- failing
+// file: wait.en
+pause();
+console.log("done");
+
+private function pause(): void {
+  unsafe { asm(`pause`); }
+}
+$ enrang run --vm wait.en
+error[EN1201]: this program cannot run in the VM: inline assembly is reachable
+ --> wait.en:5:12
+  |
+5 |   unsafe { asm(`pause`); }
+  |            ^^^^^^^^^^^^ inline assembly cannot be interpreted
+  |
+  = note: reached through <top level> -> pause
+help: build it natively: enrang build --target=x86_64-linux
+  = explain: run `enrang explain EN1201`
+--- fixed
+// file: wait.en
+console.log("done");
+
+private function pause(): void {
+  unsafe { asm(`pause`); }
+}
+$ enrang run --vm wait.en
+=== EN1202
+--- rule
+A program in the VM has no operating system below it: files, time and the console are given to it by the VM, which asks first whether the program may use them. An `asm` that makes a system call itself, with `syscall` or `int 0x80`, and a `declare function` of a library would go around that, so a program that can reach one is EN1202 before it starts. Use what `os` offers, which works in the VM and in a native build, or build the program for its target.
+--- failing
+// file: bye.en
+leave(0);
+
+private function leave(status: i32): void {
+  unsafe { asm(`int 0x80`, { in: { eax: 1, ebx: status } }); }
+}
+$ enrang run --vm bye.en
+error[EN1202]: this program cannot run in the VM: a raw system call or foreign function is reachable
+ --> bye.en:4:12
+  |
+4 |   unsafe { asm(`int 0x80`, { in: { eax: 1, ebx: status } }); }
+  |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the VM has no system below it to call
+  |
+  = note: reached through <top level> -> leave
+help: build it natively: enrang build --target=x86_64-linux
+  = explain: run `enrang explain EN1202`
+--- fixed
+// file: bye.en
+import { os } from "os";
+
+os.exit(0);
+$ enrang run --vm bye.en
+=== EN1203
+--- rule
+The functions of `core/port`, such as `port.inb` and `port.outb`, talk to devices through the ports of the processor, and the VM has none. A program that can reach one is EN1203 before it starts, with the path of calls that leads there. Build it for its target and run it on the machine or in an emulator. Keep the reading of the device apart from what is done with the bytes: that part is ordinary code, which the VM and `enrang test` run.
+--- failing
+// file: keys.en
+import { port } from "core";
+
+console.log(letter(scancode()));
+
+private function scancode(): u8 {
+  unsafe { return port.inb(0x60); }
+}
+
+private function letter(code: u8): string { return code == 0x1E ? "a" : "?"; }
+$ enrang run --vm keys.en
+error[EN1203]: this program cannot run in the VM: port I/O is reachable
+ --> keys.en:6:19
+  |
+6 |   unsafe { return port.inb(0x60); }
+  |                   ^^^^^^^^^^^^^^ the VM has no ports
+  |
+  = note: reached through <top level> -> scancode -> inb
+help: build it natively: enrang build --target=i386-none
+  = explain: run `enrang explain EN1203`
+--- fixed
+// file: keys.en
+console.log(letter(0x1E));
+
+private function letter(code: u8): string { return code == 0x1E ? "a" : "?"; }
+$ enrang run --vm keys.en
+=== EN1204
+--- rule
+In the VM a pointer knows which piece of memory it came from, and each use of it is checked. One made from a number, as in `0xB8000 as *u16`, came from none, so reading or writing through it stops the program with EN1204: on the machine that address is the screen, a device or somebody else's memory, and the VM has nothing there. Making the pointer, comparing it and printing it are fine. Build the program for its target; code that takes the pointer as a parameter also runs in the VM, over an array.
+--- failing
+// file: screen.en
+letter(0xB8000 as *u16, 65);
+
+private function letter(at: *u16, code: u16): void {
+  unsafe { *at = 0x0700 | code; }
+}
+$ enrang run --vm screen.en
+error[EN1204]: this program cannot run in the VM: it uses an address made from a number
+ --> screen.en:4:12
+  |
+4 |   unsafe { *at = 0x0700 | code; }
+  |            ^^^^^^^^^^^^^^^^^^^ this touches physical memory
+  |
+  = note: write of 2 bytes at 0xb8000
+  = note: stack:
+          letter (screen.en:4:12)
+          <top level> (screen.en:1:1)
+help: only a native build can use hardware addresses
+  = explain: run `enrang explain EN1204`
+--- fixed
+// file: screen.en
+let screen: u16[80] = [0; 80];
+letter(screen.asPtr(), 65);
+console.log(screen[0]);
+
+private function letter(at: *u16, code: u16): void {
+  unsafe { *at = 0x0700 | code; }
+}
+$ enrang run --vm screen.en
+=== EN1205
+--- rule
+An `@interrupt` function is called by the processor when a device asks for attention, and the VM has no devices and no interrupts. A program that installs a handler, or makes an `InterruptHandler` of one in any code it can reach, is EN1205 before it starts. Build it for a target of its own, such as `i386-none`. Let the handler do little and call an ordinary function for the rest, which the VM and `enrang test` can run.
+--- failing
+// file: timer.en
+install(onTimer);
+
+private unsafe let ticks: usize = 0;
+
+@interrupt private function onTimer(frame: &InterruptFrame): void {
+  unsafe { ticks += 1; }
+}
+
+private function install(handler: InterruptHandler): void { console.log("installed"); }
+$ enrang run --vm timer.en
+error[EN1205]: this program cannot run in the VM: an interrupt handler is reachable
+ --> timer.en:1:1
+  |
+1 | install(onTimer);
+  | ^^^^^^^^^^^^^^^^ the VM takes no interrupts
+  |
+  = note: reached through <top level> -> onTimer
+help: build it natively: enrang build --target=i386-none
+  = explain: run `enrang explain EN1205`
+--- fixed
+// file: timer.en
+let ticks = 0;
+for (let i = 0; i < 3; i++) { ticks = next(ticks); }
+console.log(ticks);
+
+private function next(ticks: int): int { return ticks + 1; }
+$ enrang run --vm timer.en

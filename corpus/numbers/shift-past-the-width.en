@@ -1,0 +1,74 @@
+//! stdout: file
+// `wrappingShl` keeps the count's low bits, and `checkedShl` gives null.
+const i8Value: i8 = -3;
+for (const n of [7, 8, 9, 19]) {
+  console.log(
+    i8Value.wrappingShl(n),
+    i8Value.wrappingShr(n),
+    i8Value.checkedShl(n),
+    i8Value.checkedShr(n),
+  );
+}
+const u8Value: u8 = 253;
+for (const n of [7, 8, 9, 19]) {
+  console.log(
+    u8Value.wrappingShl(n),
+    u8Value.wrappingShr(n),
+    u8Value.checkedShl(n),
+    u8Value.checkedShr(n),
+  );
+}
+const i16Value: i16 = -3;
+for (const n of [15, 16, 17, 35]) {
+  console.log(
+    i16Value.wrappingShl(n),
+    i16Value.wrappingShr(n),
+    i16Value.checkedShl(n),
+    i16Value.checkedShr(n),
+  );
+}
+const u16Value: u16 = 65533;
+for (const n of [15, 16, 17, 35]) {
+  console.log(
+    u16Value.wrappingShl(n),
+    u16Value.wrappingShr(n),
+    u16Value.checkedShl(n),
+    u16Value.checkedShr(n),
+  );
+}
+const i32Value: i32 = -3;
+for (const n of [31, 32, 33, 67]) {
+  console.log(
+    i32Value.wrappingShl(n),
+    i32Value.wrappingShr(n),
+    i32Value.checkedShl(n),
+    i32Value.checkedShr(n),
+  );
+}
+const u32Value: u32 = 4294967293;
+for (const n of [31, 32, 33, 67]) {
+  console.log(
+    u32Value.wrappingShl(n),
+    u32Value.wrappingShr(n),
+    u32Value.checkedShl(n),
+    u32Value.checkedShr(n),
+  );
+}
+const i64Value: i64 = -3;
+for (const n of [63, 64, 65, 131]) {
+  console.log(
+    i64Value.wrappingShl(n),
+    i64Value.wrappingShr(n),
+    i64Value.checkedShl(n),
+    i64Value.checkedShr(n),
+  );
+}
+const u64Value: u64 = 18446744073709551613;
+for (const n of [63, 64, 65, 131]) {
+  console.log(
+    u64Value.wrappingShl(n),
+    u64Value.wrappingShr(n),
+    u64Value.checkedShl(n),
+    u64Value.checkedShr(n),
+  );
+}

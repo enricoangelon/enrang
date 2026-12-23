@@ -1,0 +1,24 @@
+//! stdout: file
+{
+  const words: (string | null)[] = ["one", null, "three"];
+  let again = words.clone();
+  again[1] = "two";
+  console.log(words, again);
+
+  const pair: [string, i32[] | null] = ["x", [1, 2]];
+  let pairs: [string, i32[] | null][] = [pair];
+  let more = pairs.clone();
+  more[0][0] += "!";
+  more[0][1] = null;
+  console.log(pairs, more);
+
+  const row: (string | null)[3] = ["a", null, "c"];
+  let other = row.clone();
+  other[0] = null;
+  console.log(row, other);
+
+  const boxed: Box<string>[] = [new Box("deep")];
+  let deeper = boxed.clone();
+  *deeper[0] += "er";
+  console.log(boxed, deeper);
+}

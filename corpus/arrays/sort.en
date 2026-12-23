@@ -1,0 +1,19 @@
+//! stdout: file
+let xs = [3, 1, 2, -5, 3, 0];
+xs.sort();
+console.log(xs);
+xs.sortBy((a, b) => b.compare(a));
+console.log(xs);
+xs.reverse();
+console.log(xs);
+let words = ["pear", "fig", "apple", "kiwi"];
+words.sort();
+console.log(words);
+words.sortBy((a, b) => a.length().compare(&b.length()));
+console.log(words);
+let floats = [2.5, -0.5, 1e10, 0.0];
+floats.sort();
+console.log(floats);
+let none: i64[] = [];
+none.sort();
+console.log(none);

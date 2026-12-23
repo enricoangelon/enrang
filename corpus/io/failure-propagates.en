@@ -1,0 +1,13 @@
+//! cells: vm
+//! stdout: no config: IoError.PermissionDenied
+import { fs } from "os";
+const r = load("config.json");
+match (r) {
+  Result.Ok => console.log(r.value),
+  Result.Err => console.log(`no config: ${r.error}`),
+};
+
+private function load(name: &string): Result<isize, Failure> {
+  const text = fs.readFile(name)?;
+  return text.length();
+}

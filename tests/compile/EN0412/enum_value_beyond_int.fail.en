@@ -1,0 +1,14 @@
+public enum Far {
+  Zero = 0,
+  Beyond = 4294967296, //~ EN0412 "`4294967296` does not fit `int`"
+}
+
+public enum Mask {
+  All = 0xFFFFFFFF, //~ EN0412 "`0xFFFFFFFF` does not fit `int`"
+}
+
+public enum Last {
+  Most = 2147483647,
+  Next, //~ EN0412 "`Next` would be 2147483648, which does not fit `int`"
+  Other,
+}

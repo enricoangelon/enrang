@@ -1,0 +1,45 @@
+//! stdout: 50 thing\n9 Thing { n: 9, log: '<2><2>' }\n[Thing { n: 8, log: 'x<3><4>' }, Other { hits: 7 }]
+let t = new Thing { n: 5, log: "" };
+const r = &t;
+console.log(ask(r), show(r));
+poke(&t);
+poke(&t);
+const b: Box<All> = new Box(t);
+console.log(b.ask(1), b);
+let boxes: Box<Poke>[] = [new Box(new Thing { n: 1, log: "x" }), new Box(new Other { hits: 0 })];
+for (const p of &boxes) {
+  p.poke(3);
+  p.poke(4);
+}
+console.log(boxes);
+
+private interface Ask {
+  ask(k: i64): i64;
+}
+private interface Poke {
+  let poke(k: i64): void;
+}
+private interface All {
+  name(): string;
+  let poke(k: i64): void;
+  ask(k: i64): i64;
+}
+
+private final class Thing {
+  public n: i64;
+  public log: string;
+  public name(): string { return "thing"; }
+  public poke(k: i64): void {
+    this.n += k;
+    this.log += `<${k}>`;
+  }
+  public ask(k: i64): i64 { return this.n * k; }
+}
+private final class Other {
+  public hits: i32;
+  public poke(k: i64): void { this.hits += k as i32; }
+}
+
+private function ask(a: &Ask): i64 { return a.ask(10); }
+private function show(a: &All): string { return a.name(); }
+private function poke(p: &Poke): void { p.poke(2); }

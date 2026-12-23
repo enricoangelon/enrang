@@ -1,0 +1,4 @@
+[x bb none] [x y none] [x y z] [x y none]
+[x x x! x] [x y x! xy] [x y z xyy] [x y NONE xyyy]
+[x bb none] [x y none] [x y z] [x y none]
+[p p p! p] [p q p! pq]

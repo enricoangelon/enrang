@@ -164,6 +164,8 @@ pub struct Host {
     pub text: String,
     /// The `//! target:` of its header; the host's otherwise.
     pub target: Option<String>,
+    /// The CPU level its header names; the target's own otherwise.
+    pub cpu: Option<String>,
     /// Its header's `//! library`.
     pub library: bool,
     /// The files its relative imports read, by name beside it, with their text.
@@ -174,12 +176,13 @@ pub struct Host {
 
 impl Host {
     /// A program of this suite, checked as `main.en`.
-    fn memory(name: String, text: String) -> Host {
+    pub fn memory(name: String, text: String) -> Host {
         Host {
             name,
             file: "main.en".to_owned(),
             text,
             target: None,
+            cpu: None,
             library: false,
             imports: Vec::new(),
             broken: None,
@@ -189,7 +192,7 @@ impl Host {
     /// A file of the workspace, by its path from the root, with its header and
     /// the files its relative imports read; a header that does not parse makes the
     /// host's case fail rather than the registration of every case.
-    fn disk(path: &str) -> Host {
+    pub fn disk(path: &str) -> Host {
         let read = fs::read_to_string(workspace_root().join(path)).map_err(|e| e.to_string());
         let text = read.clone().unwrap_or_default();
         let header = read.and_then(|text| fixture_header(&text));
@@ -200,6 +203,7 @@ impl Host {
             imports: imports_of(dir, &text),
             text,
             target: header.as_ref().ok().and_then(|h| h.target.clone()),
+            cpu: header.as_ref().ok().and_then(|h| h.cpu.clone()),
             library: header.as_ref().is_ok_and(|h| h.library),
             broken: header.err(),
         }
@@ -279,6 +283,7 @@ pub fn hosts() -> Vec<Host> {
         crate::review3::accepted(),
         crate::soundfix::accepted(),
         crate::integrate::accepted(),
+        crate::attack::accepted(),
     ];
     for (name, text) in programs.into_iter().flatten() {
         hosts.push(Host::memory(name, text));
@@ -314,12 +319,17 @@ pub fn run(host: &Host) -> Result<Outcome, String> {
         dir.write(name, text);
     }
     let name = host.target.as_deref().unwrap_or(host_target());
-    let target = resolve(name, &TargetOpts::default())
+    let opts = TargetOpts {
+        cpu: host.cpu.clone(),
+        ..TargetOpts::default()
+    };
+    let target = resolve(name, &opts)
         .map_err(|_| format!("no target `{name}`"))?
         .0;
     let options = CheckOptions {
         library_entry: host.library,
         project: None,
+        ..CheckOptions::default()
     };
     let mut session = Session::new();
     let mut result = None;
@@ -353,6 +363,7 @@ pub fn run(host: &Host) -> Result<Outcome, String> {
             }
         }
         Err(CheckError::Internal(internal)) => Err(format!("internal error: {}", internal.0)),
+        Err(CheckError::Later(_, what)) => Err(format!("not supported yet: {what}")),
         Err(CheckError::Unreadable { path, error }) => {
             Err(format!("cannot read {}: {error}", path.display()))
         }
@@ -937,6 +948,17 @@ fn draw(host: &Host) -> (Violation, Vec<usize>) {
     (violation, places)
 }
 
+/// `host` with the repaired line of the violation its case draws, at the first of its
+/// places where `check` passes it.
+pub fn repaired(host: &Host) -> Option<Host> {
+    let (violation, places) = draw(host);
+    places.into_iter().find_map(|site| {
+        let (text, line) = insert(&host.text, site, violation.fixed, violation.decls);
+        let judged = twin(host, text.clone(), &violation, line);
+        matches!(judged, Ok(Twin::Passes)).then(|| host.with_text(text))
+    })
+}
+
 /// One host's case: `scaled(1)` places taken, the violation rejected as intended
 /// at each.
 fn one(host: &Host) -> Result<(), String> {
@@ -997,6 +1019,7 @@ fn regression(name: &str, text: &str) -> Result<(), String> {
         file: name.to_owned(),
         text: text.to_owned(),
         target: header.target,
+        cpu: header.cpu,
         library: header.library,
         imports: Vec::new(),
         broken: None,

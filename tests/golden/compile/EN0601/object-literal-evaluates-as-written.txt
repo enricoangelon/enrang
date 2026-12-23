@@ -33,6 +33,10 @@ error[EN0601]: `t` was moved
   |                                         ^ used here, after the move
   |                                - `t` moves here
   |
+help: to keep your own, take a copy: `t.clone()`
+  |
+5 | const r = Shape.Named { label: t.clone(), size: t.length() as i64 }; //~ EN0601
+  |                                 ++++++++
   = explain: run `enrang explain EN0601`
 
 error: aborting due to 2 previous errors

@@ -1,10 +1,12 @@
 //! Annotation lines: several spans on one line, overlaps, zero-width spans, the
 //! ends of files and lines, CRLF, tabs and non-ASCII columns.
 
-use enrang_base::{BytePos, Span};
+use std::sync::Arc;
+
+use enrang_base::{BytePos, FileOrigin, Span};
 use enrang_testkit::Harness;
 
-use crate::support::{Src, render_table, row, warn};
+use crate::support::{FileSpans, Src, render_table, row, warn};
 
 const LINE: &str = "let alpha = beta + gamma;\n";
 
@@ -1067,6 +1069,37 @@ fn multi_file(h: &mut Harness) {
     );
 }
 
+/// A module with no source: its places have a line and a column, and no text.
+fn without_text(h: &mut Harness) {
+    h.case("labels/a file whose text is not known", || {
+        let mut src = Src::new("main.en", "grow(&xs);\n");
+        let text: Arc<str> = Arc::from(format!("{0}\n{0}\n", " ".repeat(30)));
+        let id = src
+            .map
+            .add("lib.en".into(), text.clone(), FileOrigin::Stored);
+        let start = src.map.file(id).start.0;
+        let stored = FileSpans { id, start, text };
+        let diag = warn(stored.span(35, 40), "used here,\nagain")
+            .with_secondary(stored.span(4, 9), "made here")
+            .with_secondary(src.find("&xs"), "from here");
+        crate::support::same(
+            &src.one(diag),
+            &crate::support::lines(&[
+                "warning[EN0430]: m",
+                " --> lib.en:2:5",
+                "  |",
+                "  | 1:5: made here",
+                "  | 2:5: used here,",
+                "  |      again",
+                " --> main.en:1:6",
+                "  |",
+                "1 | grow(&xs);",
+                "  |      --- from here",
+            ]),
+        );
+    });
+}
+
 pub fn register(h: &mut Harness) {
     several_spans(h);
     zero_width(h);
@@ -1074,4 +1107,5 @@ pub fn register(h: &mut Harness) {
     crlf(h);
     columns(h);
     multi_file(h);
+    without_text(h);
 }

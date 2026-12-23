@@ -1,0 +1,2 @@
+enrang build --help => 0
+enrang build -h => 0

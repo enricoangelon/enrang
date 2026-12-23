@@ -1,0 +1,22 @@
+//! stdout: file
+{
+  let l = Level.High;
+  const r = &l;
+  const all = [Level.Low, Level.Mid, Level.High];
+  let sum: i32 = 0;
+  for (const a of &all) { sum += *a as i32; }
+  console.log(*r as i32, l as u8, all[1] as i64, sum, r.code());
+  const w = Wide.Far;
+  const s = &w;
+  console.log(*s as i64);
+}
+private enum Level {
+  Low = 3,
+  Mid = 40,
+  High = 200;
+  public code(): i32 { return *this as i32; }
+}
+private enum Wide {
+  Near = 1,
+  Far = 70000,
+}

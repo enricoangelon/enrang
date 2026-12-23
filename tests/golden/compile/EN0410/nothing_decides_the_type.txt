@@ -17,7 +17,7 @@ error[EN0410]: cannot infer the type of `null`
 2 | const nothing = null; //~ EN0410 "cannot infer the type of `null`"
   |                 ^^^^ nothing here decides its type
   |
-help: add a type annotation
+help: say what it may be besides `null`, as in `const name: string | null = null;`
   = explain: run `enrang explain EN0410`
 
 error: aborting due to 2 previous errors

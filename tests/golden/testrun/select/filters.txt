@@ -1,0 +1,95 @@
+$ enrang test --ci
+[exit 0]
+[stdout]
+PASS other.test.en
+  elsewhere
+PASS queue.test.en
+  Queue > starts empty
+  Queue > grows
+  Queue > sizes > after many[0]
+  Queue > sizes > after many[1]
+  not today  SKIPPED
+  shrinks  TODO
+
+Tests  5 passed, 1 skipped, 1 todo, 7 total
+[stderr]
+$ enrang test --ci queue.test.en
+[exit 0]
+[stdout]
+PASS queue.test.en
+  Queue > starts empty
+  Queue > grows
+  Queue > sizes > after many[0]
+  Queue > sizes > after many[1]
+  not today  SKIPPED
+  shrinks  TODO
+
+Tests  4 passed, 1 skipped, 1 todo, 6 total
+[stderr]
+$ enrang test --ci queue.en
+[exit 0]
+[stdout]
+PASS queue.test.en
+  Queue > starts empty
+  Queue > grows
+  Queue > sizes > after many[0]
+  Queue > sizes > after many[1]
+  not today  SKIPPED
+  shrinks  TODO
+
+Tests  4 passed, 1 skipped, 1 todo, 6 total
+[stderr]
+$ enrang test --ci -t grows
+[exit 0]
+[stdout]
+PASS queue.test.en
+  Queue > grows
+
+Tests  1 passed, 1 total
+[stderr]
+$ enrang test --ci -t 'Queue > sizes > after many[1]'
+[exit 0]
+[stdout]
+PASS queue.test.en
+  Queue > sizes > after many[1]
+
+Tests  1 passed, 1 total
+[stderr]
+$ enrang test --ci -t 'Queue*many'
+[exit 0]
+[stdout]
+PASS queue.test.en
+  Queue > sizes > after many[0]
+  Queue > sizes > after many[1]
+
+Tests  2 passed, 2 total
+[stderr]
+$ enrang test --ci -t nothing
+[exit 2]
+[stdout]
+[stderr]
+error: no test has `nothing` in its ID
+usage: enrang test [paths] [flags]
+$ enrang test --ci --shuffle=7
+[exit 0]
+[stdout]
+PASS other.test.en
+  elsewhere
+PASS queue.test.en
+  Queue > starts empty
+  Queue > grows
+  Queue > sizes > after many[0]
+  Queue > sizes > after many[1]
+  not today  SKIPPED
+  shrinks  TODO
+
+Tests  5 passed, 1 skipped, 1 todo, 7 total
+[stderr]
+$ enrang test --ci missing.test.en
+[exit 2]
+[stdout]
+[stderr]
+error[EN1305]: file not found: `missing.test.en`
+  = explain: run `enrang explain EN1305`
+
+error: aborting due to 1 previous error

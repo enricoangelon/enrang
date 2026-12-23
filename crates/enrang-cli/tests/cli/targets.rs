@@ -1,7 +1,6 @@
 //! `enrang targets` against the tables of `enrang-target` and SPEC 10.1.
 
-use enrang_cli::LATER;
-use enrang_diag::{CURRENT_MILESTONE, Code};
+use enrang_diag::Code;
 use enrang_target::{CPU_ALIASES, CodeMode, TargetOpts, all_targets, resolve};
 use enrang_testkit::Harness;
 
@@ -172,20 +171,10 @@ pub fn register(h: &mut Harness) {
             assert_eq!(row[2], *on_64, "{alias}");
         }
     });
-    h.case("targets/the listing says nothing can be built", || {
+    h.case("targets/the listing says what can be built, by hand", || {
         let text = listing();
-        let build = LATER
-            .iter()
-            .find(|command| command.name == "build")
-            .expect("`build` arrives later");
-        assert!(build.since > CURRENT_MILESTONE);
-        assert!(
-            text.ends_with(&format!(
-                "These are design tables. This is milestone {CURRENT_MILESTONE}, and `enrang build` arrives with milestone {},\nso nothing can be built for any target yet.\n",
-                build.since
-            )),
-            "{text}"
-        );
+        let closing = "\n`enrang build` makes programs for x86_64-linux today, and `enrang run --vm` has vm64 and vm32.\nTo come: x86_64-windows with M7, i386-linux with M8, i386-none with M9, x86_64-none with M10.\n";
+        assert!(text.ends_with(closing), "{text}");
     });
     h.case("targets/no line ends in white space", || {
         for args in [&["targets"][..], &["targets", "--evidence"][..]] {

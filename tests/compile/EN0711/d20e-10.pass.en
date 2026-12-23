@@ -1,3 +1,4 @@
+//! stdout: drop abc\ndef\ndef
 let s: string = "abc";
 const g = new Guard(&s);
 dispose(g);

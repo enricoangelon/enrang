@@ -178,24 +178,11 @@ impl FnCtxt<'_, '_> {
             self.destructor_named(name.span, receiver.span);
             return Member::new(None, receiver, error);
         }
+        let mut receiver = receiver;
         if optional {
-            // `?.` looks up on the payload of a nullable, reached through one `&` (a
-            // `Deref` node) as `.` reaches its type (S:607), and through a variable
-            // a later assignment decided (S:733).
-            let t = self.resolved(receiver.ty);
-            match self.sema.tcx.kind(t) {
-                TyKind::Nullable(payload) => {
-                    return self.lookup_optional(receiver, payload, name, calling);
-                }
-                TyKind::Ref(inner) => {
-                    let inner = self.resolved(inner);
-                    if let TyKind::Nullable(payload) = self.sema.tcx.kind(inner) {
-                        let span = receiver.span;
-                        let deref = self.mk_expr(inner, span, ExprKind::Deref(Box::new(receiver)));
-                        return self.lookup_optional(deref, payload, name, calling);
-                    }
-                }
-                _ => {}
+            match self.optional_base(receiver) {
+                Ok((base, payload)) => return self.lookup_optional(base, payload, name, calling),
+                Err(never_null) => receiver = *never_null,
             }
         }
         let (narrowed, case) = match &receiver.kind {
@@ -204,14 +191,13 @@ impl FnCtxt<'_, '_> {
             }
             _ => (None, None),
         };
-        let mut receiver = receiver;
-        let mut at = self.resolved(receiver.ty);
-        if let TyKind::Ref(inner) = self.sema.tcx.kind(at) {
+        let mut at = self.shallow(receiver.ty);
+        if let TyKind::Ref(inner) = self.kind(at) {
             let span = receiver.span;
             receiver = self.mk_expr(inner, span, ExprKind::Deref(Box::new(receiver)));
-            at = self.resolved(inner);
+            at = self.shallow(inner);
         }
-        match self.sema.tcx.kind(at) {
+        match self.kind(at) {
             TyKind::Error => return Member::new(None, receiver, at),
             TyKind::Infer(_) => return self.lookup_on_var(receiver, at, name),
             TyKind::Nullable(payload) => {
@@ -249,11 +235,11 @@ impl FnCtxt<'_, '_> {
                 }
                 Step::Missed => {}
             }
-            match self.sema.tcx.kind(at) {
+            match self.kind(at) {
                 TyKind::Boxed(inner) => {
                     receiver.adjust.push(Adjust::BoxDeref);
                     // An unannotated `new Box(x)` is `Box<?T>` with `?T` bound.
-                    at = self.resolved(inner);
+                    at = self.shallow(inner);
                 }
                 _ => break,
             }
@@ -293,7 +279,7 @@ impl FnCtxt<'_, '_> {
             );
             return Member::new(None, receiver, at);
         }
-        self.member_miss(at, name);
+        self.member_miss(receiver.span, at, name);
         Member::new(None, receiver, at)
     }
 
@@ -328,7 +314,7 @@ impl FnCtxt<'_, '_> {
             }
             _ => return None,
         };
-        if matches!(tcx.kind(shown), TyKind::Error | TyKind::Infer(_)) {
+        if matches!(self.kind(shown), TyKind::Error | TyKind::Infer(_)) {
             return None;
         }
         let adt = tcx.lang_adt(item)?;
@@ -355,7 +341,7 @@ impl FnCtxt<'_, '_> {
     /// methods of that name at the arguments `at` gives the base.
     fn private_of_base(&self, at: Ty, name: Ident) -> Option<MemberRef> {
         let tcx = &*self.sema.tcx;
-        let TyKind::Adt(adt, args) = tcx.kind(at) else {
+        let TyKind::Adt(adt, args) = self.kind(at) else {
             return None;
         };
         let class = tcx.adt(adt).as_class()?;
@@ -431,13 +417,13 @@ impl FnCtxt<'_, '_> {
     /// recorded (S:742).
     fn on_nullable(&mut self, place: hir::Expr, name: Ident) -> Option<Member> {
         let mut receiver = place;
-        let mut at = self.resolved(receiver.ty);
-        if let TyKind::Ref(inner) = self.sema.tcx.kind(at) {
+        let mut at = self.shallow(receiver.ty);
+        if let TyKind::Ref(inner) = self.kind(at) {
             let span = receiver.span;
             receiver = self.mk_expr(inner, span, ExprKind::Deref(Box::new(receiver)));
-            at = self.resolved(inner);
+            at = self.shallow(inner);
         }
-        if !matches!(self.sema.tcx.kind(at), TyKind::Nullable(_)) {
+        if !matches!(self.kind(at), TyKind::Nullable(_)) {
             return None;
         }
         let found = self.sema.tcx.member(at, name.name, self.at.module)?;
@@ -489,7 +475,7 @@ impl FnCtxt<'_, '_> {
         let tcx = &*self.sema.tcx;
         let mut t = place.ty;
         loop {
-            match tcx.kind(t) {
+            match self.kind(t) {
                 TyKind::Ref(inner) | TyKind::Boxed(inner) => t = inner,
                 TyKind::Adt(adt, args) => {
                     let e = tcx.adt(adt).as_enum()?;
@@ -504,7 +490,7 @@ impl FnCtxt<'_, '_> {
     /// stands for (D5).
     fn shape_of(&self, at: Ty) -> Option<Arc<Shape>> {
         let tcx = &*self.sema.tcx;
-        match tcx.kind(at) {
+        match self.kind(at) {
             TyKind::Object(shape) => Some(tcx.shape(shape)),
             TyKind::Param(p) => match tcx.param(p).implicit {
                 Some(Implicit::Shape(shape)) => Some(tcx.shape(shape)),
@@ -514,19 +500,55 @@ impl FnCtxt<'_, '_> {
         }
     }
 
-    /// `base?.name` on a nullable base: lookup on the payload, one `&` stripped and
-    /// through `Box`, with the base itself as the receiver; EN0413 when the base is
-    /// an owned rvalue (S:750).
-    fn lookup_optional(
+    /// The nullable place `?.` reads `value` as, with its payload's type: `value`
+    /// itself, or what it refers to (a `Deref` node), as `.` reaches a type through
+    /// one `&` (S:607). `Err` gives a value back that is never `null`.
+    pub(crate) fn optional_base(
         &mut self,
-        receiver: hir::Expr,
+        value: hir::Expr,
+    ) -> Result<(hir::Expr, Ty), Box<hir::Expr>> {
+        let t = self.shallow(value.ty);
+        match self.kind(t) {
+            TyKind::Nullable(payload) => return Ok((value, payload)),
+            TyKind::Ref(inner) => {
+                let inner = self.shallow(inner);
+                if let TyKind::Nullable(payload) = self.kind(inner) {
+                    let span = value.span;
+                    let deref = self.mk_expr(inner, span, ExprKind::Deref(Box::new(value)));
+                    return Ok((deref, payload));
+                }
+            }
+            _ => {}
+        }
+        Err(Box::new(value))
+    }
+
+    /// The type `?.` looks a member up on when the payload is `payload`: one `&`
+    /// stripped, then a nullable field's own `null`, since one read with `?.` is
+    /// `&(F | null) | null` and the next `?.` looks through both, so `n?.next?.value`
+    /// reads `value` when neither is `null` (S:607, plan choice; S:750 is silent).
+    pub(crate) fn optional_object(&self, payload: Ty) -> Ty {
+        let mut at = self.shallow(payload);
+        if let TyKind::Ref(inner) = self.kind(at) {
+            at = self.shallow(inner);
+        }
+        if let TyKind::Nullable(inner) = self.kind(at) {
+            at = self.shallow(inner);
+        }
+        at
+    }
+
+    /// EN0413 for `?.name` on the owned temporary `receiver` of payload `payload`
+    /// (S:750), whose member would outlive it.
+    pub(crate) fn check_optional_owner(
+        &mut self,
+        receiver: &hir::Expr,
         payload: Ty,
         name: Ident,
         calling: bool,
-    ) -> Member {
-        let tcx = &*self.sema.tcx;
-        if !matches!(tcx.kind(payload), TyKind::Ref(_)) && !is_place(&receiver) {
-            let shown = tcx.ty_string(receiver.ty);
+    ) {
+        if !matches!(self.kind(payload), TyKind::Ref(_)) && !is_place(receiver) {
+            let shown = self.ty_str(receiver.ty);
             let span = self.optional_span(receiver.span, name.span);
             let written = self.source(receiver.span);
             // A call keeps its arguments, `v?.length()` (the innermost call frame is
@@ -561,18 +583,25 @@ impl FnCtxt<'_, '_> {
                 .with_help(Help::text(help)),
             );
         }
-        let mut at = self.resolved(payload);
-        if let TyKind::Ref(inner) = self.sema.tcx.kind(at) {
-            at = self.resolved(inner);
-        }
-        // A nullable field read with `?.` is `&(F | null) | null`: the next `?.`
-        // looks through both nulls, so `n?.next?.value` reads `value` when neither
-        // is `null` (S:607, plan choice; S:750 is silent).
-        if let TyKind::Nullable(inner) = self.sema.tcx.kind(at) {
-            at = self.resolved(inner);
+    }
+
+    /// `base?.name` on a nullable base: lookup on the payload, one `&` stripped and
+    /// through `Box`, with the base itself as the receiver; EN0413 when the base is
+    /// an owned rvalue (S:750).
+    fn lookup_optional(
+        &mut self,
+        receiver: hir::Expr,
+        payload: Ty,
+        name: Ident,
+        calling: bool,
+    ) -> Member {
+        self.check_optional_owner(&receiver, payload, name, calling);
+        let mut at = self.optional_object(payload);
+        if let TyKind::Infer(_) = self.kind(at) {
+            return self.lookup_on_var(receiver, at, name);
         }
         loop {
-            if let TyKind::Error = self.sema.tcx.kind(at) {
+            if let TyKind::Error = self.kind(at) {
                 return Member::new(None, receiver, at);
             }
             match self.step(at, name, calling) {
@@ -587,8 +616,8 @@ impl FnCtxt<'_, '_> {
                 }
                 Step::Missed => {}
             }
-            match self.sema.tcx.kind(at) {
-                TyKind::Boxed(inner) => at = inner,
+            match self.kind(at) {
+                TyKind::Boxed(inner) => at = self.shallow(inner),
                 _ => break,
             }
         }
@@ -622,7 +651,7 @@ impl FnCtxt<'_, '_> {
             );
             return Member::new(None, receiver, at);
         }
-        self.member_miss(at, name);
+        self.member_miss(receiver.span, at, name);
         Member::new(None, receiver, at)
     }
 
@@ -631,7 +660,7 @@ impl FnCtxt<'_, '_> {
     /// argument bound to that representative rebound to the variable, so `Self` is
     /// the variable.
     fn lookup_on_var(&mut self, receiver: hir::Expr, at: Ty, name: Ident) -> Member {
-        let TyKind::Infer(var) = self.sema.tcx.kind(at) else {
+        let TyKind::Infer(var) = self.kind(at) else {
             return Member::new(None, receiver, at);
         };
         let root = self.infer.find(var);
@@ -655,13 +684,14 @@ impl FnCtxt<'_, '_> {
                 return Member::new(None, receiver, error);
             }
         };
-        let Some(mut found) = self.sema.tcx.member(stand_in, name.name, self.at.module) else {
+        let Some(found) = self.sema.tcx.member(stand_in, name.name, self.at.module) else {
             if let Some(found) = self.synthesised_member(at, name) {
                 return Member::synthesised(found, receiver, at);
             }
-            self.member_miss(stand_in, name);
+            self.member_miss(receiver.span, stand_in, name);
             return Member::new(None, receiver, at);
         };
+        let mut found = self.check_visible(found, name);
         let rebind = |tcx: &hir::Tcx, args: hir::TyList| {
             let list: Vec<Ty> = tcx
                 .list(args)
@@ -677,18 +707,6 @@ impl FnCtxt<'_, '_> {
             }
         }
         Member::new(Some(found), receiver, at)
-    }
-
-    /// `t` with its outermost bound inference variables replaced by their values.
-    fn resolved(&mut self, mut t: Ty) -> Ty {
-        while let TyKind::Infer(var) = self.sema.tcx.kind(t) {
-            let root = self.infer.find(var);
-            match self.infer.vars[root].value {
-                Some(value) => t = value,
-                None => break,
-            }
-        }
-        t
     }
 
     /// A member expression (plan c.5): a path through a type, a namespace or a form,
@@ -740,13 +758,10 @@ impl FnCtxt<'_, '_> {
         optional: bool,
         span: Span,
     ) -> hir::Expr {
-        let nullable_base = matches!(
-            self.sema.tcx.kind(self.shallow(member.receiver.ty)),
-            TyKind::Nullable(_)
-        );
+        let nullable_base = matches!(self.kind(member.receiver.ty), TyKind::Nullable(_));
         if optional && nullable_base {
             let tcx = &*self.sema.tcx;
-            let inner = match tcx.kind(ty) {
+            let inner = match self.kind(ty) {
                 TyKind::Ref(_) => ty,
                 _ => tcx.mk_ref(ty),
             };
@@ -774,9 +789,8 @@ impl FnCtxt<'_, '_> {
         // `["ann", "bo"]` names `string[]`, never `_[]`.
         let at = self.resolve(member.at);
         let shown = self.ty_str(at);
-        let tcx = &*self.sema.tcx;
         if name.name.as_str() == "length" {
-            let help = match tcx.kind(at) {
+            let help = match self.kind(at) {
                 TyKind::Str => {
                     let counts = match &base.kind {
                         ast::ExprKind::Str(s) => {
@@ -882,7 +896,7 @@ impl FnCtxt<'_, '_> {
                 let def = self.sema.tcx.field_def(*adt, None, *field);
                 let (vis, declared, decl) = (def.vis, def.declared_in, def.span);
                 if !self.sees(vis, declared) {
-                    self.not_visible(name, vis, declared, decl);
+                    self.not_visible(name, vis, Some(declared), decl);
                 }
             }
             MemberKind::Methods(methods) => {
@@ -895,9 +909,7 @@ impl FnCtxt<'_, '_> {
                     if let Some(first) = methods.first().copied() {
                         let data = self.sema.tcx.def(first.def);
                         let (vis, decl) = (data.vis, data.name_span);
-                        if let Some(declared) = self.declaring_adt(first.def) {
-                            self.not_visible(name, vis, declared, decl);
-                        }
+                        self.not_visible(name, vis, self.declaring_adt(first.def), decl);
                     }
                 } else if seen.len() < methods.len() {
                     found.owner = seen[0].owner;
@@ -919,21 +931,21 @@ impl FnCtxt<'_, '_> {
         }
         let vis = self.sema.tcx.def(ctor).vis;
         let decl = crate::typeck::overload::decl_name_span(self.sema.tcx, ctor);
-        if let Some(declared) = self.declaring_adt(ctor) {
-            let name = Ident {
-                name: intern("constructor"),
-                span,
-            };
-            self.not_visible(name, vis, declared, decl);
-        }
+        let name = Ident {
+            name: intern("constructor"),
+            span,
+        };
+        self.not_visible(name, vis, self.declaring_adt(ctor), decl);
     }
 
-    /// Whether the code here sees method `m`.
+    /// Whether the code here sees method `m`. One that no class declares is of an
+    /// `extend` block, which only the library writes.
     fn sees_method(&self, m: DefId) -> bool {
-        let vis = self.sema.tcx.def(m).vis;
+        let tcx = &*self.sema.tcx;
+        let vis = tcx.def(m).vis;
         match self.declaring_adt(m) {
             Some(declared) => self.sees(vis, declared),
-            None => true,
+            None => vis == Vis::Public || tcx.module(self.at.module).library,
         }
     }
 
@@ -943,16 +955,10 @@ impl FnCtxt<'_, '_> {
         self.sema.tcx.adt_of(parent)
     }
 
-    /// Whether the code here sees a member of `declared` with visibility `vis`: a
-    /// `private` one inside the body of `declared` only, a `protected` one inside
-    /// `declared` and its subclasses (A:896).
+    /// Whether the code here sees a member of `declared` with visibility `vis`.
     fn sees(&self, vis: Vis, declared: AdtId) -> bool {
-        let here = self.enclosing_adt();
-        match vis {
-            Vis::Public => true,
-            Vis::Private => here == Some(declared),
-            Vis::Protected => here.is_some_and(|c| self.extends_class(c, declared)),
-        }
+        let tcx = &*self.sema.tcx;
+        tcx.sees(vis, declared, self.at.module, self.enclosing_adt())
     }
 
     /// The class or enum whose body the code here is in: the scope's class, or the
@@ -967,34 +973,20 @@ impl FnCtxt<'_, '_> {
         self.declaring_adt(def)
     }
 
-    /// Whether class `c` is `base` or extends it, directly or through others.
-    fn extends_class(&self, c: AdtId, base: AdtId) -> bool {
+    /// EN0308 for `name`, declared `vis` at `decl`: in the user's class `declared`, or
+    /// in the library, whose private members are private to it as a whole.
+    fn not_visible(&mut self, name: Ident, vis: Vis, declared: Option<AdtId>, decl: Span) {
         let tcx = &*self.sema.tcx;
-        let mut cur = Some(c);
-        let mut steps = 0;
-        while let Some(adt) = cur {
-            if adt == base {
-                return true;
-            }
-            steps += 1;
-            if steps > tcx.adts().count() {
-                return false;
-            }
-            cur = tcx
-                .adt(adt)
-                .as_class()
-                .and_then(|class| class.base)
-                .and_then(|b| match tcx.kind(b) {
-                    TyKind::Adt(b, _) => Some(b),
-                    _ => None,
-                });
-        }
-        false
-    }
-
-    /// EN0308 for `name`, declared `vis` in `declared` at `decl`.
-    fn not_visible(&mut self, name: Ident, vis: Vis, declared: AdtId, decl: Span) {
-        let tcx = &*self.sema.tcx;
+        let user = declared.filter(|&a| !tcx.module(tcx.def(tcx.adt(a).def).module).library);
+        let Some(declared) = user else {
+            self.sema.err(
+                Code::EN0308,
+                format!("`{}` is private to the library", name.name),
+                name.span,
+                "only the library can use it",
+            );
+            return;
+        };
         let class = tcx.adt(declared).name;
         let (message, label) = match vis {
             Vis::Protected => (
@@ -1007,8 +999,7 @@ impl FnCtxt<'_, '_> {
             ),
         };
         let mut diag = Diagnostic::new(Code::EN0308, message, name.span, label);
-        let user = !tcx.module(tcx.def(tcx.adt(declared).def).module).library;
-        if user && !decl.is_dummy() {
+        if !decl.is_dummy() {
             diag = diag.with_secondary(decl, format!("`{}` is declared here", name.name));
         }
         self.sema.emit(diag);
@@ -1020,25 +1011,25 @@ impl FnCtxt<'_, '_> {
     /// A miss on `at` (no nullable): EN0308 when a member of that name exists that
     /// the code here may not see (a base's `private` one, a bound's non-`public`
     /// one), otherwise EN0303 with "did you mean" over the type's members.
-    fn member_miss(&mut self, at: Ty, name: Ident) {
-        self.member_miss_with(at, name, None);
+    fn member_miss(&mut self, receiver: Span, at: Ty, name: Ident) {
+        self.member_miss_with(receiver, at, name, None);
     }
 
     /// [`Self::member_miss`], with the members of `also` (a nullable's payload)
     /// among the names "did you mean" tries.
-    fn member_miss_with(&mut self, at: Ty, name: Ident, also: Option<Ty>) {
+    fn member_miss_with(&mut self, receiver: Span, at: Ty, name: Ident, also: Option<Ty>) {
         if self.sema.tcx.references_error(at) {
             return;
         }
         // A class whose `extends` names no class may inherit the member: that
         // error was reported at the class.
-        if let TyKind::Adt(adt, _) = self.sema.tcx.kind(at)
+        if let TyKind::Adt(adt, _) = self.kind(at)
             && self.sema.base_unknown(adt)
         {
             return;
         }
         if let Some((vis, declared, decl)) = self.hidden_member(at, name.name) {
-            self.not_visible(name, vis, declared, decl);
+            self.not_visible(name, vis, Some(declared), decl);
             return;
         }
         let shown = self.ty_str(at);
@@ -1052,6 +1043,23 @@ impl FnCtxt<'_, '_> {
             diag = diag.note(format!(
                 "`{}` is a field of the case `{case}`: read it in that case's `match` arm",
                 name.name
+            ));
+        }
+        if let Some((value, _)) = self.result_parts(at)
+            && self.member_names(value).contains(&name.name)
+        {
+            // `r?.name` is one `?.`, which means optional chaining (SPEC section 2).
+            let through = format!("({}?).", self.snippet(receiver));
+            let upto = Span {
+                lo: receiver.lo,
+                hi: name.span.lo,
+            };
+            diag = diag.with_help(Help::suggest(
+                format!(
+                    "to use the value and hand an error to the caller, write `{through}{}`",
+                    name.name
+                ),
+                vec![Edit::replace(upto, through)],
             ));
         }
         let mut names = self.member_names(at);
@@ -1077,7 +1085,7 @@ impl FnCtxt<'_, '_> {
     /// The first case of the enum `at` with a field `name`.
     fn case_with_field(&self, at: Ty, name: Symbol) -> Option<Symbol> {
         let tcx = &*self.sema.tcx;
-        let TyKind::Adt(adt, _) = tcx.kind(at) else {
+        let TyKind::Adt(adt, _) = self.kind(at) else {
             return None;
         };
         tcx.adt(adt)
@@ -1095,9 +1103,9 @@ impl FnCtxt<'_, '_> {
         if self.sema.tcx.references_error(at) {
             return;
         }
-        let mut inner = payload;
-        if let TyKind::Ref(t) = self.sema.tcx.kind(inner) {
-            inner = t;
+        let mut inner = self.shallow(payload);
+        if let TyKind::Ref(t) = self.kind(inner) {
+            inner = self.shallow(t);
         }
         let mut has = false;
         let mut found: Option<MemberRef> = None;
@@ -1114,16 +1122,16 @@ impl FnCtxt<'_, '_> {
                 has = true;
                 break;
             }
-            match self.sema.tcx.kind(inner) {
-                TyKind::Boxed(t) => inner = t,
+            match self.kind(inner) {
+                TyKind::Boxed(t) => inner = self.shallow(t),
                 _ => break,
             }
         }
         if !has {
-            self.member_miss_with(at, name, Some(inner));
+            self.member_miss_with(receiver.span, at, name, Some(inner));
             return;
         }
-        let shown = self.sema.tcx.ty_string(at);
+        let shown = self.ty_str(at);
         let written = self.source(receiver.span);
         let mut diag = Diagnostic::new(
             Code::EN0303,
@@ -1182,12 +1190,12 @@ impl FnCtxt<'_, '_> {
     /// member of a class bound (S:764); its visibility, class and declaration.
     fn hidden_member(&self, at: Ty, name: Symbol) -> Option<(Vis, AdtId, Span)> {
         let tcx = &*self.sema.tcx;
-        let classes: Vec<AdtId> = match tcx.kind(at) {
+        let classes: Vec<AdtId> = match self.kind(at) {
             TyKind::Adt(adt, _) => {
                 let mut chain = Vec::new();
                 let mut cur = tcx.adt(adt).as_class().and_then(|c| c.base);
                 while let Some(b) = cur {
-                    let TyKind::Adt(b, _) = tcx.kind(b) else {
+                    let TyKind::Adt(b, _) = self.kind(b) else {
                         break;
                     };
                     if chain.contains(&b) {
@@ -1209,7 +1217,7 @@ impl FnCtxt<'_, '_> {
                 .collect(),
             _ => Vec::new(),
         };
-        let bound = matches!(tcx.kind(at), TyKind::Param(_));
+        let bound = matches!(self.kind(at), TyKind::Param(_));
         for adt in classes {
             let Some(class) = tcx.adt(adt).as_class() else {
                 continue;
@@ -1244,7 +1252,7 @@ impl FnCtxt<'_, '_> {
         let tcx = &*self.sema.tcx;
         let mut names: BTreeSet<Symbol> = BTreeSet::new();
         let mut adts: Vec<AdtId> = Vec::new();
-        match tcx.kind(at) {
+        match self.kind(at) {
             TyKind::Adt(adt, _) => adts.push(adt),
             TyKind::Param(p) => {
                 for &b in &tcx.param(p).bounds {
@@ -1257,7 +1265,7 @@ impl FnCtxt<'_, '_> {
                 }
             }
         }
-        if let TyKind::Array(_) | TyKind::Fixed(..) = tcx.kind(at)
+        if let TyKind::Array(_) | TyKind::Fixed(..) = self.kind(at)
             && let Some(slice) = tcx.lang_adt(LangItem::Slice)
         {
             adts.push(slice);
@@ -1271,7 +1279,7 @@ impl FnCtxt<'_, '_> {
             let def = tcx.adt(adt);
             if let AdtKind::Class(class) = &def.kind {
                 names.extend(class.fields.iter().map(|f| f.name));
-                if let Some(TyKind::Adt(base, _)) = class.base.map(|b| tcx.kind(b)) {
+                if let Some(TyKind::Adt(base, _)) = class.base.map(|b| self.kind(b)) {
                     adts.push(base);
                 }
             }

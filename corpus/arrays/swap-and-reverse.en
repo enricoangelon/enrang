@@ -1,0 +1,9 @@
+//! stdout: ['e', 'b', 'c', 'd', 'a']\n['a', 'd', 'c', 'b', 'e']\n['a', 'b', 'c', 'd', 'e']
+let xs = ["a", "b", "c", "d", "e"];
+xs.swap(0, 4);
+xs.swap(2, 2);
+console.log(xs);
+xs.reverse();
+console.log(xs);
+xs.slice(1, 4).reverse();
+console.log(xs);

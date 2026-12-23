@@ -1,0 +1,5 @@
+import { Greeter } from "./greet";
+
+let g = new Greeter("Ada");
+g.greet();
+g.greet();

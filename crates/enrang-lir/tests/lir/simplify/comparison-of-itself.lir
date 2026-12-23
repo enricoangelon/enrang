@@ -1,0 +1,11 @@
+; What `v0` was compared with says nothing of what `v0` is afterwards.
+fn itself(v0) {
+  regs g
+b0:
+  v0 = set.l.b v0, 5
+  br.ne.b v0, 0 ? b1 : b2
+b1:
+  ret
+b2:
+  trap
+}

@@ -1,0 +1,27 @@
+$ enrang check tests/compile/EN0443/needs-an-optional-argument.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0443]: `by` overrides nothing in `Scale`
+ --> tests/compile/EN0443/needs-an-optional-argument.fail.en:7:19
+  |
+5 | private class Scale { public by(p: int = 1): int { return p; } }
+  |                              -- `Scale.by` is declared here
+6 | private class Double extends Scale {
+7 |   public override by(p: int): int { return p * 2; } //~ EN0443 "`by` overrides nothing in `Scale`"
+  |                   ^^ `p` has no default here, and `Scale.by` gives it one
+  |
+  = explain: run `enrang explain EN0443`
+
+error[EN0443]: `grow` overrides nothing in `Shape`
+  --> tests/compile/EN0443/needs-an-optional-argument.fail.en:11:19
+   |
+ 9 | private abstract class Shape { public abstract grow(by: int, limit?: int): int; }
+   |                                                ---- `Shape.grow` is declared here
+10 | private class Square extends Shape {
+11 |   public override grow(by: int, limit: int | null): int { return by; } //~ EN0443 "`grow` overrides nothing in `Shape`"
+   |                   ^^^^ `limit` has no default here, and `Shape.grow` gives it one
+   |
+   = explain: run `enrang explain EN0443`
+
+error: aborting due to 2 previous errors

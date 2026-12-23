@@ -1,0 +1,8 @@
+//! stdout: file
+const zero = 0.0;
+const nan = zero / zero;
+console.log(nan == nan, nan != nan, nan < 1.0, nan >= 1.0);
+console.log(-0.0 == 0.0, 1.0 / -0.0 == 1.0 / 0.0);
+console.log(nan.isNaN(), (1.0 / zero).isInfinite(), nan.isFinite(), 1.5.isFinite());
+console.log((-0.0).toBits(), nan.toBits() == 0x7FF8000000000000);
+console.log(f64.fromBits(0x3FF0000000000000));

@@ -1,3 +1,4 @@
+//! stdout: Point3 { x: 1, y: 2, z: 3 } Point3 { x: 1, y: 2, z: 3 }
 const p = new Point3 { x: 1, y: 2, z: 3 };
 const q = p;
 console.log(p, q);

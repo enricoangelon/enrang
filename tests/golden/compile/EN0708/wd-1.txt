@@ -29,7 +29,10 @@ error[EN0708]: `data2` can't be read while `c2` may write into it
    |            -- still used here
    |
    = rule: a value has many shared borrows or one exclusive borrow, never both.
+   = note: `Cursor` counts as writing through `xs`, because `next` returns a part of it as a writable reference
 help: read `data2` before line 11 or after line 13
+help: if `Cursor` only reads `xs`, declare `private xs: readonly &string[];`
+help: or, if callers only read what `next` returns, write `public next(): readonly &string | null`
    = explain: run `enrang explain EN0708`
 
 error: aborting due to 2 previous errors

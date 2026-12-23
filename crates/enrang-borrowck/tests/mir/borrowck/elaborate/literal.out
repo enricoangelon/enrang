@@ -19,7 +19,7 @@ fn lit() -> i64 perms() sources() result none {
   bb1: {
     storage_live(_4);
     _4 = fixed<i64>[const 1: i64, const 2: i64, const 3: i64];
-    _5 = &_4 [literal-view];
+    _5 = &_4 [literal-view] excl;
     _6 = convert(fixed_to_slice, move _5);
     _7 = fill(move _6, const 7: i64) -> bb2;
   }

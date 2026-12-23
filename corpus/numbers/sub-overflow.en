@@ -1,0 +1,6 @@
+//! stdout: 2
+//! panic: "integer overflow: 3 - 5" at 6:13
+const a: u32 = 3;
+const b: u32 = 5;
+console.log(b - a);
+console.log(a - b);

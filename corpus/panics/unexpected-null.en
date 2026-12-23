@@ -1,0 +1,6 @@
+//! stdout: 1
+//! panic: "unexpected null" at 6:29
+let xs: i64[] = [1];
+console.log(xs.pop()!);
+const last = xs.pop();
+console.log("one more", last!);

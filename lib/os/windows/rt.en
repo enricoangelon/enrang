@@ -1,0 +1,19 @@
+// SPEC 8.4, what `core` and `alloc` ask of this layer (`core/sys`): `os/windows/rt`. Signatures; bodies arrive
+// with the target's backend.
+@lang("os_write") private unsafe function __os_write(fd: i32, p: *u8, n: usize): isize {
+  unreachable();
+}
+
+@lang("os_panic") private unsafe function __os_panic(p: *u8, n: usize): never { unreachable(); }
+
+@lang("os_alloc") private unsafe function __os_alloc(size: usize, align: usize): *u8 {
+  unreachable();
+}
+
+@lang("os_dealloc") private unsafe function __os_dealloc(p: *u8, size: usize, align: usize): void {
+  unreachable();
+}
+
+@lang("os_test_frame") private unsafe function __os_testFrame(p: *u8, n: usize): void {
+  unreachable();
+}

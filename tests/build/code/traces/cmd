@@ -1,0 +1,6 @@
+enrang build a.en --trace=full => 0
+./out/a => 101
+enrang build a.en --trace=fn => 0
+./out/a => 101
+enrang build a.en --trace=none => 0
+./out/a => 101

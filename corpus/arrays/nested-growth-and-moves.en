@@ -1,0 +1,29 @@
+//! stdout: 16 40.42.43.30.32.10.60.62.63.64.65.20.50.52.53.54.\n[[1, 2, 9], [7, 2, 9]] [[1, 2], [3, 4]]
+let table: string[][] = [];
+for (const r of 0..7) {
+  let row: string[] = [];
+  for (const c of 0..r) { row.push(`${r}${c}`); }
+  table.push(row);
+}
+const middle = table.remove(3);
+table.insert(1, middle);
+const last = table.pop()!;
+table[2].extend(last);
+table.swap(0, 4);
+let flat: string[] = [];
+for (const row of table) {
+  for (const s of row) {
+    if (s.endsWith("1")) { continue; }
+    flat.push(s + ".");
+  }
+}
+console.log(flat.length(), flat.join(""));
+let grid = [
+  [1, 2],
+  [3, 4],
+];
+const copy = grid.clone();
+grid[0].push(9);
+grid[1] = grid[0].clone();
+grid[1][0] = 7;
+console.log(grid, copy);

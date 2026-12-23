@@ -1,0 +1,91 @@
+$ enrang run --vm a.en
+[exit 0]
+[stdout]
+IoError.PermissionDenied
+IoError.PermissionDenied
+IoError.PermissionDenied
+IoError.PermissionDenied
+IoError.PermissionDenied
+IoError.PermissionDenied
+[stderr]
+capability denied: read "notes.txt" (a.en:15:16); grant it with --allow-read
+capability denied: read "other/notes.txt" (a.en:15:16); grant it with --allow-read
+capability denied: read "notes.txt" (a.en:15:16); grant it with --allow-read
+capability denied: read "missing.txt" (a.en:15:16); grant it with --allow-read
+capability denied: read "no/such/directory" (a.en:15:16); grant it with --allow-read
+capability denied: write "new.txt" (a.en:8:17); grant it with --allow-write
+$ enrang run --vm --allow-read a.en
+[exit 0]
+[stdout]
+mine
+theirs
+mine
+IoError.NotFound
+IoError.NotFound
+IoError.PermissionDenied
+[stderr]
+capability denied: write "new.txt" (a.en:8:17); grant it with --allow-write
+$ enrang run --vm --allow-read=notes.txt a.en
+[exit 0]
+[stdout]
+mine
+IoError.PermissionDenied
+mine
+IoError.PermissionDenied
+IoError.PermissionDenied
+IoError.PermissionDenied
+[stderr]
+capability denied: read "other/notes.txt" (a.en:15:16); grant it with --allow-read
+capability denied: read "missing.txt" (a.en:15:16); grant it with --allow-read
+capability denied: read "no/such/directory" (a.en:15:16); grant it with --allow-read
+capability denied: write "new.txt" (a.en:8:17); grant it with --allow-write
+$ enrang run --vm --allow-read --deny-read=other a.en
+[exit 0]
+[stdout]
+mine
+IoError.PermissionDenied
+mine
+IoError.NotFound
+IoError.NotFound
+IoError.PermissionDenied
+[stderr]
+capability denied: read "other/notes.txt" (a.en:15:16); --deny-read refuses it
+capability denied: write "new.txt" (a.en:8:17); grant it with --allow-write
+$ enrang run --vm -A a.en
+[exit 0]
+[stdout]
+mine
+theirs
+mine
+IoError.NotFound
+IoError.NotFound
+written
+[stderr]
+$ cat new.txt
+new
+$ enrang run --vm --allow-write=new.txt a.en
+[exit 0]
+[stdout]
+IoError.PermissionDenied
+IoError.PermissionDenied
+IoError.PermissionDenied
+IoError.PermissionDenied
+IoError.PermissionDenied
+written
+[stderr]
+capability denied: read "notes.txt" (a.en:15:16); grant it with --allow-read
+capability denied: read "other/notes.txt" (a.en:15:16); grant it with --allow-read
+capability denied: read "notes.txt" (a.en:15:16); grant it with --allow-read
+capability denied: read "missing.txt" (a.en:15:16); grant it with --allow-read
+capability denied: read "no/such/directory" (a.en:15:16); grant it with --allow-read
+$ enrang run --vm -A --deny-write=new.txt a.en
+[exit 0]
+[stdout]
+mine
+theirs
+mine
+IoError.NotFound
+IoError.NotFound
+IoError.PermissionDenied
+[stderr]
+capability denied: write "new.txt" (a.en:8:17); --deny-write refuses it

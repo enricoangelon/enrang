@@ -32,6 +32,7 @@ statements (_1: string[]) -> int {
     storage_dead(_3);
     storage_dead(_5);
     storage_dead(_4);
+    _0 = const 0: int;
     drop_glue(_1);
     return;
   }

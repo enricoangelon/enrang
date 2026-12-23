@@ -1,0 +1,10 @@
+const pairs: [int, int][] = [
+  [1, 2],
+  [3, 4],
+];
+console.log(
+  pairs.map(pair => {
+    const [n, d] = pair;
+    return *n + *d;
+  }),
+);

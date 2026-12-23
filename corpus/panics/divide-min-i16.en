@@ -1,0 +1,7 @@
+//! stdout: 32767
+//! panic: "integer overflow: -32768 / -1" at 6:1
+const minus: i16 = -1;
+console.log((i16.MIN + 1) / minus);
+let x = i16.MIN;
+x /= minus;
+console.log(x);

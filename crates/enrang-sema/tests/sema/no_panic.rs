@@ -21,8 +21,8 @@ use enrang_sema::{LoadError, ProgramInput, analyze, check_sizes, load};
 use enrang_syntax::{NodeIdGen, ParseMode, lex};
 use enrang_target::{TargetOpts, TargetSpec, resolve};
 use enrang_testkit::{
-    Harness, Rng, Xoshiro256, catch_panic, fenced_blocks, rng_for, scaled, seed, shrink_within,
-    workspace_root,
+    Harness, Rng, Xoshiro256, catch_panic, fenced_blocks, in_parallel, rng_for, scaled, seed,
+    shrink_within, workspace_root,
 };
 
 /// Pieces a mutation writes in place of a token, or before one.
@@ -182,7 +182,7 @@ fn run(target: &TargetSpec, name: &str, text: &str) -> bool {
     if name == "m.test.en" {
         sources.insert(0, ("m.en", ""));
     }
-    let input = ProgramInput::in_memory(sources[0].0, &sources, ParseMode::Test);
+    let input = ProgramInput::in_memory(sources[0].0, &sources, ParseMode::Check);
     let mut map = SourceMap::new();
     let mut ids = NodeIdGen::new();
     let mut dcx = DiagCtx::new();
@@ -287,32 +287,37 @@ pub fn register(h: &mut Harness) {
             let target = host();
             let seeds = seeds();
             assert!(seeds.len() > 200, "{} seeds", seeds.len());
-            let mut failed = Vec::new();
-            for (name, text) in &seeds {
-                if let Err(message) = panics(&target, name, text) {
-                    failed.push(format!("{message}\n--- {name}\n{text}"));
-                }
-            }
+            let results = in_parallel(&seeds, |(name, text)| {
+                let message = panics(&target, name, text).err()?;
+                Some(format!("{message}\n--- {name}\n{text}"))
+            });
+            let failed: Vec<String> = results.into_iter().flatten().collect();
             assert!(failed.is_empty(), "{}", failed.join("\n\n"));
         },
     );
     h.case("no_panic/mutants of them make no phase panic", || {
         let target = host();
-        let seeds: Vec<(String, String)> = seeds()
-            .into_iter()
-            .filter(|(name, text)| panics(&target, name, text) == Ok(true))
+        let all = seeds();
+        let reached = in_parallel(&all, |(name, text)| panics(&target, name, text) == Ok(true));
+        let seeds: Vec<(String, String)> = (all.into_iter().zip(reached))
+            .filter_map(|(seed, reached)| reached.then_some(seed))
             .collect();
         assert!(seeds.len() > 100, "{} seeds reach phase 2", seeds.len());
         let mut rng = rng_for("sema/no_panic");
         let rounds = scaled(400);
+        let mutants: Vec<(&str, String)> = (0..rounds)
+            .map(|_| {
+                let (name, text) = &seeds[rng.below(seeds.len() as u64) as usize];
+                (name.as_str(), mutate(&mut rng, text))
+            })
+            .collect();
+        let results = in_parallel(&mutants, |(name, mutant)| panics(&target, name, mutant));
         let mut typed = 0;
-        for round in 0..rounds {
-            let (name, text) = &seeds[rng.below(seeds.len() as u64) as usize];
-            let mutant = mutate(&mut rng, text);
-            match panics(&target, name, &mutant) {
+        for (round, (result, (name, mutant))) in results.into_iter().zip(&mutants).enumerate() {
+            match result {
                 Ok(reached) => typed += usize::from(reached),
                 Err(message) => {
-                    let shrunk = shrink_within(mutant, 300, |candidate: &String| {
+                    let shrunk = shrink_within(mutant.clone(), 300, |candidate: &String| {
                         panics(&target, name, candidate).is_err()
                     });
                     panic!(

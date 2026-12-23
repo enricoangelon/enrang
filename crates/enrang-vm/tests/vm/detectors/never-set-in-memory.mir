@@ -1,0 +1,10 @@
+//! vm: fault uninitialised read
+// One field was set, the other not.
+fn main() -> int {
+  let _1: [int, int] temp;
+  bb0: {
+    _1.0 = const 1: int;
+    _0 = copy _1.1; //~
+    return;
+  }
+}

@@ -1,0 +1,7 @@
+$ enrang explain EN0823
+[exit 0]
+[stdout]
+EN0823: `os` hosted API on a freestanding target
+
+No explain page yet: it arrives with milestone M9, and this is milestone M5.
+[stderr]

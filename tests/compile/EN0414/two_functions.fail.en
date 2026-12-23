@@ -1,0 +1,6 @@
+ping(1);
+
+private function ping<T>(x: T): void { pong([x]); }
+private function pong<T>(x: T): void {
+  ping(new Box<T>(x)); //~ EN0414 "`ping` calls itself with ever larger types"
+}

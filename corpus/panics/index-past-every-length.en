@@ -1,0 +1,6 @@
+//! panic: "index 18446744073709551615 is out of bounds for length 3" at 6:13
+// An index that no `isize` holds is out of bounds, with the number it is.
+const xs: i64[] = [1, 2, 3];
+let far: u64 = 0;
+far = far.wrappingSub(1);
+console.log(xs[far]);

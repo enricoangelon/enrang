@@ -42,27 +42,51 @@
 use enrang_base::{Span, Symbol};
 use enrang_diag::{Code, Diagnostic, Edit, Help};
 use enrang_hir::{
-    self as hir, Adjust, AdtKind, ConstValue, ExprKind, IntTy, LangItem, Res, Ty, TyKind, Vis,
+    self as hir, Adjust, AdtKind, ConstValue, ExprKind, Implicit, IntTy, LangItem, Res, Ty, TyKind,
+    Vis,
 };
 use enrang_syntax::ast;
 
 use crate::resolve::scope;
 use crate::typeck::{FnCtxt, Site};
 
+/// Whether `e` binds looser than a prefix operator, as `a + b` does.
+pub(super) fn looser_than_prefix(e: &hir::Expr) -> bool {
+    matches!(
+        e.kind,
+        ExprKind::Binary(..)
+            | ExprKind::Logical(..)
+            | ExprKind::Coalesce(..)
+            | ExprKind::Ternary(..)
+            | ExprKind::Cast(..)
+            | ExprKind::Assign { .. }
+            | ExprKind::Arrow(_)
+            | ExprKind::Destructure { .. }
+    )
+}
+
 impl FnCtxt<'_, '_> {
     /// `e` coerced to `to` at `site` (S:656).
     pub(crate) fn coerce(&mut self, mut e: hir::Expr, to: Ty, site: Site) -> hir::Expr {
         let target = self.shallow(to);
         // A narrowed referent read where a value is wanted (C08 through a fact).
-        if !matches!(
-            self.sema.tcx.kind(target),
-            TyKind::Ref(_) | TyKind::Infer(_)
-        ) && self
-            .nullable_payload(target)
-            .is_none_or(|p| !matches!(self.sema.tcx.kind(self.shallow(p)), TyKind::Ref(_)))
-            && matches!(self.sema.tcx.kind(self.shallow(e.ty)), TyKind::Ref(_))
+        if !matches!(self.kind(target), TyKind::Ref(_) | TyKind::Infer(_))
+            && self
+                .nullable_payload(target)
+                .is_none_or(|p| !matches!(self.kind(p), TyKind::Ref(_)))
+            && matches!(self.kind(e.ty), TyKind::Ref(_))
         {
             e = self.read_narrowed(e);
+        }
+        // `n: &(T | null)`, once a test shows that `*n` is no `null`, is the `&T` that
+        // `&*n` is.
+        let referent = self.nullable_payload(target).unwrap_or(target);
+        if let TyKind::Ref(to) = self.kind(referent)
+            && !matches!(self.kind(to), TyKind::Nullable(_) | TyKind::Infer(_))
+            && let Some(p) = self.narrowed_referent(&e)
+        {
+            let (ty, span) = (self.sema.tcx.mk_ref(p.ty), e.span);
+            e = self.mk_expr(ty, span, ExprKind::Borrow(Box::new(p)));
         }
         let from = self.shallow(e.ty);
         if self.is_error(from) || self.is_error(target) {
@@ -88,7 +112,7 @@ impl FnCtxt<'_, '_> {
         if self.unify(from, target) {
             return e;
         }
-        if self.sema.tcx.kind(from) == TyKind::Never {
+        if self.kind(from) == TyKind::Never {
             e.adjust.push(Adjust::NeverToAny);
             return e;
         }
@@ -123,14 +147,14 @@ impl FnCtxt<'_, '_> {
     /// fields count the same way (S:601, "behind a reference").
     fn subset_ref(&mut self, from: Ty, target: Ty) -> bool {
         let tcx = &*self.sema.tcx;
-        let (TyKind::Ref(f), TyKind::Ref(t)) = (tcx.kind(from), tcx.kind(target)) else {
+        let (TyKind::Ref(f), TyKind::Ref(t)) = (self.kind(from), self.kind(target)) else {
             return false;
         };
         let (f, t) = (self.shallow(f), self.shallow(t));
-        let TyKind::Object(want) = tcx.kind(t) else {
+        let TyKind::Object(want) = self.kind(t) else {
             return false;
         };
-        let have: Vec<(Symbol, Ty)> = match tcx.kind(f) {
+        let have: Vec<(Symbol, Ty)> = match self.kind(f) {
             TyKind::Object(shape) => tcx.shape(shape).fields.clone(),
             TyKind::Adt(adt, args) => match &tcx.adt(adt).kind {
                 AdtKind::Class(class) => class
@@ -167,8 +191,8 @@ impl FnCtxt<'_, '_> {
     }
 
     /// The payload of a nullable `t`.
-    fn nullable_payload(&self, t: Ty) -> Option<Ty> {
-        match self.sema.tcx.kind(t) {
+    pub(crate) fn nullable_payload(&self, t: Ty) -> Option<Ty> {
+        match self.kind(t) {
             TyKind::Nullable(inner) => Some(self.shallow(inner)),
             _ => None,
         }
@@ -181,7 +205,7 @@ impl FnCtxt<'_, '_> {
     }
 
     fn wrap_step(&self, payload: Ty) -> Adjust {
-        match self.sema.tcx.kind(payload) {
+        match self.kind(payload) {
             TyKind::Ref(_) => Adjust::WrapNullRef,
             _ => Adjust::WrapNull,
         }
@@ -190,12 +214,7 @@ impl FnCtxt<'_, '_> {
     /// Whether 4C's function conversions may apply: a function-typed site, or an
     /// arrow or function value.
     fn fn_like(&self, e: &hir::Expr, target: Ty) -> bool {
-        let fn_ty = |t: Ty| {
-            matches!(
-                self.sema.tcx.kind(t),
-                TyKind::FnPtr(..) | TyKind::Closure(_)
-            )
-        };
+        let fn_ty = |t: Ty| matches!(self.kind(t), TyKind::FnPtr(..) | TyKind::Closure(_));
         fn_ty(target)
             || self.nullable_payload(target).is_some_and(fn_ty)
             || matches!(
@@ -244,11 +263,10 @@ impl FnCtxt<'_, '_> {
     /// The chain from `from` to `target`, when one exists: C08 alone, a wrap after
     /// an exact match or steps 1-2, or steps 1-2 alone.
     fn chain(&mut self, from: Ty, target: Ty) -> Option<Vec<Adjust>> {
-        let tcx = &*self.sema.tcx;
         // C08: `&T | null` to `T | null` when `T` is Copy.
-        if let (TyKind::Nullable(f), TyKind::Nullable(t)) = (tcx.kind(from), tcx.kind(target))
-            && let TyKind::Ref(inner) = tcx.kind(self.shallow(f))
-            && self.copy(inner)
+        if let (TyKind::Nullable(f), TyKind::Nullable(t)) = (self.kind(from), self.kind(target))
+            && let TyKind::Ref(inner) = self.kind(f)
+            && self.copy_now(inner)
             && self.unify(inner, t)
         {
             return Some(vec![Adjust::ReadThroughNullable]);
@@ -284,14 +302,13 @@ impl FnCtxt<'_, '_> {
 
     /// C18: `&T[N]` or a whole `&T[]` to `&Slice<T>`.
     fn to_slice(&mut self, from: Ty, target: Ty) -> Option<Adjust> {
-        let tcx = &*self.sema.tcx;
-        let (TyKind::Ref(f), TyKind::Ref(t)) = (tcx.kind(from), tcx.kind(target)) else {
+        let (TyKind::Ref(f), TyKind::Ref(t)) = (self.kind(from), self.kind(target)) else {
             return None;
         };
-        let TyKind::Slice(elem) = tcx.kind(self.shallow(t)) else {
+        let TyKind::Slice(elem) = self.kind(t) else {
             return None;
         };
-        let (step, from_elem) = match tcx.kind(self.shallow(f)) {
+        let (step, from_elem) = match self.kind(f) {
             TyKind::Fixed(e, _) => (Adjust::FixedToSlice, e),
             TyKind::Array(e) => (Adjust::ArrayToSlice, e),
             _ => return None,
@@ -304,10 +321,10 @@ impl FnCtxt<'_, '_> {
     fn first_steps(&self, from: Ty) -> Vec<(Adjust, Ty)> {
         let tcx = &*self.sema.tcx;
         let mut out = Vec::new();
-        match tcx.kind(from) {
+        match self.kind(from) {
             TyKind::Ref(inner) => {
                 let inner = self.shallow(inner);
-                match tcx.kind(inner) {
+                match self.kind(inner) {
                     TyKind::Boxed(boxed) => out.push((Adjust::BoxDeref, tcx.mk_ref(boxed))),
                     TyKind::Adt(adt, args) => {
                         for base in self.bases(adt, args) {
@@ -316,12 +333,12 @@ impl FnCtxt<'_, '_> {
                     }
                     _ => {}
                 }
-                if self.copy(inner) {
+                if self.copy_now(inner) {
                     out.push((Adjust::ReadThrough, inner));
                 }
             }
             TyKind::Boxed(inner) => {
-                if let TyKind::Adt(adt, args) = tcx.kind(self.shallow(inner)) {
+                if let TyKind::Adt(adt, args) = self.kind(inner) {
                     for base in self.bases(adt, args) {
                         out.push((Adjust::Upcast, tcx.mk_box(base)));
                     }
@@ -349,12 +366,6 @@ impl FnCtxt<'_, '_> {
         out
     }
 
-    /// Whether the resolved `t` is Copy here.
-    fn copy(&self, t: Ty) -> bool {
-        let t = self.resolve(t);
-        !self.sema.tcx.has_infer(t) && self.sema.tcx.is_copy(t, &self.env)
-    }
-
     /// Whether `from` would reach `target` by unification or a chain; nothing
     /// changes.
     fn would_coerce(&mut self, from: Ty, target: Ty) -> bool {
@@ -366,8 +377,9 @@ impl FnCtxt<'_, '_> {
 
     /// Reports why `e` (of type `from`) does not reach `target` at `site`.
     fn coerce_failed(&mut self, mut e: hir::Expr, from: Ty, target: Ty, site: Site) -> hir::Expr {
-        let span = e.span;
         let (shown_from, shown_target) = (self.resolve(from), self.resolve(target));
+        self.excuse(shown_from);
+        self.excuse(shown_target);
         // A class whose base is unknown, or one converting to an interface its
         // `implements` failed: reported at the class (EN0302, EN0416).
         if self.sema.conversion_reported(shown_from, shown_target) {
@@ -383,21 +395,19 @@ impl FnCtxt<'_, '_> {
             self.report_mismatch(&e, from, target, site);
         }
         e.ty = self.error_ty();
-        let _ = span;
         e
     }
 
     /// S:629's EN0401 for an object type, or `&` to one, where an interface of
     /// methods, or `&` to one (one `| null` included), is expected.
     fn report_object_iface(&mut self, e: &hir::Expr, from: Ty, target: Ty) -> bool {
-        let tcx = &*self.sema.tcx;
         let target = self.nullable_payload(target).unwrap_or(target);
-        let (from_v, target_v) = match (tcx.kind(from), tcx.kind(target)) {
+        let (from_v, target_v) = match (self.kind(from), self.kind(target)) {
             (TyKind::Ref(f), TyKind::Ref(t)) => (self.shallow(f), self.shallow(t)),
             (TyKind::Ref(_), _) | (_, TyKind::Ref(_)) => return false,
             _ => (from, target),
         };
-        let TyKind::Adt(iface, _) = tcx.kind(target_v) else {
+        let TyKind::Adt(iface, _) = self.kind(target_v) else {
             return false;
         };
         self.report_object_at_iface(e.span, from_v, iface)
@@ -407,13 +417,13 @@ impl FnCtxt<'_, '_> {
     fn report_cannot_grow(&mut self, e: &hir::Expr, from: Ty, target: Ty) -> bool {
         let tcx = &*self.sema.tcx;
         let target = self.nullable_payload(target).unwrap_or(target);
-        let (TyKind::Ref(f), TyKind::Ref(t)) = (tcx.kind(from), tcx.kind(target)) else {
+        let (TyKind::Ref(f), TyKind::Ref(t)) = (self.kind(from), self.kind(target)) else {
             return false;
         };
-        let TyKind::Array(want) = tcx.kind(self.shallow(t)) else {
+        let TyKind::Array(want) = self.kind(t) else {
             return false;
         };
-        let (fixed, elem) = match tcx.kind(self.shallow(f)) {
+        let (fixed, elem) = match self.kind(f) {
             TyKind::Fixed(elem, _) => (true, elem),
             TyKind::Slice(elem) => (false, elem),
             _ => return false,
@@ -513,16 +523,13 @@ impl FnCtxt<'_, '_> {
         if !rest.trim_start().starts_with("slice") {
             return None;
         }
-        let whole = matches!(
-            self.sema.tcx.kind(self.peel_one(receiver.ty)),
-            TyKind::Array(_)
-        );
+        let whole = matches!(self.kind(self.peel_one(receiver.ty)), TyKind::Array(_));
         whole.then(|| base.trim().to_owned())
     }
 
     fn peel_one(&self, t: Ty) -> Ty {
         let t = self.shallow(t);
-        match self.sema.tcx.kind(t) {
+        match self.kind(t) {
             TyKind::Ref(inner) => self.shallow(inner),
             _ => t,
         }
@@ -533,14 +540,14 @@ impl FnCtxt<'_, '_> {
     fn report_missing_ref(&mut self, e: &hir::Expr, from: Ty, target: Ty, site: Site) -> bool {
         let tcx = &*self.sema.tcx;
         let reference = self.nullable_payload(target).unwrap_or(target);
-        if !matches!(tcx.kind(reference), TyKind::Ref(_)) {
+        if !matches!(self.kind(reference), TyKind::Ref(_)) {
             return false;
         }
-        let is_ref = |t: Ty| matches!(tcx.kind(t), TyKind::Ref(_) | TyKind::Raw(_));
+        let is_ref = |t: Ty| matches!(self.kind(t), TyKind::Ref(_) | TyKind::Raw(_));
         if is_ref(from)
             || self
                 .nullable_payload(from)
-                .is_some_and(|p| matches!(tcx.kind(p), TyKind::Ref(_)))
+                .is_some_and(|p| matches!(self.kind(p), TyKind::Ref(_)))
         {
             return false;
         }
@@ -561,17 +568,7 @@ impl FnCtxt<'_, '_> {
         let text = self.snippet(e.span);
         // An operand that binds looser than prefix `&` is parenthesised, so the
         // fix-it borrows the whole of it (S:3.5): `&(a + "y")`.
-        let loose = matches!(
-            e.kind,
-            ExprKind::Binary(..)
-                | ExprKind::Logical(..)
-                | ExprKind::Coalesce(..)
-                | ExprKind::Ternary(..)
-                | ExprKind::Cast(..)
-                | ExprKind::Assign { .. }
-                | ExprKind::Arrow(_)
-                | ExprKind::Destructure { .. }
-        ) && !text.starts_with('(');
+        let loose = looser_than_prefix(e) && !text.starts_with('(');
         let (shown, edits) = match loose {
             true => (
                 format!("&({text})"),
@@ -606,8 +603,8 @@ impl FnCtxt<'_, '_> {
         let from_v = from;
         // A value meets `T | null` through C06 as it meets `T`: the payload is
         // the storage its declared type fixes (A:892).
-        let target_v = match tcx.kind(target) {
-            TyKind::Nullable(inner) if !matches!(tcx.kind(from_v), TyKind::Nullable(_)) => {
+        let target_v = match self.kind(target) {
+            TyKind::Nullable(inner) if !matches!(self.kind(from_v), TyKind::Nullable(_)) => {
                 self.shallow(inner)
             }
             _ => target,
@@ -615,10 +612,10 @@ impl FnCtxt<'_, '_> {
         if let Some(have) = self.implicit_shape(from_v) {
             return self.report_shape_param(e, &have, target_v);
         }
-        let TyKind::Object(want) = tcx.kind(target_v) else {
+        let TyKind::Object(want) = self.kind(target_v) else {
             return false;
         };
-        let have: Vec<(Symbol, Ty)> = match tcx.kind(from_v) {
+        let have: Vec<(Symbol, Ty)> = match self.kind(from_v) {
             TyKind::Object(shape) => tcx.shape(shape).fields.clone(),
             TyKind::Adt(adt, args) => match &tcx.adt(adt).kind {
                 AdtKind::Class(class) => class
@@ -681,9 +678,9 @@ impl FnCtxt<'_, '_> {
     /// The fields of the shape the implicit parameter `t` stands for (D5).
     fn implicit_shape(&self, t: Ty) -> Option<Vec<(Symbol, Ty)>> {
         let tcx = &*self.sema.tcx;
-        match tcx.kind(t) {
+        match self.kind(t) {
             TyKind::Param(p) => match tcx.param(p).implicit {
-                Some(hir::Implicit::Shape(shape)) => Some(tcx.shape(shape).fields.clone()),
+                Some(Implicit::Shape(shape)) => Some(tcx.shape(shape).fields.clone()),
                 _ => None,
             },
             _ => None,
@@ -712,7 +709,7 @@ impl FnCtxt<'_, '_> {
             return true;
         }
         let tcx = &*self.sema.tcx;
-        let TyKind::Object(want) = tcx.kind(target) else {
+        let TyKind::Object(want) = self.kind(target) else {
             return false;
         };
         let want = tcx.shape(want).fields.clone();
@@ -761,31 +758,36 @@ impl FnCtxt<'_, '_> {
         if let Some((span, by)) = self.expectation_source(e.span, site) {
             diag = diag.with_secondary(span, format!("`{st}` is required by {by}"));
         }
-        if sf == st {
+        if let TyKind::Param(p) = self.kind(target)
+            && let Some(Implicit::Shape(_) | Implicit::Interface(_)) =
+                self.sema.tcx.param(p).implicit
+        {
+            let text = "a by-value parameter of this type has the type of each call's argument";
+            diag = diag.note(text);
+        } else if sf == st {
             // Two types that print alike, such as classes of one name from two modules.
             diag = diag.note(format!(
                 "these are two different types, both written `{st}` here"
             ));
         }
         if matches!(e.kind, ExprKind::ArrayBuild { .. })
-            && matches!(self.sema.tcx.kind(target), TyKind::Fixed(..))
+            && matches!(self.kind(target), TyKind::Fixed(..))
         {
             diag = diag.note("a spread builds a growable array, never a fixed one");
         }
         let display_from = self.resolve_display(from);
         let display_target = self.resolve_display(target);
-        let tcx = &*self.sema.tcx;
-        let is_number = |t: Ty| matches!(tcx.kind(t), TyKind::Int(_) | TyKind::Float(_));
-        let is_text = |t: Ty| match tcx.kind(t) {
+        let is_number = |t: Ty| matches!(self.kind(t), TyKind::Int(_) | TyKind::Float(_));
+        let is_text = |t: Ty| match self.kind(t) {
             TyKind::Str => true,
-            TyKind::Ref(inner) => tcx.kind(inner) == TyKind::Str,
+            TyKind::Ref(inner) => self.kind(inner) == TyKind::Str,
             _ => false,
         };
         if (is_text(display_target) && is_number(display_from))
             || (is_number(display_target) && is_text(display_from))
         {
             diag = diag.note("Enrang never converts between numbers and strings implicitly.");
-            if tcx.kind(display_target) == TyKind::Str {
+            if self.kind(display_target) == TyKind::Str {
                 // `a + 1` becomes `(a + 1).toString()`, never `a + 1.toString()`.
                 let edits = match self.atomic_before_dot(e) {
                     true => vec![Edit::insert(e.span.hi, ".toString()")],
@@ -797,7 +799,110 @@ impl FnCtxt<'_, '_> {
                 diag = diag.with_help(Help::suggest("convert it explicitly", edits));
             }
         }
+        if is_number(display_from) && is_number(display_target) {
+            diag = diag.with_help(self.convert_number(e, display_from, display_target));
+        }
+        if let Some(help) = self.borrow_if_present(e, from, target) {
+            diag = diag.with_help(help);
+        }
+        if let Some(help) = self.read_through(e, |fc, t| t == fc.resolve_display(target)) {
+            diag = diag.with_help(help);
+        }
         self.sema.emit(diag);
+    }
+
+    /// The help for the reference `e` where the Copy value it points at is meant, of a
+    /// type `fits` says yes to: read it, or write no `&` where `e` is `&x`.
+    pub(crate) fn read_through(
+        &self,
+        e: &hir::Expr,
+        fits: impl Fn(&Self, Ty) -> bool,
+    ) -> Option<Help> {
+        let TyKind::Ref(inner) = self.kind(e.ty) else {
+            return None;
+        };
+        let inner = self.resolve_display(inner);
+        if !fits(self, inner) || !self.sema.tcx.is_copy(inner, &self.env) {
+            return None;
+        }
+        if let ExprKind::Borrow(place) = &e.kind
+            && e.span.lo < place.span.lo
+        {
+            let to = place.span.lo;
+            let edit = Edit::replace(
+                Span {
+                    lo: e.span.lo,
+                    hi: to,
+                },
+                "",
+            );
+            let text = self.snippet(place.span);
+            return Some(Help::suggest(format!("write no `&`: `{text}`"), vec![edit]));
+        }
+        let (shown, text) = (self.ty_str(inner), self.snippet(e.span));
+        let (text, edits) = match looser_than_prefix(e) && !text.starts_with('(') {
+            true => (
+                format!("*({text})"),
+                vec![Edit::insert(e.span.lo, "*("), Edit::insert(e.span.hi, ")")],
+            ),
+            false => (format!("*{text}"), vec![Edit::insert(e.span.lo, "*")]),
+        };
+        let message = format!("read the `{shown}` it points at: `{text}`");
+        Some(Help::suggest(message, edits))
+    }
+
+    /// The help that converts `e`, a number of type `from`, to `target`.
+    fn convert_number(&self, e: &hir::Expr, from: Ty, target: Ty) -> Help {
+        let (text, to) = (self.snippet(e.span), self.ty_str(target));
+        let (shown, edits) = match looser_than_prefix(e) && !text.starts_with('(') {
+            true => (
+                format!("({text}) as {to}"),
+                vec![
+                    Edit::insert(e.span.lo, "("),
+                    Edit::insert(e.span.hi, format!(") as {to}")),
+                ],
+            ),
+            false => (
+                format!("{text} as {to}"),
+                vec![Edit::insert(e.span.hi, format!(" as {to}"))],
+            ),
+        };
+        let tcx = &*self.sema.tcx;
+        if super::ops::widens(tcx, from, target) {
+            return Help::machine(format!("convert it, which never fails: `{shown}`"), edits);
+        }
+        let how = match (self.kind(from), self.kind(target)) {
+            (_, TyKind::Float(_)) => "which rounds",
+            (TyKind::Float(_), _) => {
+                "which drops the fraction, and panics if the value doesn't fit"
+            }
+            _ => "which panics if the value doesn't fit",
+        };
+        Help::suggest(format!("convert it, {how}: `{shown}`"), edits)
+    }
+
+    /// The help for `x`, or `&x`, of type `T | null` or `Box<T> | null` where `&T |
+    /// null` is expected: what it holds is borrowed where it isn't `null`.
+    fn borrow_if_present(&mut self, e: &hir::Expr, from: Ty, target: Ty) -> Option<Help> {
+        let tcx = &*self.sema.tcx;
+        let (held, place) = match (&e.kind, self.kind(from)) {
+            (ExprKind::Borrow(place), TyKind::Ref(inner)) => (self.shallow(inner), &**place),
+            _ => (from, e),
+        };
+        let held = self.nullable_payload(held)?;
+        self.nullable_payload(target)?;
+        self.place_path(place)?;
+        let boxed = matches!(self.kind(held), TyKind::Boxed(_));
+        if !self.would_coerce(tcx.mk_ref(held), target) {
+            return None;
+        }
+        let x = self.snippet(place.span);
+        let part = if boxed { "&*" } else { "&" };
+        let text = format!("{x} != null ? {part}{x} : null");
+        Some(Help::machine(
+            "borrow what it holds, where it isn't `null`",
+            vec![Edit::replace(e.span, text)],
+        ))
     }
 
     /// Whether `.m()` written after `e` applies to all of `e`: a name, a field, an
@@ -819,7 +924,7 @@ impl FnCtxt<'_, '_> {
         }
     }
 
-    fn resolve_display(&self, t: Ty) -> Ty {
+    pub(super) fn resolve_display(&self, t: Ty) -> Ty {
         super::infer::display_in(self.sema.tcx, &self.infer, t)
     }
 
@@ -885,7 +990,7 @@ impl FnCtxt<'_, '_> {
     /// Whether `t` is an integer type, for the messages of literals.
     #[allow(dead_code)]
     pub(crate) fn int_of(&self, t: Ty) -> Option<IntTy> {
-        match self.sema.tcx.kind(self.shallow(t)) {
+        match self.kind(t) {
             TyKind::Int(int) => Some(int),
             _ => None,
         }
@@ -894,7 +999,7 @@ impl FnCtxt<'_, '_> {
     /// Whether `t` is `Result<T, E>`.
     #[allow(dead_code)]
     pub(crate) fn is_result(&self, t: Ty) -> bool {
-        match self.sema.tcx.kind(self.shallow(t)) {
+        match self.kind(t) {
             TyKind::Adt(adt, _) => self.sema.tcx.is_lang_adt(adt, LangItem::Result),
             _ => false,
         }

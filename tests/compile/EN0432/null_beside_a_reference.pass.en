@@ -1,0 +1,18 @@
+//! stdout: Ada\nnull\nAda\nBo\nnull\ntrue\nnull
+// Where a nullable is expected, `null` and a reference are both branches of its type.
+const ada = "Ada";
+const short = ada.length() < 4;
+let who: &string | null = short ? &ada : null;
+console.log(who);
+who = short ? null : &ada;
+console.log(who);
+who = match (short) { true => &ada, false => null };
+console.log(who);
+who = short ? "Bo" : null;
+console.log(who);
+who = short ? (short ? null : &ada) : &ada;
+console.log(who);
+console.log(missing(short ? null : &ada));
+console.log(who ?? (short ? null : &ada));
+
+private function missing<T>(x: &T | null): bool { return x == null; }

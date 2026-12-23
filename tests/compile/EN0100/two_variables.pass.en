@@ -1,0 +1,12 @@
+let i = 0;
+let j = 1;
+i = j;
+j = i;
+const a = 1;
+const [b, c]: [int, int] = [2, 3];
+console.log(i, j, a, b, c);
+let y = 2;
+for (let x = 0; x < y; x++) {
+  console.log(x, y);
+  y = 1;
+}

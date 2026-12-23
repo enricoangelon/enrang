@@ -1,0 +1,10 @@
+//! stdout: a\nb\n0 []
+let q = ["a".toString(), "b".toString(), "c".toString()];
+for (const x of &q) {
+  console.log(x);
+  if (x == "b") {
+    q = [];
+    break;
+  }
+}
+console.log(q.length(), q);

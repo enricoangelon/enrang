@@ -34,7 +34,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use enrang_base::intern;
-use enrang_hir::{AdtKind, FieldIdx, Tcx, Ty, TyKind};
+use enrang_hir::{AdtId, AdtKind, FieldDef, FieldIdx, Tcx, Ty, TyKind};
 use enrang_target::DataLayout;
 
 pub use limits::{FRAME_MAX, Frame, count_fits, max_size};
@@ -149,6 +149,64 @@ impl LayoutError {
     }
 }
 
+/// The form of a `&string` (S:1630, S:1647): `Whole`, one pointer to the whole
+/// `{ptr, len, cap}`; `Part`, its pointer and length in two words; or `Either`, which
+/// a variable that holds now one and now the other has: a part, or the pointer to a
+/// whole string and a word of ones, a length no string has.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum StrForm {
+    Whole,
+    Part,
+    Either,
+}
+
+/// How many `&string`s of `ty` have a form that the position of `ty` decides (M4
+/// plan b.7): the reference itself, a nullable's payload, a tuple's parts, or those
+/// behind a pointer, as a captured variable's are. A list of their forms names them
+/// in this order, left to right. A class's fields decide their own ([`field_form`]).
+pub fn str_slots(tcx: &Tcx, ty: Ty) -> usize {
+    match tcx.kind(ty) {
+        TyKind::Ref(t) if tcx.kind(t) == TyKind::Str => 1,
+        TyKind::Ref(t) | TyKind::Raw(t) | TyKind::Nullable(t) => str_slots(tcx, t),
+        TyKind::Tuple(parts) => tcx.list(parts).iter().map(|&p| str_slots(tcx, p)).sum(),
+        _ => 0,
+    }
+}
+
+/// The forms of the `&string`s of `ty`: `own` for those in the value itself, and
+/// `Either` for those behind a pointer, which whoever else has the pointer may set.
+pub fn str_forms(tcx: &Tcx, ty: Ty, own: StrForm) -> Vec<StrForm> {
+    match tcx.kind(ty) {
+        TyKind::Ref(t) if tcx.kind(t) == TyKind::Str => vec![own],
+        TyKind::Nullable(t) => str_forms(tcx, t, own),
+        TyKind::Tuple(parts) => (tcx.list(parts).iter())
+            .flat_map(|&t| str_forms(tcx, t, own))
+            .collect(),
+        _ => vec![StrForm::Either; str_slots(tcx, ty)],
+    }
+}
+
+/// The form of the `&string`s in a borrowing class's field (SPEC 11; M4 plan b.7):
+/// `Whole` only where the class writes through its reference fields and this one is
+/// not declared `readonly &`.
+pub fn field_form(tcx: &Tcx, adt: AdtId, field: &FieldDef) -> StrForm {
+    let writes = tcx
+        .class_contract_memo(adt)
+        .is_some_and(|c| c.writes_through_fields);
+    match writes && field.readonly_refs.is_empty() {
+        true => StrForm::Whole,
+        false => StrForm::Part,
+    }
+}
+
+/// The layout of `ty` once contracts are known (M4 plan b.7, b.9), its `&string`s
+/// having `forms`, one per slot of [`str_slots`].
+pub fn layout_of_with(tcx: &Tcx, ty: Ty, forms: &[StrForm]) -> Result<Arc<Layout>, LayoutError> {
+    let mut cx = LayoutCx::new(tcx);
+    cx.known = true;
+    cx.layout_in(ty, forms.to_vec())
+}
+
 /// The layout of `ty` on `tcx`'s target (ARCHITECTURE 3), memoised in `tcx`'s
 /// layout table (A:762), so a second call returns the same `Arc`. Each first call
 /// computes in a fresh [`LayoutCx`], so the result is a function of `ty` alone: a
@@ -166,13 +224,19 @@ pub fn layout_of(tcx: &Tcx, ty: Ty) -> Result<Arc<Layout>, LayoutError> {
     stored.downcast_ref::<Memo>().cloned().unwrap_or(result)
 }
 
+type Cache = BTreeMap<(Ty, Vec<StrForm>), Result<Arc<Layout>, LayoutError>>;
+
 /// A layout computation with a cache, for one `Tcx` (plan a.2). Results, errors
 /// included, are kept per `Ty`; a type being laid out that is reached again from
 /// inside itself is [`LayoutError::Recursive`].
 pub struct LayoutCx<'t> {
     tcx: &'t Tcx,
     dl: DataLayout,
-    cache: BTreeMap<Ty, Result<Arc<Layout>, LayoutError>>,
+    /// Whether contracts are known, so a `&string` has a form ([`layout_of_with`]).
+    known: bool,
+    /// The forms of the type being laid out, one per slot; none before contracts.
+    forms: Vec<StrForm>,
+    cache: Cache,
     active: BTreeSet<Ty>,
 }
 
@@ -181,6 +245,8 @@ impl<'t> LayoutCx<'t> {
         LayoutCx {
             tcx,
             dl: tcx.target().layout,
+            known: false,
+            forms: Vec::new(),
             cache: BTreeMap::new(),
             active: BTreeSet::new(),
         }
@@ -205,18 +271,46 @@ impl<'t> LayoutCx<'t> {
         limits::max_size(self.dl)
     }
 
-    /// The layout of `ty`, computed once.
+    /// The layout of `ty`, computed once, each `&string` a part once contracts are
+    /// known.
     pub fn layout_of(&mut self, ty: Ty) -> Result<Arc<Layout>, LayoutError> {
-        if let Some(done) = self.cache.get(&ty) {
+        let slots = if self.known {
+            str_slots(self.tcx, ty)
+        } else {
+            0
+        };
+        self.layout_in(ty, vec![StrForm::Part; slots])
+    }
+
+    /// The layout of `ty` with its `&string`s in `forms`.
+    fn layout_in(&mut self, ty: Ty, forms: Vec<StrForm>) -> Result<Arc<Layout>, LayoutError> {
+        let key = (ty, forms);
+        if let Some(done) = self.cache.get(&key) {
             return done.clone();
         }
         if !self.active.insert(ty) {
             return Err(LayoutError::Recursive { ty });
         }
+        let outer = std::mem::replace(&mut self.forms, key.1.clone());
         let result = self.compute(ty).map(Arc::new);
+        self.forms = outer;
         self.active.remove(&ty);
-        self.cache.insert(ty, result.clone());
+        self.cache.insert(key, result.clone());
         result
+    }
+
+    /// The layout of field `field` of class `adt`, of type `ty`, in its own form.
+    fn field_layout(
+        &mut self,
+        adt: AdtId,
+        field: &FieldDef,
+        ty: Ty,
+    ) -> Result<Arc<Layout>, LayoutError> {
+        if !self.known {
+            return self.layout_of(ty);
+        }
+        let form = field_form(self.tcx, adt, field);
+        self.layout_in(ty, str_forms(self.tcx, ty, form))
     }
 
     /// `sizeOf<T>()`.

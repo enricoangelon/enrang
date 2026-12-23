@@ -9,6 +9,10 @@ error[EN0401]: mismatched types: expected `u8`, found `f64`
   |               ^^^ this is `f64`
   |          -- `u8` is required by this annotation
   |
+help: convert it, which drops the fraction, and panics if the value doesn't fit: `1.5 as u8`
+  |
+2 | const b: u8 = 1.5 as u8; //~ EN0401 "mismatched types: expected `u8`, found `f64`"
+  |                  ++++++
   = explain: run `enrang explain EN0401`
 
 error: aborting due to 1 previous error

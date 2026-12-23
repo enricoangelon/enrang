@@ -1,0 +1,53 @@
+$ enrang check tests/compile/EN0608/m4-captured-by-nested-arrow.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0608]: cannot change `it.n`, because `it` is `const`
+ --> tests/compile/EN0608/m4-captured-by-nested-arrow.fail.en:6:23
+  |
+6 |   let inner = () => { it.n = 4; }; //~ EN0608 "cannot change `it.n`, because `it` is `const`"
+  |                       ^^^^^^^^ written here
+  |
+help: declare it `let it`
+  |
+2 | let it = new Item([1]);
+  | ~~~
+  = explain: run `enrang explain EN0608`
+
+error[EN0608]: `grow` can change `xs`, but `it` is `const`
+ --> tests/compile/EN0608/m4-captured-by-nested-arrow.fail.en:8:8
+  |
+8 |   grow(&it.xs); //~ EN0608 "but `it` is `const`"
+  |        ^^^^^^ `grow` writes through it
+  |
+help: declare it `let it`
+  |
+2 | let it = new Item([1]);
+  | ~~~
+  = explain: run `enrang explain EN0608`
+
+error[EN0608]: cannot change `t[1]`, because `t` is `const`
+  --> tests/compile/EN0608/m4-captured-by-nested-arrow.fail.en:15:19
+   |
+15 |   let g = () => { t[1] = 7; }; //~ EN0608 "cannot change `t[1]`, because `t` is `const`"
+   |                   ^^^^^^^^ written here
+   |
+help: declare it `let t`
+   |
+ 3 | let t: [i64, i64] = [1, 2];
+   | ~~~
+   = explain: run `enrang explain EN0608`
+
+error[EN0608]: cannot change `xs[0]`, because `xs` is a parameter not marked `let`
+  --> tests/compile/EN0608/m4-captured-by-nested-arrow.fail.en:19:19
+   |
+19 |   let g = () => { xs[0] = 1; }; //~ EN0608 "`xs` is a parameter not marked `let`"
+   |                   ^^^^^^^^^ written here
+   |
+help: mark it `let xs`
+   |
+18 | private function f(let xs: i64[]): void {
+   |                    ++++
+   = explain: run `enrang explain EN0608`
+
+error: aborting due to 4 previous errors

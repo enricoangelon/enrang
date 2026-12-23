@@ -1,0 +1,19 @@
+//! stdout: file
+const top = u64.MAX;
+console.log(top as f64);
+const odd: i64 = 9007199254740993;
+console.log(odd as f64);
+const near: i32 = 16777217;
+console.log(near as f32);
+const yes = true;
+console.log(yes as i32, !yes as u8);
+const big = 1e39;
+console.log(big as f32);
+const tenth = 0.1;
+console.log(tenth as f32, tenth as f32 as f64);
+console.log(Level.High as i32, Level.Low as u8);
+
+public enum Level {
+  Low = 1,
+  High = 40,
+}

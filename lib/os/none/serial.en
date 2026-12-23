@@ -1,4 +1,4 @@
-// SPEC 8.4, `serial`: `os/none/serial`. Signatures with explicit marks; bodies arrive at M4 (ARCHITECTURE 10).
+// SPEC 8.4, `serial`: `os/none/serial`. Signatures; bodies arrive with the target's backend.
 public enum UartKind {
   None,
   Uart8250,

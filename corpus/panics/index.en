@@ -1,0 +1,9 @@
+//! stdout: before
+//! panic: "index 2 is out of bounds for length 2" at 8:10
+const xs = [1, 2];
+console.log("before");
+console.log(pick(&xs, 2));
+
+private function pick(xs: &Slice<i64>, i: isize): i64 {
+  return xs[i];
+}

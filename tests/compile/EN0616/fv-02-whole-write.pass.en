@@ -1,3 +1,4 @@
+//! stdout: 3\n[2] [4, 1]
 const t1: u8[] = [1];
 let b1: u8[] = [2];
 const t2: u8[] = [3];

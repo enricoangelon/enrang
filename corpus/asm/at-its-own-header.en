@@ -1,0 +1,12 @@
+//! cells: lx64
+//! stdout: 127 69 76 70\n2 1\n4194304\n62
+// A program starts at this address, with the header of its own file.
+unsafe {
+  console.log(header[0], header[1], header[2], header[3]);
+  console.log(header[4], header[5]);
+  console.log(&header as *u8[64] as usize);
+  console.log(machine);
+}
+
+@at(0x400000) private unsafe let header: u8[64];
+@at(0x400012) private unsafe let machine: u16;

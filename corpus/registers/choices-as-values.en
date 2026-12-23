@@ -1,0 +1,23 @@
+//! stdout: 123 -16\n123 19\n123 7\n123 18\n123 4\n123 30
+// Ternaries nested as operands, where each side leaves its value in one place.
+const triples: [i64, i64, i64][] = [
+  [1, 2, 3],
+  [3, 2, 1],
+  [2, 3, 1],
+  [2, 1, 3],
+  [1, 3, 2],
+  [3, 1, 2],
+];
+for (const [a, b, c] of &triples) { console.log(sorted(*a, *b, *c), score(*a, *b, *c)); }
+
+private function sorted(a: i64, b: i64, c: i64): i64 {
+  const low = a < b ? (a < c ? a : c) : b < c ? b : c;
+  const high = a > b ? (a > c ? a : c) : b > c ? b : c;
+  return low * 100 + (a + b + c - low - high) * 10 + high;
+}
+
+private function score(a: i64, b: i64, c: i64): i64 {
+  return (a > b ? a * 2 : b - c) * (b > c ? 3 : c < a ? 5 : 7) +
+    (a == 1 || c == 1 ? 1 : 0) -
+    (a < c && b < c ? 10 : 0);
+}

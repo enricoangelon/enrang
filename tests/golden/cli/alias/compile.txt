@@ -3,7 +3,7 @@ $ enrang compile
 [stdout]
 [stderr]
 error[EN1302]: `compile` is not an `enrang` command
-help: the command for this is `enrang build`, which arrives with milestone M5
+help: the command for this is `enrang build`
   = explain: run `enrang explain EN1302`
 
 error: aborting due to 1 previous error

@@ -1,0 +1,6 @@
+//! stdout: 0
+//! panic: "integer overflow: 0 - 1" at 6:5
+let x: usize = 1;
+x -= 1;
+console.log(x);
+x = x - 1;

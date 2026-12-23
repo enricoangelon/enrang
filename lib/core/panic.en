@@ -1,0 +1,121 @@
+// SPEC 8.2, `panic`: `core/panic`.
+// `panic(...)`, `assert` and `unreachable` are compiler forms (SPEC 6).
+import { __fmtDecimal } from "./fmt";
+import { __part } from "./string";
+import { __os_panic } from "./sys";
+
+private const PANIC_BYTES: usize = 256;
+
+/// A panic's message as it is printed: at most 256 bytes, cut where a character starts.
+@lang("panic_buf") private final class PanicBuf {
+  private bytes: u8[256] = [0; 256];
+  private len: usize = 0;
+  private full: bool = false;
+
+  public static begin(): PanicBuf { return new PanicBuf {}; }
+
+  public let formatter(): Formatter {
+    unsafe { return Formatter.fromFn(__panicSink, this as *PanicBuf as *u8); }
+  }
+
+  public let end(): never {
+    unsafe { __os_panic(this.bytes.asPtr(), this.len); }
+  }
+}
+
+private unsafe function __panicSink(ctx: *u8, bytes: *u8, n: usize): void {
+  const p = ctx as *PanicBuf;
+  if ((*p).full) { return; }
+  const room = PANIC_BYTES - (*p).len;
+  let take = n;
+  if (n > room) {
+    (*p).full = true;
+    take = room;
+    while (take > 0 && (*bytes.add(take as isize) & 0xC0) == 0x80) { take--; }
+  }
+  mem.copy((*p).bytes.asPtr().add((*p).len as isize), bytes, take);
+  (*p).len += take;
+}
+
+/// The panic of an abstract method called while a base class cleans up (SPEC 4.3).
+@lang("abstract_called") private function __abstractCalled(const m: &string): never {
+  panic(`\`${m}\` is abstract, and the subclass that implements it is already cleaned up`);
+}
+
+// What a failed check of machine code calls, with the values it found. Each says what the VM says.
+
+/// A number that a check found, widened to 64 bits; it prints as its type does.
+private final class Found implements Display {
+  public bits: u64;
+  public signed: bool;
+
+  public fmt(let f: &Formatter): void {
+    const minus = this.signed && this.bits >> 63 == 1;
+    __fmtDecimal(minus, minus ? this.bits.wrappingNeg() : this.bits, f);
+  }
+}
+
+@lang("panic_bounds") private function __indexPanic(i: u64, signed: bool, n: isize): never {
+  const index = new Found { bits: i, signed };
+  panic(
+    `index ${index} is out of bounds for length ${new Found { bits: n.wrap<u64>(), signed: true }}`,
+  );
+}
+
+/// `sign` is the place of the operator in `+-*/`; the operands are of a signed type when `signed`.
+@lang("panic_overflow") private function __overflowPanic(
+  a: u64,
+  b: u64,
+  sign: u32,
+  signed: bool,
+): never {
+  const signs = "+-*/";
+  const op = signs.slice(sign as isize, sign as isize + 1);
+  panic(
+    `integer overflow: ${new Found { bits: a, signed }} ${op} ${new Found { bits: b, signed }}`,
+  );
+}
+
+@lang("panic_neg") private function __negPanic(v: u64): never {
+  panic(`integer overflow: neg ${new Found { bits: v, signed: true }}`);
+}
+
+@lang("panic_zero") private function __zeroPanic(): never { panic("division by zero"); }
+
+@lang("panic_shift") private function __shiftPanic(n: u64, signed: bool, bits: u32): never {
+  const width = new Found { bits: bits as u64, signed: false };
+  panic(`shift count ${new Found { bits: n, signed }} out of range for ${width} bits`);
+}
+
+@lang("panic_cast") private function __castPanic(v: u64, signed: bool, to: &string): never {
+  panic(`conversion out of range: ${new Found { bits: v, signed }} as ${to}`);
+}
+
+@lang("panic_cast_f64") private function __castPanicF64(v: f64, to: &string): never {
+  panic(`conversion out of range: ${v} as ${to}`);
+}
+
+@lang("panic_cast_f32") private function __castPanicF32(v: f32, to: &string): never {
+  panic(`conversion out of range: ${v} as ${to}`);
+}
+
+@lang("panic_null") private function __nullPanic(): never { panic("unexpected null"); }
+
+// The word of a method table that points at its class's name, a text's address and length.
+private const TABLE_NAME: isize = 2;
+
+/// `what` found an object with the method table `held` where one of `wanted` had to be.
+@lang("panic_class") private unsafe function __classPanic(
+  held: *usize,
+  const what: &string,
+  const wanted: &string,
+  boxed: bool,
+): never {
+  const name = *held.add(TABLE_NAME) as *usize;
+  const found = __part((*name) as *u8, *name.add(1));
+  const holder = boxed ? "box holds" : "reference points at";
+  const [first, second] = [__takesAn(wanted) ? "an" : "a", __takesAn(found) ? "an" : "a"];
+  panic(`${what} expected ${first} \`${wanted}\`, but the ${holder} ${second} \`${found}\``);
+}
+
+private function __takesAn(name: &string): bool { return "AEIOUaeiou".includes(name.slice(0, 1)); }

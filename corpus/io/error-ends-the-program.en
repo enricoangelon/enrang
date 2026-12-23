@@ -1,0 +1,9 @@
+//! stdout: 0
+//! stderr: error: only 0 given
+//! exit: 1
+console.log(args.length());
+need(&args)?;
+console.log("not reached");
+private function need(args: &string[]): Result<void> {
+  if (args.length() < 5) { return Err(`only ${args.length()} given`); }
+}

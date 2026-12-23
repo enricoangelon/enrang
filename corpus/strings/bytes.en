@@ -1,0 +1,9 @@
+//! stdout: [195, 169, 226, 130, 172]
+//! panic: "index 5 is out of bounds for length 5" at 9:13
+const s = "é€";
+let bytes: u8[] = [];
+for (let i = 0; i < s.length(); i++) {
+  bytes.push(s.byteAt(i));
+}
+console.log(bytes);
+console.log(s.byteAt(s.length()));

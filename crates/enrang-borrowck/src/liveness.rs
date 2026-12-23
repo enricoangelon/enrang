@@ -1,10 +1,11 @@
 //! Backward liveness of slots (A:1231-1240; M3 plan d.6; owner 2E): a loan is
 //! live where a slot holding it is used later. A use is a local as an operand or as
-//! the base of a place; a definition a whole-local assignment. `StorageDead` is
-//! never a use; a `Drop` of a slot is one only when a destructor runs on it or on a
-//! borrowing value inside it, and some part of it may hold a value there. `Hold(l)` is defined at the end of l's pre-header and
-//! used at its head; `Caller(m)` and `_0` (choice: the return reads it, so a loan it
-//! holds is live at every `StorageDead` before the `Return`) are used at `Return`.
+//! the base of a place; a definition a whole-local assignment or, as nothing outlives
+//! it, its `StorageDead`; a `Drop` of a slot is a use only when a destructor runs on it
+//! or on a borrowing value inside it, and some part of it may hold a value there.
+//! `Hold(l)` is defined at the end of l's pre-header and used at its head; `Caller(m)`
+//! and `_0` (choice: the return reads it, so a loan it holds is live at every
+//! `StorageDead` before the `Return`) are used at `Return`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -145,10 +146,11 @@ impl DataflowAnalysis for Live<'_, '_> {
                     self.uses(set, [*p]);
                 }
             }
-            StatementKind::StorageDead(_) | StatementKind::StorageLive(_) => {}
-            // Building a local in place starts a new value (A:939): the old one,
-            // a loan its fields took in the previous turn included, is dead here.
-            StatementKind::SetTable { place, .. } if place.is_local() => self.dest(set, *place),
+            // What a later turn of a loop builds there is another value.
+            StatementKind::StorageDead(l) => {
+                set.remove(&SlotId::Local(*l));
+            }
+            StatementKind::StorageLive(_) => {}
             k => self.uses(set, statement_places(k)),
         }
         self.block_start(set, at);

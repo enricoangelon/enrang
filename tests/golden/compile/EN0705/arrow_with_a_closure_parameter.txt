@@ -8,6 +8,10 @@ error[EN0705]: a closure type can be written only as a parameter's type
 1 | const h = (g: (k: u8) => void) => g(1); //~ EN0705 "a closure type can be written only as a parameter's type"
   |               ^^^^^^^^^^^^^^^ inside another closure type
   |
+help: use a function pointer: an arrow that uses no outer variable becomes one
+  |
+1 | const h = (g: fn(k: u8) => void) => g(1); //~ EN0705 "a closure type can be written only as a parameter's type"
+  |               ++
   = explain: run `enrang explain EN0705`
 
 error: aborting due to 1 previous error

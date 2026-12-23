@@ -1,0 +1,18 @@
+$ enrang check tests/compile/EN0801/return_with_no_braces.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0801]: reading through a raw pointer needs `unsafe`
+ --> tests/compile/EN0801/return_with_no_braces.fail.en:4:21
+  |
+4 |   if (ready) return *p; //~ EN0801
+  |                     ^^ this dereferences `p`, a `*int`
+  |
+  = rule: `unsafe` grants exactly five powers; this one is "dereference a raw pointer". Nothing checks the address for you.
+help: state that you have checked the address
+  |
+4 |   if (ready) { unsafe { return *p; } } //~ EN0801
+  |              +++++++++++          ++++
+  = explain: run `enrang explain EN0801`
+
+error: aborting due to 1 previous error

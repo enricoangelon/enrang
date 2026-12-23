@@ -1,0 +1,33 @@
+test("toHaveLength", () => { expect([1, 2, 3]).toHaveLength(2); });
+
+test("toHaveLength of a text", () => { expect("abc").toHaveLength(4); });
+
+test("not toHaveLength", () => { expect([1, 2, 3]).not.toHaveLength(3); });
+
+test("toContain", () => { expect(["a", "b"]).toContain("c"); });
+
+test("toContain of a text", () => { expect("needle").toContain("hay"); });
+
+test("not toContain", () => { expect([1, 2, 3]).not.toContain(2); });
+
+test("toStartWith", () => { expect("needle").toStartWith("eed"); });
+
+test("not toStartWith", () => { expect("needle").not.toStartWith("nee"); });
+
+test("toEndWith", () => { expect("needle").toEndWith("need"); });
+
+test("not toEndWith", () => { expect("needle").not.toEndWith("dle"); });
+
+test("a long list", () => {
+  let xs: i32[] = [];
+  for (let i = 0; i < 100; i++) { xs.push(1_000_000 + i); }
+  expect(xs).toHaveLength(99);
+});
+
+test("a view against a literal", () => {
+  const bytes: u8[] = [1, 2, 3];
+  expect(bytes.slice(1)).toBe([2, 3]);
+  expect(bytes.slice(1)).not.toBe([2]);
+  expect(bytes).toBe(bytes.slice(0));
+  expect(bytes.slice(1)).toBe([2, 4]);
+});

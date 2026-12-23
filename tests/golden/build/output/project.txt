@@ -1,0 +1,23 @@
+$ enrang build
+[exit 0]
+[stdout]
+[stderr]
+$ ls out
+greeter
+$ ./out/greeter
+[exit 0]
+[stdout]
+from the project
+[stderr]
+$ enrang build src/other.en
+[exit 0]
+[stdout]
+[stderr]
+$ ls out
+greeter
+other
+$ ./out/other
+[exit 0]
+[stdout]
+another
+[stderr]

@@ -1,3 +1,4 @@
+//! stdout: []
 let q = [1, 2];
 for (const x of &q) {
   q = [];

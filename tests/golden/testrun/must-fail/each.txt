@@ -1,0 +1,26 @@
+$ enrang test --ci each.test.en
+[exit 1]
+[stdout]
+FAIL each.test.en
+  parses[0]
+  parses[1]  FAILED
+  parses[2]
+
+fail[T0001]: `toBe` found different values
+  --> each.test.en:13:26
+   |
+13 |   (c: &Case) => { expect(c.input.parseInt() ?? 0).toBe(c.want); },
+   |                          ^^^^^^^^^^^^^^^^^^^^^^^ actual
+   |                                                        ------ expected
+   |
+   = note: difference:
+           - 1   expected
+           + 0   actual
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test each.test.en -t "parses[1]"
+   = explain: run `enrang explain T0001`
+
+Tests  1 failed, 2 passed, 3 total
+[stderr]

@@ -1,0 +1,42 @@
+compileFails("no anchor", raw`const x = 1;`);
+
+compileFails(
+  "nothing is reported",
+  raw`
+  const x: i64 = 1; //~ EN0401
+`,
+);
+
+compileFails(
+  "another code, on another line",
+  raw`
+  const x = 1; //~ EN0401
+  const y: string = 1;
+`,
+);
+
+compileFails(
+  "another message",
+  raw`
+  const y: string = 1; //~ EN0401 "expected a banana"
+`,
+);
+
+compileOk(
+  "an error",
+  raw`
+  const y: string = 1;
+`,
+);
+
+compileOk("an anchor on an error", raw`const y: string = 1; //~ EN0401`);
+
+compileFails(
+  "no such target",
+  raw`
+  //! target: pdp11
+  const y: string = 1; //~ EN0401
+`,
+);
+
+compileFails("a bad anchor", raw`const y: string = 1; //~ EN0401 expected`);

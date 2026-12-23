@@ -1,0 +1,4 @@
+enrang run --vm a.en => 0
+enrang run --vm --allow-env a.en => 0
+enrang run --vm --allow-env=PATH a.en => 0
+enrang run --vm --allow-env=ENRANG_NOT_THERE a.en => 0

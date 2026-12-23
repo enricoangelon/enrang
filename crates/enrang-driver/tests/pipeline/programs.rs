@@ -750,7 +750,7 @@ private function run(f: () => void): void { f(); }
         ],
     ),
     (
-        "a subclass's synthesised constructor is inlined: at `new`, and before a `super(...)` that skips it (A:939)",
+        "a subclass's synthesised constructor runs by a call: at `new`, and before a `super(...)` that skips it (A:939)",
         "const c = new C(5);\nconst b = new B();\nconsole.log(c.n, b.n);\n
 public class A {
   public n: i64 = 1;
@@ -765,9 +765,8 @@ public class C extends B {
 }
 ",
         &[
-            "set_table(_5, B);\n    _5.n = const 2: i64;\n    _6 = &_5 [auto-borrow];\n    _7 = convert(upcast, move _6);\n    _8 = A::#ctor(move _7, const 0: isize)",
-            "switch const overridden(n): bool [0: bb",
-            "field_init((*_1).n, const 2: i64);",
+            "set_table(_5, B);\n    _6 = addr_of _5;\n    _7 = implicit_ctor B(move _6)",
+            "addr_of *_1;\n    _5 = implicit_ctor B(move _4)",
         ],
     ),
     (

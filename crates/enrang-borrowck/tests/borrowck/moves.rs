@@ -209,7 +209,7 @@ pub fn register(h: &mut Harness) {
             let owner = md.by_key[&key(1, &[MoveStep::Field(enrang_hir::FieldIdx(1))])];
             assert_eq!(fields[1].1, owner);
             assert_eq!(md.supers.len(), 1);
-            assert_eq!(md.exempt.len(), 2, "the reborrow and the upcast of `this`");
+            assert_eq!(md.exempt.len(), 1, "the reborrow of `this`");
         },
     );
     h.case(

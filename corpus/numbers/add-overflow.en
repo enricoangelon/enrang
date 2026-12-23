@@ -1,0 +1,10 @@
+//! stdout: 254
+//! panic: "integer overflow: 255 + 1" at 9:10
+const top: u8 = 255;
+const one: u8 = 1;
+console.log(top - one);
+console.log(add(top, one));
+
+private function add(a: u8, b: u8): u8 {
+  return a + b;
+}

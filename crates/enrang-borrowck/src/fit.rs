@@ -76,7 +76,7 @@ fn const_writes(tcx: &Tcx, bodies: &Bodies, module: ModuleId) -> Vec<FitError> {
         let BodyOwner::Fn(d) = b.owner else {
             continue;
         };
-        if tcx.def(d).module != module || !crate::r3::is_unsafe(tcx, b) || is_role(tcx, d) {
+        if tcx.def(d).module != module || !crate::r3::is_unsafe(tcx, bodies, b) || is_role(tcx, d) {
             continue;
         }
         let marks = crate::declared::sig_args(tcx, d);
@@ -115,20 +115,12 @@ fn const_writes(tcx: &Tcx, bodies: &Bodies, module: ModuleId) -> Vec<FitError> {
     out
 }
 
-/// Whether `d` is a `fmt` a class or an enum writes for printing: a method named
-/// `fmt` with `Display`'s signature, `fmt(f: &Formatter): void` (S:644).
+/// Whether `d` is the `fmt` of a class or an enum, which has `Display`'s signature
+/// (EN0416).
 fn writes_fmt(tcx: &Tcx, d: DefId) -> bool {
     let data = tcx.def(d);
-    let formatter = |t: Ty| match tcx.kind(t) {
-        TyKind::Ref(f) => matches!(tcx.kind(f), TyKind::Adt(a, _)
-            if Some(a) == tcx.lang_adt(LangItem::Formatter)),
-        _ => false,
-    };
     data.name().is_some_and(|n| n.as_str() == "fmt")
         && tcx.takes_this(d)
-        && tcx.sig_opt(d).is_some_and(|s| {
-            matches!(s.params.as_slice(), [p] if formatter(p.ty)) && tcx.kind(s.ret) == TyKind::Void
-        })
         && data
             .parent
             .and_then(|p| tcx.adt_of(p))
@@ -317,13 +309,7 @@ fn coercions(tcx: &Tcx, b: &Body) -> Vec<(Source, Contract, Span, Option<ResultP
         }
         _ => None,
     };
-    let top = match b.owner {
-        BodyOwner::Fn(d) => Some(enrang_hir::BodyOwner::Fn(d)),
-        BodyOwner::Test(d) => Some(enrang_hir::BodyOwner::Test(d)),
-        BodyOwner::Statements(m) => Some(enrang_hir::BodyOwner::Statements(m)),
-        BodyOwner::Arrow(p, _) => Some(p),
-        BodyOwner::Shim(_) => None,
-    };
+    let top = b.owner.source(tcx);
     let arrow = |a| top.map(|p| Source::Arrow(BodyOwner::Arrow(p, a)));
     // The type a call's parameter declares, before substitution: the row of an
     // `fn` or closure type written with a type parameter is computed generically

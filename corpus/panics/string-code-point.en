@@ -1,0 +1,6 @@
+//! stdout: 😀
+//! panic: "invalid code point 55296" at 6:1
+let s = "".toString();
+s.pushCodePoint(0x1F600);
+console.log(s);
+s.pushCodePoint(0xD800);

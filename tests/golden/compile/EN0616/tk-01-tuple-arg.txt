@@ -16,7 +16,7 @@ error[EN0707]: cannot borrow `g2` as exclusive twice at the same time
   |
 6 | const p = id2([&g2, &g2]); //~ EN0707
   |                     ^^^ second exclusive borrow
-  |               ---------- `the borrow` is used again here
+  |               ---------- the borrow is used again here
   |                --- first exclusive borrow
   |
   = rule: a value has many shared borrows or one exclusive borrow, never both.

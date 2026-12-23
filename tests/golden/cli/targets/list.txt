@@ -47,6 +47,6 @@ atom        sse2       x86-64, 64-bit models only
 core2       sse2       x86-64
 q8400       sse2       x86-64
 
-These are design tables. This is milestone M3, and `enrang build` arrives with milestone M5,
-so nothing can be built for any target yet.
+`enrang build` makes programs for x86_64-linux today, and `enrang run --vm` has vm64 and vm32.
+To come: x86_64-windows with M7, i386-linux with M8, i386-none with M9, x86_64-none with M10.
 [stderr]

@@ -1,0 +1,10 @@
+//! stdout: 1 2
+//! panic: "unexpected null" at 5:29
+let list: Node | null = new Node { n: 1, next: new Box(new Node { n: 2, next: null }) };
+console.log(list!.n, list!.next!.n);
+console.log(list!.next!.next!.n);
+
+private final class Node {
+  public n: i64;
+  public next: Box<Node> | null;
+}

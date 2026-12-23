@@ -1,0 +1,27 @@
+//! stdout: 9 c 1.5\n[1, 'a'] [true, 'x']\n5 a
+console.log(largest(&[3, 9, 4]), largest(&["b", "c", "a"]), largest(&[1.5, 0.5]));
+console.log(pair(1, "a"), swapped(pair("x", true)));
+console.log(orElse(null, 5), orElse("a", "b"));
+
+private function largest<T extends Ord>(xs: &Slice<T>): &T {
+  let best = &xs[0];
+  for (const x of xs) {
+    if (x.compare(best) > 0) {
+      best = x;
+    }
+  }
+  return best;
+}
+
+private function pair<A, B>(a: A, b: B): [A, B] {
+  return [a, b];
+}
+
+private function swapped<A, B>(p: [A, B]): [B, A] {
+  const [a, b] = p;
+  return [b, a];
+}
+
+private function orElse<T>(x: T | null, other: T): T {
+  return x ?? other;
+}

@@ -1,0 +1,6 @@
+//! stdout: 1 2\n3
+// An arrow that uses no outer variable is a plain function, which any literal stores.
+const hooks = [() => 1, () => 2];
+console.log(hooks[0](), hooks[1]());
+const button = { label: "three", press: (n: int) => n + 1 };
+console.log(button.press(2));

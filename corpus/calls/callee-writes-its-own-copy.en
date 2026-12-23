@@ -1,0 +1,43 @@
+//! stdout: file
+//! covers: H17
+// A by-value parameter marked `let` is the callee's own: no original may change.
+private const ORIGIN: Point = new Point { x: 10, y: 20, z: 30 };
+
+private final class Point implements Copy {
+  public x: i64;
+  public y: i64;
+  public z: i64;
+}
+
+private final class Holder {
+  public before: i64;
+  public p: Point;
+  public after: i64;
+  public list: Point[];
+
+  public own(): i64 { return wreck(this.p) + this.p.x; }
+}
+
+private function wreck(let p: Point): i64 {
+  p.x = -1;
+  p.y *= 2;
+  p.z += p.y;
+  return p.x + p.y + p.z;
+}
+
+private function through(p: &Point): i64 { return wreck(*p) * 1000 + p.x + p.y + p.z; }
+
+private function forwards(p: Point): i64 { return wreck(p) - wreck(p) + p.x; }
+
+private function main(): void {
+  let h = new Holder { before: 1, p: ORIGIN, after: 2, list: [ORIGIN, ORIGIN] };
+  console.log(wreck(ORIGIN), ORIGIN.x, ORIGIN.y, ORIGIN.z);
+  console.log(wreck(h.p), h.p, h.before, h.after);
+  h.list[1].y = 7;
+  console.log(wreck(h.list[1]), h.list[1], h.list[0]);
+  const r = &h.p;
+  console.log(wreck(h.p), r, wreck(*r), r.y);
+  console.log(through(&h.p), through(&h.list[1]), h.own(), h.p.z);
+  const local = h.p;
+  console.log(wreck(local), forwards(local), local);
+}

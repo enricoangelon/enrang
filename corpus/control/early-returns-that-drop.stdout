@@ -1,0 +1,29 @@
+  drop a
+0 10
+  drop c0
+  drop b
+  drop a
+1 20
+  drop c0
+  drop c1
+  drop d
+  drop b
+  drop a
+2 50
+  drop c0
+  drop c1
+  drop c2
+  drop d
+  drop b
+  drop a
+3 50
+  drop b
+  drop c0
+  drop a
+4 40
+  drop c0
+  drop c1
+  drop c2
+  drop b
+  drop a
+5 50

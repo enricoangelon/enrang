@@ -1,0 +1,5 @@
+public unsafe function f(x: u32): void {
+  asm(`mov eax, 1`, { clobbers: ["eax"] });
+  asm(`mov rax, cr2`, { clobbers: ["rax"] });
+  asm(`nop`, { in: { edx: x, ecx: x }, clobbers: ["r8", "xmm15", "sil"] });
+}

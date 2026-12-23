@@ -75,6 +75,24 @@ pub fn register(h: &mut Harness) {
             );
         },
     );
+    h.case(
+        "ctx/what is extracted was never reported, and can be again",
+        || {
+            let src = Src::new("a.en", "abc\n");
+            let mut dcx = DiagCtx::new();
+            dcx.emit(named(Code::EN0301, "a", src.find("a")));
+            dcx.emit(named(Code::EN0302, "b", src.find("b")));
+            let out = dcx.extract(|d| d.code == Code::EN0301);
+            assert_eq!(out.len(), 1);
+            assert!(!dcx.reported(Code::EN0301, src.find("a")));
+            dcx.emit(named(Code::EN0301, "in other words", src.find("a")));
+            assert!(dcx.has_errors());
+            // What stayed is still the first of its place.
+            dcx.emit(named(Code::EN0302, "twice", src.find("b")));
+            let shown: Vec<String> = dcx.take().into_iter().map(|d| d.message).collect();
+            assert_eq!(shown, ["in other words", "b"]);
+        },
+    );
     h.case("ctx/diagnostics with no span come first", || {
         let src = Src::new("a.en", "abc\n");
         let mut dcx = DiagCtx::new();

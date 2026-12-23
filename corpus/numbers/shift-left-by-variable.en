@@ -1,0 +1,58 @@
+//! stdout: file
+const i8Values: i8[] = [-128, -1, 1, 127];
+for (const x of &i8Values) {
+  let line = `i8 ${x}:`;
+  for (const n of [0, 1, 4, 6, 7]) { line += ` ${i8Shift(*x, n)}`; }
+  console.log(line);
+}
+const u8Values: u8[] = [1, 128, 255];
+for (const x of &u8Values) {
+  let line = `u8 ${x}:`;
+  for (const n of [0, 1, 4, 6, 7]) { line += ` ${u8Shift(*x, n)}`; }
+  console.log(line);
+}
+const i16Values: i16[] = [-32768, -1, 1, 32767];
+for (const x of &i16Values) {
+  let line = `i16 ${x}:`;
+  for (const n of [0, 1, 8, 14, 15]) { line += ` ${i16Shift(*x, n)}`; }
+  console.log(line);
+}
+const u16Values: u16[] = [1, 32768, 65535];
+for (const x of &u16Values) {
+  let line = `u16 ${x}:`;
+  for (const n of [0, 1, 8, 14, 15]) { line += ` ${u16Shift(*x, n)}`; }
+  console.log(line);
+}
+const i32Values: i32[] = [-2147483648, -1, 1, 2147483647];
+for (const x of &i32Values) {
+  let line = `i32 ${x}:`;
+  for (const n of [0, 1, 16, 30, 31]) { line += ` ${i32Shift(*x, n)}`; }
+  console.log(line);
+}
+const u32Values: u32[] = [1, 2147483648, 4294967295];
+for (const x of &u32Values) {
+  let line = `u32 ${x}:`;
+  for (const n of [0, 1, 16, 30, 31]) { line += ` ${u32Shift(*x, n)}`; }
+  console.log(line);
+}
+const i64Values: i64[] = [-9223372036854775808, -1, 1, 9223372036854775807];
+for (const x of &i64Values) {
+  let line = `i64 ${x}:`;
+  for (const n of [0, 1, 32, 62, 63]) { line += ` ${i64Shift(*x, n)}`; }
+  console.log(line);
+}
+const u64Values: u64[] = [1, 9223372036854775808, 18446744073709551615];
+for (const x of &u64Values) {
+  let line = `u64 ${x}:`;
+  for (const n of [0, 1, 32, 62, 63]) { line += ` ${u64Shift(*x, n)}`; }
+  console.log(line);
+}
+
+private function i8Shift(x: i8, n: i32): i8 { return x << n; }
+private function u8Shift(x: u8, n: i32): u8 { return x << n; }
+private function i16Shift(x: i16, n: i32): i16 { return x << n; }
+private function u16Shift(x: u16, n: i32): u16 { return x << n; }
+private function i32Shift(x: i32, n: i32): i32 { return x << n; }
+private function u32Shift(x: u32, n: i32): u32 { return x << n; }
+private function i64Shift(x: i64, n: i32): i64 { return x << n; }
+private function u64Shift(x: u64, n: i32): u64 { return x << n; }

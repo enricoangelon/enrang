@@ -1,0 +1,7 @@
+// an arrow writes through a reference that a `const` tuple keeps, reached through a reference to the tuple
+let ys: i64[] = [1];
+const t: [&i64[], i64] = [&ys, 1];
+const r = &t;
+let g = () => { r[0].push(3); }; //~ EN0608 "cannot mutate immutable data"
+g();
+console.log(ys);

@@ -1,0 +1,23 @@
+//! stdout: file
+// Arrows inside arrows, each reading locals of the ones around it.
+const grid = [
+  [1, 2, 3],
+  [4, 5, 6],
+  [7, 8, 9],
+];
+const scale = 10;
+const scaled = grid.map(row => row.map(x => x * scale + row.length() as i32));
+console.log(scaled);
+let seen: i32[] = [];
+grid.forEach(row => {
+  const most = row.reduce(0, (m: i32, x) => m.max(*x));
+  row.forEach(x => {
+    if (*x * 2 > most + scale - 5) { seen.push(*x * 100 + most); }
+  });
+});
+console.log(seen);
+const found = grid.find(row => row.some(x => *x == 5 && grid[0].every(y => *y < *x)));
+console.log(found, grid.findIndex(row => row.reduce(0, (s: i32, x) => s + *x) > 20));
+let order = [3, 1, 2, 0];
+order.sortBy((a, b) => grid[(*a % 3) as isize][0].compare(&grid[(*b % 3) as isize][0]));
+console.log(order, order.filter(n => *n % 2 == 1).map(n => `${n}${scale}`));

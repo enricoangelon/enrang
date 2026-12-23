@@ -1,0 +1,4 @@
+//! panic: "integer overflow: 127 + 1" at 4:1
+let x: i8 = 126;
+x++;
+x++;

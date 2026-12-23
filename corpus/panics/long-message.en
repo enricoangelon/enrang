@@ -1,0 +1,6 @@
+//! stdout: 400
+//! panic: "aèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèèè" at 6:1
+// A message is built in 256 bytes and cut at a character's boundary.
+const word = "è".repeat(200);
+console.log(word.length());
+panic(`a${word}`);

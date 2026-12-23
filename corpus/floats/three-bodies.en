@@ -1,0 +1,25 @@
+//! stdout: file
+// A small orbit: every result feeds the next step, so one wrong bit grows.
+let p: f64[6] = [0.0, 0.0, 1.0, 0.0, 0.0, 1.5];
+let v: f64[6] = [0.0, 0.0, 0.0, 1.0, -0.8, 0.0];
+const m: f64[3] = [1.0, 0.001, 0.01];
+for (let step = 0; step < 200; step++) { advance(&p, &v, &m, 0.01); }
+console.log(p[0], p[1]);
+console.log(p[2], p[3]);
+console.log(p[4], p[5]);
+
+private function advance(p: &f64[6], v: &f64[6], m: &f64[3], dt: f64): void {
+  for (let i = 0; i < 3; i++) {
+    for (let j = i + 1; j < 3; j++) {
+      const dx = p[2 * i] - p[2 * j];
+      const dy = p[2 * i + 1] - p[2 * j + 1];
+      const d2 = dx * dx + dy * dy + 0.0001;
+      const pull = dt / (d2 * d2.sqrt());
+      v[2 * i] -= dx * m[j] * pull;
+      v[2 * i + 1] -= dy * m[j] * pull;
+      v[2 * j] += dx * m[i] * pull;
+      v[2 * j + 1] += dy * m[i] * pull;
+    }
+  }
+  for (let k = 0; k < 6; k++) { p[k] += dt * v[k]; }
+}

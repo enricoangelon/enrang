@@ -1,0 +1,20 @@
+//! stdout: 12 48\n23
+const add = (a: i64) => {
+  let total = a;
+  const more = (b: i64) => {
+    total += b;
+    const again = () => {
+      total *= 2;
+    };
+    again();
+  };
+  more(1);
+  more(2);
+  return total;
+};
+console.log(add(1), add(10));
+console.log(twice(x => twice(y => x + y, 1), 5));
+
+private function twice(f: (x: i64) => i64, x: i64): i64 {
+  return f(f(x));
+}

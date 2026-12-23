@@ -1,0 +1,14 @@
+$ enrang check tests/compile/EN1101/expect_outside_test.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN1101]: `expect` outside a test
+ --> tests/compile/EN1101/expect_outside_test.fail.en:1:1
+  |
+1 | expect(1).toBe(1); //~ EN1101
+  | ^^^^^^^^^^^^^^^^^ only a `*.test.en` file has tests
+  |
+help: move it into a `test("name", () => { ... });` of the module's `*.test.en` file
+  = explain: run `enrang explain EN1101`
+
+error: aborting due to 1 previous error

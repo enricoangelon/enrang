@@ -1,0 +1,21 @@
+//! stdout: file
+let a = new Loud("one");
+a = new Loud("two");
+console.log("assigned");
+let b: Loud;
+b = new Loud("three");
+let c: Loud | null = new Loud("four");
+c = null;
+console.log(c == null);
+const old = mem.replace(&b, new Loud("five"));
+console.log(old.name, b.name);
+mem.swap(&a, &b);
+console.log(a.name, b.name);
+
+public final class Loud {
+  public constructor(public name: string) {}
+
+  public destructor() {
+    console.log(`drop ${this.name}`);
+  }
+}

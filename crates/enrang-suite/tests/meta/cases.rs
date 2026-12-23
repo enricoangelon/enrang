@@ -200,6 +200,29 @@ fn parse_report(milestone: Milestone) -> GateReport {
     gate(&rows, &milestone)
 }
 
+/// The command lines that run a case: SPEC's, but until programs are built for a
+/// machine (M5) a case's `enrang run` is that of the VM, once on each layout, whose
+/// bytes must be the same.
+fn command_lines(case: &Case, milestone: Milestone) -> Vec<Vec<String>> {
+    let args: Vec<String> = case
+        .cmd
+        .split_whitespace()
+        .skip(1)
+        .map(str::to_owned)
+        .collect();
+    if args[0] != "run" || milestone >= Milestone::M5 {
+        return vec![args];
+    }
+    ["vm64", "vm32"]
+        .iter()
+        .map(|layout| {
+            let mut args = args.clone();
+            args.splice(1..1, ["--vm".to_owned(), format!("--layout={layout}")]);
+            args
+        })
+        .collect()
+}
+
 /// A case run as SPEC says, in a fresh directory holding its files.
 fn case_status(case: &Case) -> FixtureStatus {
     let files = case
@@ -207,17 +230,17 @@ fn case_status(case: &Case) -> FixtureStatus {
         .iter()
         .map(|file| (file.name.clone(), file.contents.clone().into_bytes()))
         .collect();
-    let args: Vec<String> = case
-        .cmd
-        .split_whitespace()
-        .skip(1)
-        .map(str::to_owned)
-        .collect();
-    let ran = run_cached(&Place::Files(files), &args);
-    let exact = ran.code == case.exit
-        && ran.stdout == case.stdout.text
-        && ran.stderr == case.stderr.text
-        && case.serial.source == StreamSource::Unnamed;
+    let place = Place::Files(files);
+    let exact = case.serial.source == StreamSource::Unnamed
+        && command_lines(case, CURRENT_MILESTONE).iter().all(|args| {
+            let ran = run_cached(&place, args);
+            (ran.code, ran.stdout.as_str(), ran.stderr.as_str())
+                == (
+                    case.exit,
+                    case.stdout.text.as_str(),
+                    case.stderr.text.as_str(),
+                )
+        });
     if exact {
         FixtureStatus::Passing
     } else {
@@ -423,6 +446,63 @@ pub fn register(h: &mut Harness) {
             );
         },
     );
+    h.case("cases/every case due at M4 is byte-exact", || {
+        // TESTING 23's M4 row: S1-S8, S10 and S11, and the tour, whose programs run.
+        // Each `run` is that of the VM on both layouts until M5 builds them.
+        let report = case_report(Milestone::M4);
+        assert!(report.is_clean(), "\n{report}");
+        let due: Vec<String> = case_since()
+            .into_iter()
+            .filter(|(_, since)| *since == Milestone::M4)
+            .map(|(id, _)| id)
+            .collect();
+        assert_eq!(
+            due,
+            [
+                "tour", "S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S10", "S11"
+            ]
+        );
+        assert_eq!(report.enforced, 23 + due.len());
+    });
+    h.case("cases/a run is the VM's on both layouts until M5", || {
+        let named = |id: &str| spec_cases().iter().find(|case| case.id == id).expect("it");
+        assert_eq!(
+            command_lines(named("S1"), Milestone::M4),
+            [
+                ["run", "--vm", "--layout=vm64", "s01.en"],
+                ["run", "--vm", "--layout=vm32", "s01.en"]
+            ]
+        );
+        assert_eq!(
+            command_lines(named("S1"), Milestone::M5),
+            [["run", "s01.en"]]
+        );
+        assert_eq!(
+            command_lines(named("S10"), Milestone::M4),
+            [["test", "--ci", "src/math.test.en"]]
+        );
+    });
+    h.case("cases/a drifted M4 case is a gap", || {
+        // A program's output, its panic message and its exit status, and a runner's
+        // report, each drifted from SPEC.
+        let named = |id: &str| -> Case {
+            let case = spec_cases().iter().find(|case| case.id == id);
+            case.expect("the case").clone()
+        };
+        for id in ["S1", "S10"] {
+            let mut case = named(id);
+            assert_eq!(case_status(&case), FixtureStatus::Passing, "{id}");
+            case.stdout.text.push(' ');
+            assert_eq!(case_status(&case), FixtureStatus::Failing, "{id}");
+        }
+        let mut case = named("S8");
+        assert_eq!(case_status(&case), FixtureStatus::Passing, "S8");
+        case.exit = 0;
+        assert_eq!(case_status(&case), FixtureStatus::Failing, "S8's status");
+        let mut case = named("S8");
+        case.stderr.text = case.stderr.text.replacen("panic", "panics", 1);
+        assert_eq!(case_status(&case), FixtureStatus::Failing, "S8's message");
+    });
     h.case("cases/a drifted M3 case is a gap", || {
         // Phase 3 output, a loop's source pushed to (G08) and a warning beside an
         // error (G23), each drifted by a word from SPEC; and the ownership block,

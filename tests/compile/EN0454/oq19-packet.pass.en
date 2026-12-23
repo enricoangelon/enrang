@@ -1,3 +1,4 @@
+//! stdout: PacketError.BadHeader { header: Header { len: 3, flags: 0 } }\nDiskError.BadSector { lba: 42 }\nWrittenError.BadHeader { header: len 3 }
 report(packet());
 report(disk());
 report(written());

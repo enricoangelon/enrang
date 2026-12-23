@@ -1,0 +1,1 @@
+enrang run --vm --max-memory=8M a.en => 101

@@ -1,0 +1,11 @@
+//! stdout: file
+// `null` and a value, copied.
+const none: string | null = null;
+const some: string | null = "a".toString();
+console.log(none.clone(), some.clone());
+const box = new Pair<string | null>(null, "b".toString());
+const copy = box.clone();
+console.log(copy.a, copy.b);
+private class Pair<T> {
+  public constructor(public a: T, public b: T) {}
+}

@@ -1,3 +1,4 @@
+//! stdout: ctor: woof\nlive: woof\nDog { sound: 'woof' }
 const d = new Dog();
 console.log(`live: ${d.sound}`);
 console.log(d);

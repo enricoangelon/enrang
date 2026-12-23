@@ -1,0 +1,52 @@
+$ enrang test --ci --matrix
+[exit 1]
+[stdout]
+PASS a.test.en on vm64
+  everywhere
+  on 8 bytes
+FAIL a.test.en on vm32
+  everywhere
+  on 8 bytes  FAILED
+PASS a.test.en on x86_64-linux
+  everywhere
+  on 8 bytes
+
+fail[T0001]: `toBe` found different values
+ --> a.test.en:2:35
+  |
+2 | test("on 8 bytes", () => { expect(size()).toBe(8); });
+  |                                   ^^^^^^ actual
+  |                                                - expected
+  |
+  = note: difference:
+          - 8   expected
+          + 4   actual
+  = note: ran on vm32, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test a.test.en -t "on 8 bytes" --layout=vm32
+  = explain: run `enrang explain T0001`
+
+Tests  1 failed, 5 passed, 6 total
+[stderr]
+$ enrang test --ci --matrix --target=x86_64-linux
+[exit 2]
+[stdout]
+[stderr]
+error: `--matrix` and `--target` cannot be given together
+help: `--matrix` runs the tests in every way this machine has
+usage: enrang test [paths] [flags]
+$ enrang test --ci --target=x86_64-linux --fuel=10
+[exit 2]
+[stdout]
+[stderr]
+error: `--fuel` works only in the VM, and `--target` leaves it
+help: give one of them alone
+usage: enrang test [paths] [flags]
+$ enrang test --ci --target=i386-linux
+[exit 2]
+[stdout]
+[stderr]
+error: `enrang test --target=i386-linux` arrives with milestone M8
+note: M8 builds 32-bit code, from the 80386 on
+note: this is milestone M5, so nothing was done

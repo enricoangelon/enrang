@@ -1,0 +1,12 @@
+//! stdout: 10 40
+//! panic: "unreachable code reached" at 10:16
+console.log(size(1), size(4));
+console.log(size(3));
+
+private function size(n: u8): i32 {
+  return match (n) {
+    1, 2 => 10,
+    4 => 40,
+    default => unreachable(),
+  };
+}

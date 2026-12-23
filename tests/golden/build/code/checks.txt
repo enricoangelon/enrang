@@ -1,0 +1,84 @@
+$ enrang build a.en --opt=0 -o a0
+[exit 0]
+[stdout]
+[stderr]
+$ ./a0
+[exit 0]
+[stdout]
+6 3
+[stderr]
+$ ./a0 1 2 3
+[exit 101]
+[stdout]
+[stderr]
+panic: index 3 is out of bounds for length 3
+  --> a.en:6:18
+stack:
+  <top level> (a.en:6:18)
+$ enrang build a.en --opt=1 --symbols -o a1
+[exit 0]
+[stdout]
+[stderr]
+$ ./a1 1
+[exit 0]
+[stdout]
+6 1
+[stderr]
+$ ./a1 1 2 3
+[exit 101]
+[stdout]
+[stderr]
+panic: index 3 is out of bounds for length 3
+  --> a.en:6:18
+stack:
+  <top level> (a.en:6:18)
+$ enrang build a.en --regalloc=none -o a2
+[exit 0]
+[stdout]
+[stderr]
+$ ./a2 1 2
+[exit 0]
+[stdout]
+6 2
+[stderr]
+$ ./a2 1 2 3
+[exit 101]
+[stdout]
+[stderr]
+panic: index 3 is out of bounds for length 3
+  --> a.en:6:18
+stack:
+  <top level> (a.en:6:18)
+$ enrang build a.en --regalloc=linear -o a3
+[exit 0]
+[stdout]
+[stderr]
+$ ./a3 1 2 3
+[exit 101]
+[stdout]
+[stderr]
+panic: index 3 is out of bounds for length 3
+  --> a.en:6:18
+stack:
+  <top level> (a.en:6:18)
+$ enrang build a.en --regalloc=chaos:7 -o a4
+[exit 0]
+[stdout]
+[stderr]
+$ ./a4 1 2 3
+[exit 101]
+[stdout]
+[stderr]
+panic: index 3 is out of bounds for length 3
+  --> a.en:6:18
+stack:
+  <top level> (a.en:6:18)
+$ enrang build a.en --alloc-stats -o a5
+[exit 0]
+[stdout]
+[stderr]
+$ ./a5
+[exit 0]
+[stdout]
+6 3
+[stderr]

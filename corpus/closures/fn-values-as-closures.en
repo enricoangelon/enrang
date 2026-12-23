@@ -1,0 +1,15 @@
+//! stdout: file
+{
+  const fs: &Slice<fn(x: i32) => i32> = &[twice, thrice];
+  console.log(fs[0](4), fs[1](4));
+  hooks(null);
+  hooks(twice);
+}
+private function hooks(f: (fn(x: i32) => i32) | null): void {
+  const g: fn(x: i32) => i32 = f ?? thrice;
+  run(g);
+  run(x => g(x) + 1);
+}
+private function run(f: (x: i32) => i32): void { console.log(f(10)); }
+private function twice(x: i32): i32 { return x * 2; }
+private function thrice(x: i32): i32 { return x * 3; }

@@ -1,0 +1,8 @@
+let xs = [1, 2];
+xs.room(8); //~ EN0308 "`room` is private to the library"
+let s = "abc".toString();
+s.__room(8); //~ EN0308 "`__room` is private to the library"
+console.log("a".splits(0)); //~ EN0308 "`splits` is private to the library"
+console.log((2.5).wide()); //~ EN0308 "`wide` is private to the library"
+const x: f64 = 2.5;
+console.log(x.wide()); //~ EN0308 "`wide` is private to the library"

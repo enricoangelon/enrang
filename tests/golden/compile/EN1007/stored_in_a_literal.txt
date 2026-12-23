@@ -1,0 +1,50 @@
+$ enrang check tests/compile/EN1007/stored_in_a_literal.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN1007]: a function pointer cannot capture variables
+ --> tests/compile/EN1007/stored_in_a_literal.fail.en:3:16
+  |
+3 | const hooks = [() => { count += 1; }]; //~ EN1007 "a function pointer cannot capture variables"
+  |                ^^^^^^^^^^^^^^^^^^^^^ this arrow uses `count`
+  |                        ----- `count` is captured here
+  |
+  = note: an `fn` value holds no variables; only a closure parameter takes an arrow that uses them
+help: Keep it in a local or pass it as a closure parameter, or pass the data explicitly
+  = explain: run `enrang explain EN1007`
+
+error[EN1007]: a function pointer cannot capture variables
+ --> tests/compile/EN1007/stored_in_a_literal.fail.en:4:39
+  |
+4 | const button = { label: "one", press: () => count }; //~ EN1007 "a function pointer cannot capture variables"
+  |                                       ^^^^^^^^^^^ this arrow uses `count`
+  |                                             ----- `count` is captured here
+  |
+  = note: an `fn` value holds no variables; only a closure parameter takes an arrow that uses them
+help: Keep it in a local or pass it as a closure parameter, or pass the data explicitly
+  = explain: run `enrang explain EN1007`
+
+error[EN1007]: a function pointer cannot capture variables
+ --> tests/compile/EN1007/stored_in_a_literal.fail.en:6:15
+  |
+5 | const read = () => count;
+  |                    ----- `count` is captured here
+6 | const pair = [read, () => 2]; //~ EN1007 "a function pointer cannot capture variables"
+  |               ^^^^ `read` holds an arrow that uses `count`
+  |
+  = note: an `fn` value holds no variables; only a closure parameter takes an arrow that uses them
+help: Keep it in a local or pass it as a closure parameter, or pass the data explicitly
+  = explain: run `enrang explain EN1007`
+
+error[EN1007]: a function pointer cannot capture variables
+ --> tests/compile/EN1007/stored_in_a_literal.fail.en:7:29
+  |
+7 | const picked = count > 0 ? [() => count] : []; //~ EN1007 "a function pointer cannot capture variables"
+  |                             ^^^^^^^^^^^ this arrow uses `count`
+  |                                   ----- `count` is captured here
+  |
+  = note: an `fn` value holds no variables; only a closure parameter takes an arrow that uses them
+help: Keep it in a local or pass it as a closure parameter, or pass the data explicitly
+  = explain: run `enrang explain EN1007`
+
+error: aborting due to 4 previous errors

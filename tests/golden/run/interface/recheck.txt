@@ -1,0 +1,89 @@
+$ enrang check
+[exit 0]
+[stdout]
+[stderr]
+$ enrang run --vm main.en
+[exit 0]
+[stdout]
+1
+1
+abc
+3
+[stderr]
+$ cp out/interfaces/parts.eni parts.eni
+$ rm parts.en
+$ cp lib_v2.en lib.en
+$ enrang check
+[exit 1]
+[stdout]
+[stderr]
+error[EN0418]: `Cursor` writes through its reference fields, so copying it would make two writers
+  --> parts.eni:16:14
+   |
+16 | public class Cursor implements Copy {
+   |              ^^^^^^ declared `implements Copy` here
+   |
+   = note: `parts.eni`: this module has no source; it was rechecked against the new `lib`
+   = explain: run `enrang explain EN0418`
+
+error[EN0615]: `Sub.take` keeps `o` itself, but `Keeper.take` keeps only what `o`'s fields hold
+  --> parts.eni:25:19
+   |
+25 |   public override take(o: &Lexer): void {}
+   |                   ^^^^ stored here
+  --> lib.en:23:10
+   |
+23 |   public take(o: &Lexer): void { this.s = o.peek(); }
+   |          ---- declared here
+   |
+   = note: `parts.eni`: this module has no source; it was rechecked against the new `lib`
+   = explain: run `enrang explain EN0615`
+
+error[EN0401]: `slot.name` may be `null` here
+  --> parts.en:25:10
+   |
+   | 24:8: this may write through it
+   | 25:10: the test before this may no longer hold
+   |
+   = note: a writing reference may have changed `slot.name`
+   = note: `parts.eni`: this module has no source; it was rechecked against the new `lib`
+   = explain: run `enrang explain EN0401`
+
+error: aborting due to 3 previous errors
+$ enrang run --vm main.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0418]: `Cursor` writes through its reference fields, so copying it would make two writers
+  --> parts.eni:16:14
+   |
+16 | public class Cursor implements Copy {
+   |              ^^^^^^ declared `implements Copy` here
+   |
+   = note: `parts.eni`: this module has no source; it was rechecked against the new `lib`
+   = explain: run `enrang explain EN0418`
+
+error[EN0615]: `Sub.take` keeps `o` itself, but `Keeper.take` keeps only what `o`'s fields hold
+  --> parts.eni:25:19
+   |
+25 |   public override take(o: &Lexer): void {}
+   |                   ^^^^ stored here
+  --> lib.en:23:10
+   |
+23 |   public take(o: &Lexer): void { this.s = o.peek(); }
+   |          ---- declared here
+   |
+   = note: `parts.eni`: this module has no source; it was rechecked against the new `lib`
+   = explain: run `enrang explain EN0615`
+
+error[EN0401]: `slot.name` may be `null` here
+  --> parts.en:25:10
+   |
+   | 24:8: this may write through it
+   | 25:10: the test before this may no longer hold
+   |
+   = note: a writing reference may have changed `slot.name`
+   = note: `parts.eni`: this module has no source; it was rechecked against the new `lib`
+   = explain: run `enrang explain EN0401`
+
+error: aborting due to 3 previous errors

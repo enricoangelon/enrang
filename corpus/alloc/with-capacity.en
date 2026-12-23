@@ -1,0 +1,6 @@
+//! stdout: [0, 1, 2, 3, 4, 5, 6, 7] aaaaaaaa
+//! allocs: 2
+let xs = i64[].withCapacity(8);
+let s = string.withCapacity(32);
+for (let i = 0; i < 8; i++) { xs.push(i); s.pushByte(97); }
+console.log(xs, s);

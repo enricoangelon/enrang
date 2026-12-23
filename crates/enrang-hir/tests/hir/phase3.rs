@@ -113,9 +113,13 @@ pub fn register(h: &mut Harness) {
         || {
             let mut w = World::new();
             let (pad, _) = w.class("Pad", enrang_hir::ClassModifier::Plain, &[]);
+            let owner = enrang_hir::BodyOwner::Const(w.tcx.adt(pad).def);
+            let void = w.tcx.common().void;
+            let body = enrang_hir::Body::empty(owner, void, Span::DUMMY);
             let inits = FieldInits {
                 adt: pad,
-                inits: Vec::new(),
+                fields: Vec::new(),
+                body: body.into(),
                 this_spans: vec![Span::DUMMY],
             };
             assert_eq!(inits.clone(), inits);

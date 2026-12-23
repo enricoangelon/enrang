@@ -1,0 +1,17 @@
+//! vm: fault bad function pointer
+fn main() -> int {
+  let _1: usize temp;
+  let _2: *usize temp;
+  let _3: *(fn() => int) temp;
+  let _4: fn() => int temp;
+  bb0: {
+    _1 = const 64: usize;
+    _2 = addr_of _1;
+    _3 = cast(raw_to_raw, copy _2, *(fn() => int));
+    _4 = copy *_3;
+    _0 = fnptr(copy _4)() -> bb1; //~
+  }
+  bb1: {
+    return;
+  }
+}

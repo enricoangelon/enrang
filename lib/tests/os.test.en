@@ -1,0 +1,46 @@
+// The files, the arguments and the variables that `os` gives (SPEC 8.3). These tests use only their own
+// directory, which `TMPDIR` names: the VM refuses them any other.
+import { fs, os, stdin } from "os";
+import { IoError } from "os/fs";
+
+describe("files", () => {
+  test("a text comes back as it was written", () => {
+    const path = own("text");
+    expect(fs.writeFile(&path, "città\n")).toBeOk();
+    expect(fs.readFile(&path)).toBeOk("città\n");
+    // A second write leaves nothing of the first.
+    expect(fs.writeFile(&path, "x")).toBeOk();
+    expect(fs.readFile(&path)).toBeOk("x");
+    expect(fs.writeFile(&path, "")).toBeOk();
+    expect(fs.readFile(&path)).toBeOk("");
+  });
+  test("a long text", () => {
+    const path = own("long");
+    const text = "0123456789".repeat(2000);
+    expect(fs.writeFile(&path, &text)).toBeOk();
+    expect(fs.readFile(&path)).toBeOk(&text);
+  });
+  test("a file that is not there", () => {
+    expect(fs.readFile(&own("none"))).toBeErr(IoError.NotFound);
+    expect(fs.writeFile(&own("no/where"), "x")).toBeErr(IoError.NotFound);
+  });
+});
+
+test("the program's arguments and variables", () => {
+  expect(os.args()).toBe([]);
+  expect(os.env("TMPDIR")).not.toBeNull();
+  expect(os.env("HOME")).toBeNull();
+});
+
+test("the clock a test has does not move by itself", () => {
+  const before = os.now();
+  os.sleep(5);
+  expect(os.now()).toBeGreaterThanOrEqual(before);
+});
+
+test("no input", () => { expect(stdin.readLine()).toBeNull(); });
+
+private function own(name: &string): string {
+  const dir = os.env("TMPDIR") ?? panic("a test has a directory");
+  return `${dir}/${name}`;
+}

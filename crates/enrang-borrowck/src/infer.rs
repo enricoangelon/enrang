@@ -10,9 +10,11 @@
 
 use std::collections::BTreeMap;
 
+use enrang_base::Span;
 use enrang_diag::DiagCtx;
 use enrang_hir::{
-    AdtId, ClassContract, Contract, DefId, Mark, Perm, Reason, ResultPerm, RetSources, Tcx, TyKind,
+    AdtId, ClassContract, Contract, DefId, ItemPath, Mark, Perm, Reason, ResultPerm, RetSources,
+    Tcx, TyKind,
 };
 use enrang_mir::{
     Bodies, Body, BodyOwner, Local, Operand, Place, PlaceTy, Point, Proj, Rvalue, StatementKind,
@@ -54,7 +56,7 @@ pub fn infer(tcx: &Tcx, bodies: &Bodies, _dcx: &mut DiagCtx) -> ContractSet {
         for &f in &fns {
             st.current.insert(f, start(tcx, f));
         }
-        let mut whys: BTreeMap<AdtId, Option<WitnessStep>> = BTreeMap::new();
+        let mut whys: BTreeMap<AdtId, Option<Flag>> = BTreeMap::new();
         // Stages 2 and 3 only grow (stores and their bits, Read to Write, a flag
         // off to on), so each round that changes anything adds a fact, and the
         // facts are finite: at most 8 bit sets per (j, m) store pair and one
@@ -164,16 +166,22 @@ pub fn infer(tcx: &Tcx, bodies: &Bodies, _dcx: &mut DiagCtx) -> ContractSet {
             let on = st.flags[&a];
             tcx.class_contract_or_insert_with(a, || ClassContract {
                 writes_through_fields: on,
+                handed_by: handed_by(tcx, &whys, a),
             });
             if on {
                 let path = tcx.def(tcx.adt(a).def).path.clone();
-                let why = whys.get(&a).cloned().flatten().unwrap_or_else(|| {
-                    step(
-                        None,
-                        tcx.def(tcx.adt(a).def).span,
-                        "its base writes through its fields".into(),
-                    )
-                });
+                let why = whys
+                    .get(&a)
+                    .cloned()
+                    .flatten()
+                    .map(|w| w.step)
+                    .unwrap_or_else(|| {
+                        step(
+                            None,
+                            tcx.def(tcx.adt(a).def).span,
+                            "its base writes through its fields".into(),
+                        )
+                    });
                 set.class_witnesses.insert(
                     path,
                     Witness {
@@ -227,7 +235,7 @@ fn stage2(tcx: &Tcx, bodies: &Bodies, st: &SccState, f: DefId) -> Contract {
     let cx = BodyCx::new(tcx, bodies, b, Some(st));
     let held = HeldResults::run(&cx, true);
     let (srcs, tf, tr, stores) = found(&cx, &held, &|a| flag_of(tcx, st, a));
-    if is_unsafe(tcx, b) {
+    if is_unsafe(tcx, bodies, b) {
         c.sources = declared(tcx, f).sources;
     } else {
         c.sources = match srcs.is_empty() || !carrying(tcx, b.ret_ty()) {
@@ -248,7 +256,7 @@ fn perms(tcx: &Tcx, bodies: &Bodies, st: &SccState, f: DefId) -> Vec<Perm> {
     let b = &bodies[&BodyOwner::Fn(f)];
     let w = WLive::compute(tcx, b, bodies, Some(st), None);
     let marks = sig_args(tcx, f);
-    let unsafe_ = is_unsafe(tcx, b) && !is_role(tcx, f);
+    let unsafe_ = is_unsafe(tcx, bodies, b) && !is_role(tcx, f);
     let perm = |pos: usize, path: &[u32]| {
         let (mark, own) = marks.get(pos).map_or((Mark::None, false), |a| (a.1, a.2));
         match (own, mark) {
@@ -298,7 +306,7 @@ fn readable(tcx: &Tcx, fd: &enrang_hir::FieldDef, path: &[u32]) -> bool {
 /// field with a writable part, a reference read from a field that is write-live
 /// where read (in an unsafe body of a method not `const`, any read), or a
 /// writable result reached through its fields.
-fn own_flag(tcx: &Tcx, bodies: &Bodies, st: &SccState, a: AdtId) -> Option<WitnessStep> {
+fn own_flag(tcx: &Tcx, bodies: &Bodies, st: &SccState, a: AdtId) -> Option<Flag> {
     let class = tcx.adt(a).as_class()?;
     for fd in &class.fields {
         let t = match tcx.kind(fd.ty) {
@@ -306,57 +314,97 @@ fn own_flag(tcx: &Tcx, bodies: &Bodies, st: &SccState, a: AdtId) -> Option<Witne
             _ => fd.ty,
         };
         if matches!(tcx.kind(t), TyKind::Tuple(_)) && readable(tcx, fd, &[]) {
-            return Some(step(
-                None,
-                fd.span,
-                format!("its field `{}` holds writable parts", fd.name),
-            ));
+            let text = format!("its field `{}` holds writable parts", fd.name);
+            return Some(Flag {
+                step: step(None, fd.span, text),
+                handed_by: None,
+            });
         }
     }
-    let mut best: Option<WitnessStep> = None;
-    for b in graph::class_bodies(tcx, bodies, a) {
-        let def = graph::owner_def(b.owner);
-        let konst = def.is_some_and(|d| {
-            tcx.sig_opt(d)
-                .is_some_and(|s| s.receiver == Some(enrang_hir::Receiver::Ref(Mark::Const)))
+    let class_bodies = graph::class_bodies(tcx, bodies, a);
+    let written = class_bodies
+        .iter()
+        .flat_map(|b| field_writes(tcx, bodies, st, a, b))
+        .min_by_key(|s| s.lo);
+    if let Some(span) = written {
+        let text = "writes through a reference read from its fields";
+        return Some(Flag {
+            step: step(None, span, text.into()),
+            handed_by: None,
         });
-        let unsafe_ = is_unsafe(tcx, b) && !konst;
-        let w = WLive::compute(tcx, b, bodies, Some(st), None);
-        for (bb, blk) in b.blocks.iter_enumerated() {
-            for (i, s) in blk.stmts.iter().enumerate() {
-                let StatementKind::Assign { dest, value } = &s.kind else {
-                    continue;
-                };
-                let at = Point::new(bb, i);
-                let read = match value {
-                    Rvalue::Use(Operand::Copy(p) | Operand::Move(p))
-                    | Rvalue::Convert(_, Operand::Copy(p) | Operand::Move(p))
-                    | Rvalue::Ref { place: p, .. } => field_read(tcx, b, *p, a).is_some(),
-                    _ => false,
-                };
-                let written = (read
-                    && (unsafe_
-                        || w.dest_live(at, *dest, &[])
-                        || w.res.analysis.writes_through(*dest)))
-                    || field_read(tcx, b, *dest, a) == Some(true);
-                if written && best.as_ref().is_none_or(|x| s.span.lo < x.span.lo) {
-                    best = Some(step(
-                        None,
-                        s.span,
-                        "writes through a reference read from its fields".into(),
-                    ));
-                }
+    }
+    let b = (class_bodies.iter()).find(|b| returns_field(tcx, bodies, st, a, b))?;
+    let text = "returns a writable reference read from its fields";
+    Some(Flag {
+        step: step(None, b.span, text.into()),
+        handed_by: match b.owner {
+            BodyOwner::Fn(d) => Some(tcx.def(d).path.clone()),
+            _ => None,
+        },
+    })
+}
+
+/// Why a class's flag is set by its own bodies.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Flag {
+    step: WitnessStep,
+    /// As [`ClassContract::handed_by`].
+    handed_by: Option<ItemPath>,
+}
+
+/// The method that alone sets the flag of `a` ([`ClassContract::handed_by`]), its
+/// own or, when none of its own bodies sets it, its base's.
+fn handed_by(tcx: &Tcx, whys: &BTreeMap<AdtId, Option<Flag>>, a: AdtId) -> Option<ItemPath> {
+    let base = tcx.adt(a).as_class().and_then(|c| c.base);
+    let base = base.and_then(|t| match tcx.kind(t) {
+        TyKind::Adt(b, _) => Some(b),
+        _ => None,
+    });
+    let above = base.map(|b| match whys.contains_key(&b) {
+        true => (whys[&b].is_some(), handed_by(tcx, whys, b)),
+        false => {
+            let c = crate::class_contract(tcx, b);
+            (c.writes_through_fields, c.handed_by)
+        }
+    });
+    match (whys.get(&a).cloned().flatten(), above) {
+        (Some(own), None | Some((false, _))) => own.handed_by,
+        (None, Some((true, by))) => by,
+        // Both set it: one `readonly` would not clear it.
+        _ => None,
+    }
+}
+
+/// Where the body `b` writes through a reference it reads from a field of a class
+/// `a` value: each read that is write-live, or any in an unsafe body of a method
+/// not `const`.
+fn field_writes(tcx: &Tcx, bodies: &Bodies, st: &SccState, a: AdtId, b: &Body) -> Vec<Span> {
+    let konst = graph::owner_def(b.owner)
+        .and_then(|d| tcx.sig_opt(d))
+        .is_some_and(|s| s.receiver == Some(enrang_hir::Receiver::Ref(Mark::Const)));
+    let unsafe_ = is_unsafe(tcx, bodies, b) && !konst;
+    let w = WLive::compute(tcx, b, bodies, Some(st), None);
+    let mut out = Vec::new();
+    for (bb, blk) in b.blocks.iter_enumerated() {
+        for (i, s) in blk.stmts.iter().enumerate() {
+            let StatementKind::Assign { dest, value } = &s.kind else {
+                continue;
+            };
+            let at = Point::new(bb, i);
+            let read = match value {
+                Rvalue::Use(Operand::Copy(p) | Operand::Move(p))
+                | Rvalue::Convert(_, Operand::Copy(p) | Operand::Move(p))
+                | Rvalue::Ref { place: p, .. } => field_read(tcx, b, *p, a).is_some(),
+                _ => false,
+            };
+            if (read && (unsafe_ || w.dest_live(at, *dest, &[])))
+                || field_read(tcx, b, *dest, a) == Some(true)
+            {
+                out.push(s.span);
             }
         }
-        if best.is_none() && returns_field(tcx, bodies, st, a, b) {
-            best = Some(step(
-                None,
-                b.span,
-                "returns a writable reference read from its fields".into(),
-            ));
-        }
     }
-    best
+    out
 }
 
 /// Whether `b` returns a reference reached through the fields of a class `a`
@@ -388,7 +436,9 @@ fn mark_reason(tcx: &Tcx, m: MarkOrigin) -> Reason {
     let path = |d: DefId| tcx.def(d).path.clone();
     #[allow(unreachable_patterns)]
     match m {
-        MarkOrigin::ConstRoot(_) | MarkOrigin::ByValueParam(_) => Reason::ConstRoot,
+        MarkOrigin::ConstRoot(_) | MarkOrigin::ByValueParam(_) | MarkOrigin::Captured(_) => {
+            Reason::ConstRoot
+        }
         MarkOrigin::TopConst(d) | MarkOrigin::ConstPointing(d) => Reason::Constant(path(d)),
         MarkOrigin::ConstLiteral(_) => Reason::ConstLiteral,
         MarkOrigin::ReadonlyField(a, f) | MarkOrigin::ReadonlyRef(a, f) => {
@@ -458,7 +508,7 @@ fn result(tcx: &Tcx, bodies: &Bodies, st: &SccState, f: DefId) -> ResultPerm {
     // changeable as they are; with no reference parameter, so no source (rule
     // 3), it keeps a read-only mark, as a reference to a static does, whatever
     // made it, and this lives in the contract, so an importer sees it too.
-    let unsafe_ = is_unsafe(tcx, b);
+    let unsafe_ = is_unsafe(tcx, bodies, b);
     if unsafe_ && srcs.is_empty() {
         return ResultPerm::ReadOnly(Reason::RawDeref);
     }

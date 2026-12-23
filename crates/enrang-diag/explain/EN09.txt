@@ -1,3 +1,87 @@
+=== EN0901
+--- rule
+An `asm` is checked against the CPU level of the target, so that a program runs on every CPU its level names. An instruction that the level lacks is EN0901, which names the feature it needs and the lowest level that has it. There are three ways on: what `core` has for the same work, which uses the instruction where it can; a higher `--cpu`, which leaves the older CPUs behind; or a function of its own with `@requires`, called in `unsafe` after `cpu.has` has said yes.
+--- failing
+public unsafe function ones(x: u32): u32 {
+  let r: u32;
+  asm(`popcnt eax, ecx`, { in: { ecx: x }, out: { eax: r } });
+  return r;
+}
+--- fixed
+import { cpu } from "core";
+
+public function ones(x: u32): u32 {
+  if (cpu.has("popcnt")) {
+    unsafe { return counted(x); }
+  }
+  return x.countOnes();
+}
+
+@requires("popcnt") private unsafe function counted(x: u32): u32 {
+  let r: u32;
+  asm(`popcnt eax, ecx`, { in: { ecx: x }, out: { eax: r } });
+  return r;
+}
+=== EN0902
+--- rule
+The compiler reads the instructions of an `asm` itself, in Intel syntax, and an instruction that it doesn't know is EN0902. The names are the ones of Intel's manuals, with no suffix for the size: `mov`, not `movl`. It knows the general instructions, the ones of the system and the scalar ones of SSE; the packed ones have a code of their own, EN0916.
+--- failing
+public unsafe function one(): i32 {
+  let r: i32;
+  asm(`mvo eax, 1`, { out: { eax: r } });
+  return r;
+}
+--- fixed
+public unsafe function one(): i32 {
+  let r: i32;
+  asm(`mov eax, 1`, { out: { eax: r } });
+  return r;
+}
+=== EN0903
+--- rule
+What follows an instruction in an `asm` must be a form that it has: `mov` needs two operands of one size, `rep` goes before a string instruction, and a change of memory with no register beside it says how many bytes, as in `add dword ptr [eax], 1`. The same code is for the values given to registers: a register holds a number, a `bool` or a raw pointer of exactly its own width, `eax` a `u32` and `rax` a `u64`, and an SSE register an `f32` or an `f64`. An `asm` names nothing outside itself but registers, so an address goes in through one of them.
+--- failing
+public unsafe function next(x: u32): u64 {
+  let r: u64;
+  asm(`add rax, 1`, { in: { rax: x }, out: { rax: r } });
+  return r;
+}
+--- fixed
+public unsafe function next(x: u32): u64 {
+  let r: u64;
+  asm(`add rax, 1`, { in: { rax: x as u64 }, out: { rax: r } });
+  return r;
+}
+=== EN0904
+--- rule
+EN0904 is a name that is no register: in the text of an `asm`, or among the names that `in`, `out` and `clobbers` give. Those three take the general registers in all their sizes and the SSE ones, since a value can be in no other. There is nothing to say for the flags and for memory: they always count as changed.
+--- failing
+public unsafe function twice(x: u32): u32 {
+  let r: u32;
+  asm(`lea eax, [ecx + ecx]`, { in: { ecx: x }, out: { eax: r }, clobbers: ["flags"] });
+  return r;
+}
+--- fixed
+public unsafe function twice(x: u32): u32 {
+  let r: u32;
+  asm(`lea eax, [ecx + ecx]`, { in: { ecx: x }, out: { eax: r } });
+  return r;
+}
+=== EN0905
+--- rule
+The stack pointer and the frame pointer, `esp`, `ebp`, `rsp` and `rbp`, belong to the code around an `asm`: the function finds its locals and its caller with them. So `in`, `out` and `clobbers` can't name them, which is EN0905. The instructions may still read them, and may change them if they put them back before the end.
+--- failing
+public unsafe function stack(): u64 {
+  let r: u64;
+  asm(`nop`, { out: { rsp: r } });
+  return r;
+}
+--- fixed
+public unsafe function stack(): u64 {
+  let r: u64;
+  asm(`mov rax, rsp`, { out: { rax: r } });
+  return r;
+}
 === EN0907
 --- rule
 `@requires("feature", ...)` lets a function's body use instructions that the target's CPU level lacks, such as `cmov` at `--cpu=i586`. On a CPU without the feature such an instruction faults, so calling the function needs `unsafe`, which states that the feature has been checked, usually with `cpu.has`; a call outside `unsafe` is EN0907. At a `--cpu` level that has the feature, `cpu.has` folds to `true`, and the call still needs `unsafe`.
@@ -49,6 +133,19 @@ help: name a level or a chip; `enrang targets` lists them
 error: aborting due to 1 previous error
 --- fixed
 $ enrang check --cpu=x86-64
+=== EN0910
+--- rule
+`Atomic<T>` works at every CPU level with `load`, `store`, `exchange`, `add` and the others that an 80386 can do in one instruction. `compareExchange` and `fetchAdd` need an 80486, and `Atomic64` on a 32-bit target a Pentium: below that they are EN0910, because the compiler never puts a lock or a slower stand-in where you asked for one step that nothing can come between.
+--- failing
+//! target: i386-linux, cpu: i386
+import { Atomic } from "core/atomic";
+
+public function count(hits: &Atomic<u32>): void { const before = hits.fetchAdd(1); }
+--- fixed
+//! target: i386-linux, cpu: i386
+import { Atomic } from "core/atomic";
+
+public function count(hits: &Atomic<u32>): void { hits.add(1); }
 === EN0911
 --- rule
 `--float` picks how floating-point arithmetic is compiled: `soft`, in integer code, which works on every CPU, `x87`, on the FPU, or `sse2`. The strategy must exist at the CPU level and on the target. `--float=sse2` needs level `sse2`, so a build at a lower level must raise its level or use `soft`, which gives bit-identical results. On `x86_64-*` targets every CPU has SSE2, so `sse2` is the only strategy there, and in the VM floats run on the host or as `soft`. Any other combination is EN0911.
@@ -75,3 +172,54 @@ help: `--cpu=x86-64`; `--target=i386-linux` builds 32-bit output
 error: aborting due to 1 previous error
 --- fixed
 $ enrang check --target=i386-linux --cpu=i686
+=== EN0913
+--- rule
+A `@naked` function has no code but its own: nothing makes a frame for it, puts its arguments anywhere or returns from it. So its body is one `asm` and nothing else, which has no `in`, `out` or `clobbers`; it finds its arguments where a caller puts them, in `rdi`, `rsi`, `rdx`, `rcx`, `r8` and `r9` on `x86_64`, and it ends with a `ret` of its own. `@bits(16)` says that such a body is 16-bit code, for the first steps of a boot, and code of another mode than the target's can't be called from Enrang. Breaking any of this is EN0913.
+--- failing
+@naked public unsafe function add(a: i64, b: i64): i64 { return a + b; }
+--- fixed
+@naked public unsafe function add(a: i64, b: i64): i64 { asm(`lea rax, [rdi + rsi]; ret`); }
+=== EN0914
+--- rule
+On an 80386, `popa` and `popad` can leave a wrong value in `eax` when the instruction after them reads memory through it. At `--cpu=i386` the compiler puts a `nop` after each one in an `asm`, which avoids what the errata describe, and warns with EN0914, since the chips that have the fault are the ones this level is for. Taking the registers back one at a time has no such fault.
+--- failing
+//! target: i386-none, cpu: i386
+public unsafe function quiet(): void { asm(`pusha; out 0x80, al; popa`); }
+--- fixed
+//! target: i386-none, cpu: i386
+public unsafe function quiet(): void { asm(`push eax; out 0x80, al; pop eax`); }
+=== EN0915
+--- rule
+The instructions of an `asm` are read when the program is compiled, so their text is a literal with no `${...}` in it: one with a value inside is EN0915. A value goes in through a register, which `in` names, and comes out through one that `out` names.
+--- failing
+public unsafe function wait(port: u16): void {
+  asm(`mov dx, ${port}; in al, dx`, { clobbers: ["al", "dx"] });
+}
+--- fixed
+public unsafe function wait(port: u16): void {
+  asm(`in al, dx`, { in: { dx: port }, clobbers: ["al"] });
+}
+=== EN0916
+--- rule
+The compiler's own code uses the SSE registers for one number at a time and never touches the MMX ones, so nothing would save the rest of a register that an `asm` filled. MMX, 3DNow! and packed SSE instructions are EN0916. The scalar ones, such as `addsd` and `sqrtss`, are fine.
+--- failing
+public unsafe function sum(a: f64, b: f64): f64 {
+  let r: f64;
+  asm(`addpd xmm0, xmm1`, { in: { xmm0: a, xmm1: b }, out: { xmm0: r } });
+  return r;
+}
+--- fixed
+public unsafe function sum(a: f64, b: f64): f64 {
+  let r: f64;
+  asm(`addsd xmm0, xmm1`, { in: { xmm0: a, xmm1: b }, out: { xmm0: r } });
+  return r;
+}
+=== EN0917
+--- rule
+`rax`, `r8`, `sil`, `xmm8` and the others that came with 64-bit processors exist only in 64-bit code, so an `asm` that names one on an `i386-*` target, or in a `@bits(16)` or `@bits(32)` function, is EN0917. The low halves of the first eight go by their old names: `eax` for `rax`.
+--- failing
+//! target: i386-none
+public unsafe function page(dir: usize): void { asm(`mov cr3, rax`, { in: { rax: dir } }); }
+--- fixed
+//! target: i386-none
+public unsafe function page(dir: usize): void { asm(`mov cr3, eax`, { in: { eax: dir } }); }

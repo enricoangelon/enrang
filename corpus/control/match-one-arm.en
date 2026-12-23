@@ -1,0 +1,12 @@
+//! stdout: -1 70 -1 -1
+const probes: i64[] = [6, 7, 8, -7];
+let line = "";
+for (const p of &probes) { line += `${pick(*p)} `; }
+console.log(line.trim());
+
+private function pick(x: i64): i64 {
+  return match (x) {
+    7 => 70,
+    default => -1,
+  };
+}

@@ -1,0 +1,12 @@
+//! stdout: a!\na!\na!?\n0 0\nab!
+//! row: SLB-01-value
+let s: string = "a".toString();
+console.log(s += "!");
+console.log(s);
+console.log((s += "?"));
+let x: i64 = 1;
+let y: i64 = 2;
+x = y = 0;
+console.log(x, y);
+let t = "ab".toString();
+console.log(t += "!");

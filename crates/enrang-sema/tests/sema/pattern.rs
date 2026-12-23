@@ -259,7 +259,10 @@ fn arrays(h: &mut Harness) {
             diag.entries[0].text,
             "an array's length is known only when the program runs, so a pattern can't name its elements"
         );
-        assert_eq!(diag.helps[0].message, "Index the array, or return a tuple");
+        assert_eq!(
+            diag.helps[0].message,
+            "index the array, or give the value a tuple type, `[i64, i64]`"
+        );
         assert_eq!(r.diags[1].primary.text, "the value is `i64[3]`, an array");
     });
     h.case(

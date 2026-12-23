@@ -1,0 +1,42 @@
+//! stdout: 64 64 192 64 64\n192 4096 4096\ntrue true\ntrue true\n38 6 5\ntrue 77
+console.log(
+  sizeOf<Line>(),
+  alignOf<Line>(),
+  sizeOf<Around>(),
+  offsetOf<Around>("line"),
+  alignOf<Around>(),
+);
+console.log(sizeOf<Line[3]>(), sizeOf<Page>(), alignOf<Page>());
+// The low bits of an address say only whether it is aligned.
+let around = new Around { tag: 1, line: new Line { n: 2 }, end: 3 };
+const page = new Page { bytes: [5; 16] };
+const lines: Line[3] = [new Line { n: 4 }, new Line { n: 5 }, new Line { n: 6 }];
+console.log(low(&around.line as *Line as usize, 64), low(&page as *Page as usize, 4096));
+console.log(low(&lines[1] as *Line as usize, 64), low(&lines[2] as *Line as usize, 64));
+around.line.n += around.tag as i32 + around.end as i32 + deep(6, page);
+console.log(around.line.n, lines[2].n, page.bytes[15]);
+const heap = new Box(new Line { n: 77 });
+console.log(low(&*heap as *Line as usize, 64), heap.n);
+
+private function low(address: usize, align: usize): bool { return address % align == 0; }
+
+private function deep(n: i32, let page: Page): i32 {
+  if (n == 0) { return page.bytes[0] as i32; }
+  const line = new Line { n };
+  page.bytes[0] += 1;
+  return (low(&line as *Line as usize, 64) ? line.n : -1000) + deep(n - 1, page);
+}
+
+@align(64) public final class Line implements Copy {
+  public n: i32;
+}
+
+public final class Around {
+  public tag: u8;
+  public line: Line;
+  public end: u8;
+}
+
+@align(4096) public final class Page implements Copy {
+  public bytes: u8[16];
+}

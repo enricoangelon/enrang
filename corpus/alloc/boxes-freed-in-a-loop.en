@@ -1,0 +1,9 @@
+//! stdout: 4950
+//! allocs: 100
+// One block a turn, freed before the next: 100 made, none left.
+let sum: i64 = 0;
+for (let i: i64 = 0; i < 100; i++) {
+  const b = new Box(i);
+  sum += *b;
+}
+console.log(sum);

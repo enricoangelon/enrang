@@ -1,0 +1,11 @@
+//! stdout: file
+const edges: u16[] = [0, 1, 2, 32767, 32768, 65534, 65535];
+for (const a of &edges) {
+  let line = `${a}:`;
+  for (const b of &edges) { line += ` ${sum(*a, *b)}/${difference(*a, *b)}/${product(*a, *b)}`; }
+  console.log(line);
+}
+
+private function sum(a: u16, b: u16): u16 | null { return a.checkedAdd(b); }
+private function difference(a: u16, b: u16): u16 | null { return a.checkedSub(b); }
+private function product(a: u16, b: u16): u16 | null { return a.checkedMul(b); }

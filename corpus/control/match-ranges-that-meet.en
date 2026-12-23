@@ -1,0 +1,15 @@
+//! stdout: 1 1 2 3 3 3 4
+const probes: i32[] = [-2147483648, -2, -1, 0, 1, 2147483646, 2147483647];
+let line = "";
+for (const p of &probes) { line += `${pick(*p)} `; }
+console.log(line.trim());
+
+private function pick(x: i32): i64 {
+  return match (x) {
+    -2147483648..-1 => 1,
+    -1 => 2,
+    0..2147483647 => 3,
+    2147483647 => 4,
+    default => -1,
+  };
+}

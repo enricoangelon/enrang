@@ -1,0 +1,8 @@
+// No static is too large by itself, but code can't reach past the first of them.
+unsafe {
+  far[5] = 3;
+  near += 1;
+  console.log(far[5], near);
+}
+private unsafe let far: u8[2147483647];
+private unsafe let near: i32;

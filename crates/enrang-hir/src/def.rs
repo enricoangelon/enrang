@@ -2,7 +2,7 @@
 //! its fields are silent there and defined here).
 
 use enrang_base::{BitSet, FileId, Span, Symbol};
-use enrang_target::FeatureSet;
+use enrang_target::{AsmAttrs, FeatureSet};
 
 use crate::ids::{AdtId, DefId, GenericsId, HostCallId, ModuleId};
 use crate::intrinsic::IntrinsicName;
@@ -18,6 +18,17 @@ pub enum Vis {
     Public,
     Private,
     Protected,
+}
+
+impl Vis {
+    /// The accessor as the source writes it.
+    pub fn word(self) -> &'static str {
+        match self {
+            Vis::Public => "public",
+            Vis::Private => "private",
+            Vis::Protected => "protected",
+        }
+    }
 }
 
 /// What a definition is.
@@ -151,6 +162,16 @@ pub struct Attrs {
     pub owner: bool,
 }
 
+impl Attrs {
+    pub fn asm(&self) -> AsmAttrs {
+        AsmAttrs {
+            requires: self.requires,
+            naked: self.naked,
+            bits: self.bits,
+        }
+    }
+}
+
 /// `@repr("C" | "u8" | "u16" | "u32")` (SPEC 7.6).
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Ord, PartialOrd, Hash)]
 pub enum Repr {
@@ -179,7 +200,7 @@ pub struct ModuleInfo {
     /// Part of the embedded library.
     pub library: bool,
     pub file: FileId,
-    /// The `.test.en` part, loaded in `ParseMode::Test` only.
+    /// The `.test.en` part, when loaded.
     pub test_part: Option<FileId>,
     /// The import closure `extend` lookup reads (A:886): the modules whose `extend`
     /// blocks this module sees. Empty until resolution fills it.

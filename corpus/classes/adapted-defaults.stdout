@@ -1,0 +1,10 @@
+[ada. bb none 1]
+[ada.. bea none 1]
+[ada... bea z 1]
+[ada.... bea z 7]
+[ada.... ada.... ada....! 2 a]
+[ada.... bea ada....! 2 ab]
+[ada.... bea z 2 abb]
+[ada.... bea z 7 abbb]
+[ada.... ada.... ada....! 2 a] [ada.... bea ada....! 2 ab] [ada.... bea z 2 abb]
+ada.... bea

@@ -1,0 +1,8 @@
+console.log(Signal.Stop.next() == Signal.Go);
+private enum Signal {
+  Stop,
+  Go;
+  public next(): Signal {
+    return this == Signal.Stop ? Signal.Go : Signal.Stop;
+  }
+}

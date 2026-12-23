@@ -1,0 +1,35 @@
+$ enrang explain EN1106
+[exit 0]
+[stdout]
+EN1106: `test.only` under `--ci`
+
+`test.only` runs one test and skips the others of its file, which is handy while you work on it. Under `--ci`, where a green run has to mean that every test passed, it is EN1106. Take the `.only` away before you commit; to run one test without changing the file, use `enrang test -t "its name"`.
+
+Failing:
+
+    // file: cart.test.en
+    test.only("adds up", () => { expect(3 + 4).toBe(7); });
+
+    test("starts empty", () => { expect(0).toBe(0); });
+    $ enrang test --ci
+    error[EN1106]: `test.only` under `--ci`
+     --> cart.test.en:1:11
+      |
+    1 | test.only("adds up", () => { expect(3 + 4).toBe(7); });
+      |           ^^^^^^^^^ it would skip the other tests
+      |
+      = note: a change that keeps `test.only` would pass with most tests never run
+      = explain: run `enrang explain EN1106`
+
+Fixed:
+
+    // file: cart.test.en
+    test("adds up", () => { expect(3 + 4).toBe(7); });
+
+    test("starts empty", () => { expect(0).toBe(0); });
+    $ enrang test --ci
+
+From TypeScript:
+
+Jest runs `test.only` in CI too, and a forgotten one hides every other test of its file.
+[stderr]

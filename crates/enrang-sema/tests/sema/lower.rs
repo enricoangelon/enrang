@@ -597,12 +597,26 @@ public function f(p: Pair<string>, l: Later): void { }
             assert_eq!(sig.receiver, Some(Receiver::Ref(Mark::None)));
         },
     );
-    h.case("lower/library bodies are never typed", || {
-        let r = run(&[("src/main.en", "public function f(): void { }\n")]);
-        let program = r.program.as_ref().expect("checked");
-        assert_eq!(program.bodies.len(), 1);
-        assert!(program.bodies.contains_key(&r.def("src/main::f")));
-    });
+    h.case(
+        "lower/library bodies are typed too (M4, D10 closed)",
+        || {
+            let r = run(&[("src/main.en", "public function f(): void { }\n")]);
+            let program = r.program.as_ref().expect("checked");
+            // The user's function is typed.
+            assert!(program.bodies.contains_key(&r.def("src/main::f")));
+            // And the library's bodies are too since M4: MINI_LIB's `Ok` has a body, and
+            // it is here for mono to serve a monomorphised user call (D10's "never a
+            // library body" is closed).
+            let tcx = &r.tcx;
+            assert!(
+                program
+                    .bodies
+                    .iter()
+                    .any(|(def, _)| tcx.module(tcx.def(*def).module).library),
+                "a library body should be typed at M4"
+            );
+        },
+    );
     h.case("lower/EN0302: a type name in no scope", || {
         let r = run(&[("src/main.en", "public function f(x: Strng): void { }\n")]);
         assert_eq!(
@@ -856,7 +870,7 @@ extend P { public h(): void; }
             ("@inline public function f(): void { }\n", "unknown decorator `@inline`"),
             ("public class C { @entry public m(): void { } }\n", "`@entry` can't be used on a method"),
             ("@dll(\"k\") public function f(): void { }\n", "`@dll` can't be used on a function"),
-            ("@globalAllocator public const N: i64 = 1;\n", "`@globalAllocator` can't be used on a constant"),
+            ("@globalAllocator public const N: i64 = 1;\n", "`@globalAllocator` can only be used on an `unsafe let`"),
             ("@mustUse public class C { }\n", "`@mustUse` can't be used on a class"),
             ("public enum E { @at(1) A }\n", "`@at` can't be used on an enum case"),
             ("@naked public function f(): void { }\n", "`@naked` can be used only on an `unsafe function`"),
@@ -880,7 +894,7 @@ extend P { public h(): void; }
             let ours: Vec<String> = r
                 .diags
                 .iter()
-                .filter(|d| d.code.name() == "EN0806")
+                .filter(|d| d.code.name() == "EN0806" || d.code.name() == "EN0825")
                 .map(|d| d.message.clone())
                 .collect();
             assert_eq!(ours, [*message], "{src}\n{}", r.rendered());
@@ -1099,7 +1113,10 @@ console.log(kept());
             ["write `public final class Stats`", "or give it a value: `= new Stats {}`"]
         );
         let r = main_en("public class Stats { public n: i64; }\n@at(0xB8000) private unsafe let stats: Stats = new Stats { n: 0 };\n");
-        assert_eq!(r.codes(), ["EN0802"], "`@at` storage is never filled");
+        assert_eq!(r.codes(), ["EN0806"], "`@at` storage is never filled");
+        let r = main_en("public class Stats { public n: i64; }\n@at(0xB8000) private unsafe let stats: Stats;\n");
+        assert_eq!(reported(&r), one("EN0802", "an `unsafe let` can't hold a `Stats`"));
+        assert_eq!(r.diags[0].helps.len(), 1, "no value to give it");
         main_en("public final class Stats { public n: i64; private p: *u8; }\nprivate unsafe let stats: Stats;\n@at(0xB8000) private unsafe let screen: u16[2000];\n").clean();
         main_en("public class Stats { public n: i64; }\nprivate unsafe let stats: Stats = new Stats { n: 0 };\n").clean();
     });

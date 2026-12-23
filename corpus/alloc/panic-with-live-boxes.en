@@ -1,0 +1,15 @@
+//! stdout: 3\ngone 2
+//! panic: "division by zero" at 10:13
+// A panic runs no destructor, so nothing is printed after it.
+const a = new Box(new Loud(1));
+{
+  const b = new Box(new Loud(2));
+  console.log(a.n + b.n);
+}
+const zero = "0".parseInt()!;
+console.log(a.n / zero);
+
+private class Loud {
+  public constructor(public n: i64) {}
+  public destructor() { console.log(`gone ${this.n}`); }
+}

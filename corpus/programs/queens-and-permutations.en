@@ -1,0 +1,52 @@
+//! stdout: 1 1 1\n2 0 0\n3 0 0\n4 2 2\n5 10 10\n6 4 4\n7 40 40\n8 92 92\n24 abcd dcba ['bcad', 'bcda', 'bdac']
+// Backtracking with bit masks, then with an array changed and restored around each call.
+for (const n of 1..9) { console.log(n, place(n, 0, 0, 0, 0), new Board(n).solve(0)); }
+let words: string[] = [];
+arrange("abcd", "", &words);
+console.log(words.length(), words[0], words[23], words.slice(8, 11));
+
+private function place(n: i32, row: i32, columns: u32, left: u32, right: u32): i32 {
+  if (row == n) { return 1; }
+  let count = 0;
+  let free = ~(columns | left | right) & (1 << n) - 1;
+  while (free != 0) {
+    const bit = free & free.wrappingNeg();
+    free ^= bit;
+    count += place(n, row + 1, columns | bit, (left | bit) << 1, (right | bit) >> 1);
+  }
+  return count;
+}
+
+private class Board {
+  private queens: i32[] = [];
+  public constructor(private n: i32) {}
+  public solve(row: i32): i32 {
+    if (row == this.n) { return 1; }
+    let count = 0;
+    for (const c of 0..this.n) {
+      if (!this.safe(row, c)) { continue; }
+      this.queens.push(c);
+      count += this.solve(row + 1);
+      this.queens.pop();
+    }
+    return count;
+  }
+  private safe(row: i32, c: i32): bool {
+    for (let r: i32 = 0; r < row; r++) {
+      const q = this.queens[r];
+      if (q == c || (q - c).abs() == row - r) { return false; }
+    }
+    return true;
+  }
+}
+
+private function arrange(rest: &string, done: &string, out: &string[]): void {
+  if (rest.length() == 0) {
+    out.push(done.toString());
+    return;
+  }
+  for (let i = 0; i < rest.length(); i++) {
+    const left = rest.slice(0, i) + rest.slice(i + 1);
+    arrange(&left, &(done + rest.slice(i, i + 1)), out);
+  }
+}

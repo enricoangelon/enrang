@@ -1,0 +1,16 @@
+$ enrang check tests/compile/EN0401/tested-reference.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0401]: mismatched types: expected `&Node`, found `&(Node | null)`
+ --> tests/compile/EN0401/tested-reference.fail.en:2:14
+  |
+2 |   return get(n); //~ EN0401
+  |              ^ this is `&(Node | null)`
+...
+7 | private function get(n: &Node): i32 { return n.v; }
+  |                      -------- `&Node` is required by this parameter
+  |
+  = explain: run `enrang explain EN0401`
+
+error: aborting due to 1 previous error

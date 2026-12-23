@@ -1,3 +1,4 @@
+//! stdout: [Robot { id: 7 }]\nGdtPointer { limit: 23, base: 4096 }
 const all: Box<Speaker>[] = [new Box(new Robot { id: 7 })];
 console.log(all);
 console.log(new GdtPointer { limit: 0x17, base: 0x1000 });

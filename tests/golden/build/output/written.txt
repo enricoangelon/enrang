@@ -1,0 +1,71 @@
+$ enrang build a.en -o it
+[exit 0]
+[stdout]
+[stderr]
+$ ./it
+[exit 0]
+[stdout]
+first
+[stderr]
+$ enrang build b.en -o it
+[exit 0]
+[stdout]
+[stderr]
+$ ./it
+[exit 0]
+[stdout]
+second
+[stderr]
+$ enrang build wrong.en -o it
+[exit 1]
+[stdout]
+[stderr]
+error[EN0301]: cannot find `first` in this scope
+ --> wrong.en:1:13
+  |
+1 | console.log(first);
+  |             ^^^^^ not found
+  |
+  = explain: run `enrang explain EN0301`
+
+error: aborting due to 1 previous error
+$ ./it
+[exit 0]
+[stdout]
+second
+[stderr]
+$ enrang build a.en -o it --emit=mir
+[exit 0]
+[stdout]
+module "a";
+
+statements (_1: string[]) -> int {
+  phase elaborated;
+  let _1: string[]; // args
+  let _2: void temp;
+  let _3: string temp;
+  let _4: &string temp;
+  bb0: {
+    _3 = const "first": string;
+    _4 = &_3 [temp-arg];
+    _2 = form log(move _4) -> bb1;
+  }
+  bb1: {
+    drop_glue(_3);
+    storage_dead(_3);
+    _0 = const 0: int;
+    drop_glue(_1);
+    return;
+  }
+}
+[stderr]
+$ ./it
+[exit 0]
+[stdout]
+second
+[stderr]
+$ ls .
+a.en
+b.en
+it
+wrong.en

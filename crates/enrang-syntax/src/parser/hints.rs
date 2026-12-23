@@ -416,7 +416,7 @@ pub(super) fn report_var(p: &mut Parser) {
 fn binding_as(p: &mut Parser, lo: BytePos, mutable: bool) -> Stmt {
     p.bump();
     let binding = p.parse_binding();
-    let decl = p.finish_var_decl(lo, mutable, binding);
+    let decl = p.finish_var_decls(lo, mutable, binding, false);
     recover::expect_semi(p);
     let span = p.span_from(lo);
     p.mk_stmt(StmtKind::VarDecl(decl), span)
@@ -612,7 +612,7 @@ pub(super) fn test_item_placement(p: &mut Parser, keyword: Span) {
         .path
         .file_name()
         .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-    let stem = name.strip_suffix(".en").unwrap_or(&name);
+    let stem = (name.strip_suffix(".en").or(name.strip_suffix(".eni"))).unwrap_or(&name);
     let part = format!("{stem}.test.en");
     p.emit(
         Diagnostic::new(
@@ -638,8 +638,9 @@ pub(super) fn at_lifecycle_hook(p: &Parser) -> bool {
 }
 
 /// A lifecycle hook call in a test file: EN1105, with a fix-it that turns it into
-/// a helper function, and the call dropped (SPEC 12.1).
-pub(super) fn lifecycle_hook(p: &mut Parser) {
+/// a helper function, and the call dropped (SPEC 12.1). In a `describe`, which holds
+/// no function, the help only says so.
+pub(super) fn lifecycle_hook(p: &mut Parser, in_describe: bool) {
     let lo = p.lo();
     let name = p.peek();
     let word = p.text(name.span).to_owned();
@@ -647,10 +648,16 @@ pub(super) fn lifecycle_hook(p: &mut Parser) {
     let args = p.parse_call_args();
     recover::expect_semi(p);
     let end = p.prev_hi();
-    let mut help = Help::text(
-        "turn it into a helper function, and call it at the start of each test that needs it",
-    );
-    if let [arg] = args.as_slice()
+    let after = if in_describe {
+        " after the `describe`"
+    } else {
+        ""
+    };
+    let mut help = Help::text(format!(
+        "turn it into a helper function{after}, and call it at the start of each test that needs it"
+    ));
+    if !in_describe
+        && let [arg] = args.as_slice()
         && let ExprKind::Arrow(ArrowFn {
             params,
             body: ArrowBody::Block(block),
@@ -864,13 +871,12 @@ fn function_expr(p: &mut Parser) -> Expr {
     }
     p.emit(diag);
     let span = p.span_from(lo);
-    let arrow = ArrowFn {
+    p.mk_arrow(ArrowFn {
         params,
         ret,
         body: ArrowBody::Block(body),
         span,
-    };
-    p.mk_expr(ExprKind::Arrow(arrow), span)
+    })
 }
 
 /// A parameter of a `function` expression, as the arrow it becomes takes it:
@@ -884,7 +890,7 @@ fn arrow_param(p: &mut Parser) -> Option<ArrowParam> {
     if !is_let {
         p.eat_kw(Keyword::Const);
     }
-    let name = p.ident()?;
+    let name = p.arrow_param_name()?;
     p.eat(Punct::Question);
     let ty = p.eat(Punct::Colon).then(|| p.parse_type());
     if p.eat(Punct::Eq) {

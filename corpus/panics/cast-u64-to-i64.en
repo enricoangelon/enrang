@@ -1,0 +1,6 @@
+//! stdout: 9223372036854775807
+//! panic: "conversion out of range: 9223372036854775808 as i64" at 6:47
+console.log(narrow(9223372036854775807));
+console.log(narrow(9223372036854775808));
+
+private function narrow(x: u64): i64 { return x as i64; }

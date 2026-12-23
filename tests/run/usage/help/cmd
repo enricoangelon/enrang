@@ -1,0 +1,4 @@
+enrang run --help => 0
+enrang run -h => 0
+enrang test --help => 0
+enrang test -h => 0

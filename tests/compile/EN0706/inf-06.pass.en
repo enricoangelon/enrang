@@ -1,3 +1,4 @@
+//! stdout: [0, 0, 0, 0, 7, 7, 7, 7]\n2\n3\n[1, 2]
 let sector: u8[8] = [0; 8];
 fill(sector.slice(4, 8), 7);
 console.log(sector);

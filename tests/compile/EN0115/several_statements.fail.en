@@ -1,0 +1,5 @@
+private class A {}
+function f(): void { console.log(1); } //~ EN0115
+f();
+private class B {}
+f();

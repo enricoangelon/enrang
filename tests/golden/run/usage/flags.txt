@@ -1,0 +1,210 @@
+$ enrang run --vm
+[exit 2]
+[stdout]
+[stderr]
+error[EN1305]: file not found: `enrang.json`
+help: give `enrang run` a file, or run `enrang init` to create a project
+  = explain: run `enrang explain EN1305`
+
+error: aborting due to 1 previous error
+$ enrang run --vm missing.en
+[exit 2]
+[stdout]
+[stderr]
+error[EN1305]: file not found: `missing.en`
+  = explain: run `enrang explain EN1305`
+
+error: aborting due to 1 previous error
+$ enrang run --vm --fuel=lots a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `--fuel=lots` is not a whole number
+usage: enrang run [file] [flags] [-- args]
+$ enrang run --vm --max-memory=12Q a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `--max-memory=12Q` is not a size such as `64M`
+usage: enrang run [file] [flags] [-- args]
+$ enrang run --vm --target=i386-linux a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `--target` has no meaning in the VM
+help: with `--vm` the layout is chosen by `--layout=vm64` or `--layout=vm32`
+usage: enrang run [file] [flags] [-- args]
+$ enrang run --vm --cpu=native a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `--cpu` has no meaning in the VM
+help: with `--vm` the layout is chosen by `--layout=vm64` or `--layout=vm32`
+usage: enrang run [file] [flags] [-- args]
+$ enrang run --vm --float=x87 a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `--float` has no meaning in the VM
+help: with `--vm` the layout is chosen by `--layout=vm64` or `--layout=vm32`
+usage: enrang run [file] [flags] [-- args]
+$ enrang run --vm --emit=mir a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `--emit` is a flag of `enrang check` and `enrang build`
+usage: enrang run [file] [flags] [-- args]
+$ enrang run --vm --layuot=vm32 a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `--layuot=vm32` is not a flag of `enrang run`
+help: did you mean `--layout`?
+usage: enrang run [file] [flags] [-- args]
+$ enrang run --vm --allow-net a.en
+[exit 0]
+[stdout]
+ran
+[stderr]
+note: Enrang has no network API yet, so `--allow-net` allows nothing
+$ enrang run --vm --allocator=enrang a.en
+[exit 0]
+[stdout]
+ran
+[stderr]
+$ enrang run --vm --allow-clock --allow-read=src --deny-env a.en
+[exit 0]
+[stdout]
+ran
+[stderr]
+$ enrang run --vm --allow-clock=yes a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `--allow-clock` takes no value
+usage: enrang run [file] [flags] [-- args]
+$ enrang run --vm --allow-net --deny-net=example.com a.en
+[exit 0]
+[stdout]
+ran
+[stderr]
+note: Enrang has no network API yet, so `--allow-net` allows nothing
+$ enrang run --vm --allow-read= a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `--allow-read=` has an empty name in its list
+help: write it as `--allow-read[=<paths>]`
+usage: enrang run [file] [flags] [-- args]
+$ enrang run --vm --allow-env=HOME, a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `--allow-env=HOME,` has an empty name in its list
+help: write it as `--allow-env[=<names>]`
+usage: enrang run [file] [flags] [-- args]
+$ enrang run --vm --deny-write=,out a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `--deny-write=,out` has an empty name in its list
+help: write it as `--deny-write[=<paths>]`
+usage: enrang run [file] [flags] [-- args]
+$ enrang run --allow-net a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `--allow-net` works only in the VM
+help: add `--vm`; a native program reaches what any program of yours does
+usage: enrang run [file] [flags] [-- args]
+$ enrang run --fuel=10 a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `--fuel` works only in the VM
+help: add `--vm`; a native program reaches what any program of yours does
+usage: enrang run [file] [flags] [-- args]
+$ enrang run --vm --trace=full a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `--trace` has no meaning in the VM
+help: it is for native code, which `enrang run` makes without `--vm`
+usage: enrang run [file] [flags] [-- args]
+$ enrang run --regalloc=chaos a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `--regalloc=chaos` is not `linear`, `none`, or `chaos:<seed>` with a whole number
+usage: enrang run [file] [flags] [-- args]
+$ enrang run --symbols a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `--symbols` is not a flag of `enrang run`
+usage: enrang run [file] [flags] [-- args]
+$ enrang test --emit=mir
+[exit 2]
+[stdout]
+[stderr]
+error: `--emit` is a flag of `enrang check` and `enrang build`
+usage: enrang test [paths] [flags]
+$ enrang test --target=i386-linux
+[exit 2]
+[stdout]
+[stderr]
+error: `enrang test --target=i386-linux` arrives with milestone M8
+note: M8 builds 32-bit code, from the 80386 on
+note: this is milestone M5, so nothing was done
+$ enrang test --cpu=native
+[exit 2]
+[stdout]
+[stderr]
+error[EN0909]: `--cpu=native` is rejected
+  = note: the host is never the target: output runs on the chips it was built for, not on the machine building it
+help: name a level or a chip; `enrang targets` lists them
+  = explain: run `enrang explain EN0909`
+
+error: aborting due to 1 previous error
+$ enrang test --float=x87
+[exit 2]
+[stdout]
+[stderr]
+error[EN0911]: `--float=x87` does not apply to target `x86_64-linux`
+  = note: every x86-64 CPU has SSE2, so `sse2` is the only float strategy on `x86_64-*`
+  = explain: run `enrang explain EN0911`
+
+error: aborting due to 1 previous error
+$ enrang test --isolate
+[exit 2]
+[stdout]
+[stderr]
+error: `--isolate` is not a flag of `enrang test`
+usage: enrang test [paths] [flags]
+$ enrang test --oracle --target=x86_64-linux
+[exit 2]
+[stdout]
+[stderr]
+error: `--oracle` works only in the VM, and `--target` leaves it
+help: give one of them alone
+usage: enrang test [paths] [flags]
+$ enrang test --allow-read --cpu=x86-64
+[exit 2]
+[stdout]
+[stderr]
+error: `--allow-read` works only in the VM, and `--cpu` leaves it
+help: give one of them alone
+usage: enrang test [paths] [flags]
+$ enrang test --regalloc=none
+[exit 2]
+[stdout]
+[stderr]
+error: `--regalloc=none` is not a flag of `enrang test`
+usage: enrang test [paths] [flags]
+$ enrang test --watch
+[exit 2]
+[stdout]
+[stderr]
+error: `enrang test --watch` arrives with milestone M6
+note: M6 runs tests again when a file changes, with the dev session
+note: this is milestone M5, so nothing was done

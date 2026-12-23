@@ -1,0 +1,49 @@
+$ enrang check tests/compile/EN0410/null-after-another-error.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0301]: cannot find `nothing` in this scope
+ --> tests/compile/EN0410/null-after-another-error.fail.en:2:10
+  |
+2 | let at = nothing; //~ EN0301 "cannot find `nothing` in this scope"
+  |          ^^^^^^^ not found
+  |
+  = explain: run `enrang explain EN0301`
+
+error[EN0301]: cannot find `gone` in this scope
+ --> tests/compile/EN0410/null-after-another-error.fail.en:5:1
+  |
+5 | gone(null, [], (x) => x); //~ EN0301 "cannot find `gone` in this scope"
+  | ^^^^ not found
+  |
+  = explain: run `enrang explain EN0301`
+
+error[EN0302]: cannot find type `Wrong` in this scope
+ --> tests/compile/EN0410/null-after-another-error.fail.en:6:10
+  |
+6 | const p: Wrong = { a: null }; //~ EN0302 "cannot find type `Wrong` in this scope"
+  |          ^^^^^ not found
+  |
+  = explain: run `enrang explain EN0302`
+
+error[EN0401]: mismatched types: expected `&Box<_>`, found `string`
+  --> tests/compile/EN0410/null-after-another-error.fail.en:7:17
+   |
+ 7 | const n = count("three"); //~ EN0401 "mismatched types: expected `&Box<_>`, found `string`"
+   |                 ^^^^^^^ this is `string`
+...
+11 | private function count<T>(x: &Box<T>): i64 { return 1; }
+   |                           ---------- `&Box<_>` is required by this parameter
+   |
+   = explain: run `enrang explain EN0401`
+
+error[EN0410]: cannot infer the type of `null`
+ --> tests/compile/EN0410/null-after-another-error.fail.en:8:11
+  |
+8 | const q = null; //~ EN0410 "cannot infer the type of `null`"
+  |           ^^^^ nothing here decides its type
+  |
+help: say what it may be besides `null`, as in `const name: string | null = null;`
+  = explain: run `enrang explain EN0410`
+
+error: aborting due to 5 previous errors

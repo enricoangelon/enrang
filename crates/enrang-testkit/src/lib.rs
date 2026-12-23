@@ -23,20 +23,28 @@
 //! goldens and bless ([`golden()`]), tool lookup and skip accounting ([`tool`],
 //! [`skip()`]), the document extractors ([`extract_cases`], [`fenced_blocks`],
 //! [`row_ids`]), compile-test anchors ([`anchors()`], [`reported()`], [`compare`])
-//! and milestone gating ([`gate`]). Oracle wrappers, the x86 decoder, `x86sim` and the
-//! ptrace stepper arrive with the milestones that need them.
+//! and milestone gating ([`gate`]). For emitted machine code there are an x86 decoder
+//! ([`mod@decode`]), audits of a text section ([`audit`]) and a reader of executables
+//! ([`elf`]). `x86sim` and the ptrace stepper arrive with the milestones that need them.
 
 #![forbid(unsafe_code)]
 
 mod anchors;
+pub mod audit;
+pub mod decode;
 mod diff;
 mod doc_cases;
+pub mod elf;
 mod gating;
+mod gen_expr;
+mod gen_types;
 mod golden;
 mod harness;
 mod markdown;
+mod program;
 mod rng;
 mod rows;
+mod scenario;
 mod shrink;
 mod skip;
 mod temp;
@@ -53,17 +61,27 @@ pub use doc_cases::{
 pub use gating::{
     FixtureStatus, GateFinding, GateReport, GateRow, gate, gate_building, gate_covers,
 };
+pub use gen_expr::{EDGES_PER_PROGRAM, EXPRS_PER_PROGRAM, ExprProgram, GenExpr};
+pub use gen_types::{Mutation, MutationKind, TypedProgram, typed_program};
 pub use golden::{
     BlessMode, GoldenDiff, GoldenFailure, GoldenStore, default_store, golden, golden_in,
     workspace_root,
 };
-pub use harness::{Harness, IntoOutcome, RunOptions, RunReport, catch_panic, speed_budget};
+pub use harness::{
+    Harness, IntoOutcome, RunOptions, RunReport, catch_panic, in_parallel, speed_budget,
+};
+pub use program::{
+    Cells, ExpectedPanic, ProgramHeader, Text, corpus_programs, mask_addresses, program_header,
+};
 pub use rng::{
     DEFAULT_SEED, Rng, SplitMix64, Xoshiro256, parse_scale, parse_seed, rng_for, scale, scaled,
     seed,
 };
 pub use rows::{
     DocRow, ROW_FAMILIES, RowError, RowFamily, RowForm, numbered_row_ids, parse_covers, row_ids,
+};
+pub use scenario::{
+    CommandLine, Ran, SCENARIO_SUITES, Scenario, copy_files, scenarios, steady, transcript,
 };
 pub use shrink::{SHRINK_ATTEMPTS, Shrink, shrink, shrink_within};
 pub use skip::{

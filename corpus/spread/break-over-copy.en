@@ -1,0 +1,7 @@
+//! stdout: [1, 2, 3, 10, 20]
+let q = [1, 2, 3];
+for (const x of [...q]) {
+  q.push(x * 10);
+  if (x == 2) { break; }
+}
+console.log(q);

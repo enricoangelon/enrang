@@ -1,283 +1,246 @@
-//! Module interface files (M3 plan b.9 and f.1, stage 4M; ARCHITECTURE 6.8, A:1376):
-//! the text `check` writes for each user module of a project depends on nothing
-//! but the program. Checking it again writes the same bytes; so does checking a
-//! copy of the project at another path, since no path of the checkout is stored;
-//! shuffling a module's imports changes its own `source` hash and nothing else,
-//! in its file or in any other; and the text is the same whichever parse mode
-//! loaded the program, since a module's `.test.en` part is never stored.
+//! Writing interface files (ARCHITECTURE 6.8; TESTING 18): `check` in a project writes
+//! one for each user module another could import, and its text depends on nothing but
+//! the program. Checking again writes the same bytes; so does checking a copy of the
+//! project elsewhere, or its modules in another folder, since a file names its imports
+//! as its module does; so does loading the program as `test` does, since a `.test.en`
+//! part is never stored. The text holds no line of the source.
+//!
+//! What reading one does is `stored.rs`'s.
 
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::sync::Arc;
 
-use enrang_driver::interface::{self, DIR, FORMAT, Inputs};
-use enrang_driver::{CheckOptions, Session, check_with, run_phase3};
+use enrang_driver::interface::{DIR, FORMAT};
+use enrang_driver::{CheckOptions, Session, check_with};
 use enrang_syntax::ParseMode;
-use enrang_target::{TargetOpts, host_target, resolve};
+use enrang_target::host_target;
 use enrang_testkit::{Harness, TempDir};
 
-use crate::no_panic::front_at;
+use crate::support::target;
 
-/// A project of three modules: `main` imports `words` and `util/bag`, `words`
-/// imports `util/bag`, and `util/bag` has a test part.
-fn project(main_imports: &str) -> Vec<(&'static str, String)> {
-    vec![
-        (
-            "src/util/bag.en",
-            "public function fill(xs: &i64[], n: i64): void { let i = 0; while (i < n) { grow(xs, i); i++; } }\n\
-             private function grow(xs: &i64[], v: i64): void { xs.push(v); }\n\
-             public function first(xs: &Slice<i64>): &i64 { return &xs[0]; }\n"
-                .to_owned(),
-        ),
-        (
-            "src/util/bag.test.en",
-            "test(\"fills\", () => { let xs: i64[] = []; fill(&xs, 2); expect(xs.length()).toBe(2); });\n"
-                .to_owned(),
-        ),
-        (
-            "src/words.en",
-            "import { fill } from \"./util/bag\";\n\
-             public function extend(zs: &i64[]): void { fill(zs, 2); }\n\
-             public final class Lexer {\n  private src: &string;\n  private pos: isize = 0;\n  \
-             public constructor(src: &string) { this.src = src; }\n  \
-             public next(): &string | null {\n    if (this.pos >= this.src.length()) { return null; }\n    \
-             const start = this.pos;\n    this.pos = this.src.length();\n    \
-             return this.src.slice(start, this.pos);\n  }\n}\n"
-                .to_owned(),
-        ),
-        (
-            "src/main.en",
-            format!(
-                "{main_imports}let xs: i64[] = [];\nextend(&xs);\n*first(&xs) = 9;\n\
-                 const text = \"ab\".toString();\nlet lx = new Lexer(&text);\nconsole.log(xs, lx.next());\n"
-            ),
-        ),
-    ]
+const BAG: &str = "// Fills bags, which are arrays really.
+public function fill(xs: &i64[], n: i64): void {
+  let i = 0; // counts up
+  while (i < n) { grow(xs, i); i++; }
+}
+private function grow(xs: &i64[], v: i64): void { xs.push(v); }
+public function first(xs: &Slice<i64>): &i64 { return &xs[0]; }
+";
+
+const BAG_TESTS: &str = "test(\"fills\", () => {
+  let xs: i64[] = [];
+  fill(&xs, 2);
+  expect(xs.length()).toBe(2);
+});
+";
+
+const WORDS: &str = "import { fill } from \"./util/bag\";
+import { twice } from \"./sums\";
+
+public function extend(zs: &i64[]): void { fill(zs, twice(1)); }
+
+/** Reads words, one at a time. */
+public final class Lexer {
+  private src: &string;
+  private pos: isize = 0;
+
+  public constructor(src: &string) { this.src = src; }
+
+  public next(): &string | null {
+    if (this.pos >= this.src.length()) return null;
+    const start = this.pos;
+    this.pos = this.src.length();
+    return this.src.slice(start, this.pos);
+  }
+}
+";
+
+const SUMS: &str = "public function twice(n: i64): i64 { return n * 2; }\n";
+
+const MAIN: &str = "import { extend, Lexer } from \"./words\";
+import { first } from \"./util/bag\";
+
+let xs: i64[] = [];
+extend(&xs);
+*first(&xs) = 9;
+const text = \"ab\".toString();
+let lx = new Lexer(&text);
+console.log(xs, lx.next());
+";
+
+/// Four modules under `at`: `main` imports `words` and `util/bag`, `words` imports
+/// `util/bag` and `sums`, and `util/bag` has a test part.
+fn project(at: &str) -> Vec<(String, String)> {
+    let files = [
+        ("util/bag.en", BAG),
+        ("util/bag.test.en", BAG_TESTS),
+        ("words.en", WORDS),
+        ("sums.en", SUMS),
+        ("main.en", MAIN),
+    ];
+    files
+        .iter()
+        .map(|(name, text)| (format!("{at}/{name}"), (*text).to_owned()))
+        .collect()
 }
 
-const IMPORTS: &str =
-    "import { extend, Lexer } from \"./words\";\nimport { first } from \"./util/bag\";\n";
-
-/// The same imports, in the other order.
-const SHUFFLED: &str =
-    "import { first } from \"./util/bag\";\nimport { extend, Lexer } from \"./words\";\n";
-
-/// Writes `files` under a fresh directory, checks `src/main.en` there as a project,
-/// and returns every interface file it wrote, by its path under the root.
-fn interfaces_of(files: &[(&str, String)]) -> BTreeMap<String, String> {
+/// Checks `entry` of the project of `files` in a fresh directory, `root` under it, and
+/// returns every interface file that wrote, by its path under `out/interfaces/`.
+fn written(
+    root: &str,
+    files: &[(String, String)],
+    entry: &str,
+    mode: ParseMode,
+) -> BTreeMap<String, String> {
     let dir = TempDir::new("interface");
     for (path, text) in files {
-        dir.write(path, text);
+        dir.write(&format!("{root}{path}"), text);
     }
+    let root = dir.path().join(root);
     let mut session = Session::new();
-    let target = Arc::new(
-        resolve(host_target(), &TargetOpts::default())
-            .expect("a target")
-            .0,
-    );
     let options = CheckOptions {
-        library_entry: false,
-        project: Some(dir.path().to_path_buf()),
+        project: Some(root.clone()),
+        mode,
+        ..CheckOptions::default()
     };
-    if let Err(e) = check_with(
-        &mut session,
-        dir.path(),
-        Path::new("src/main.en"),
-        target,
-        &options,
-    ) {
-        panic!(
-            "{e:?}\n{}",
-            session.render(&enrang_diag::RenderOpts::default())
-        );
+    let target = target(host_target());
+    let checked = check_with(&mut session, &root, Path::new(entry), target, &options);
+    match checked {
+        Ok(checked) => assert!(checked.unwritten.is_none()),
+        Err(e) => {
+            let shown = session.render(&enrang_diag::RenderOpts::default());
+            panic!("{e:?}\n{shown}")
+        }
     }
-    let root = dir.path().join(DIR);
+    let found = files_under(&root.join(DIR));
+    for (name, text) in &found {
+        let place = dir.path().to_string_lossy();
+        assert!(!text.contains(&*place), "{name} names the checkout");
+    }
+    found
+}
+
+/// Every file under `root`, by its path from it.
+fn files_under(root: &Path) -> BTreeMap<String, String> {
     let mut found = BTreeMap::new();
-    let mut stack = vec![root.clone()];
-    while let Some(at) = stack.pop() {
-        for entry in std::fs::read_dir(&at)
-            .expect("the interface directory")
-            .flatten()
-        {
+    let mut left = vec![root.to_path_buf()];
+    while let Some(at) = left.pop() {
+        for entry in std::fs::read_dir(&at).into_iter().flatten().flatten() {
             let path = entry.path();
             if path.is_dir() {
-                stack.push(path);
-            } else {
-                let rel = path
-                    .strip_prefix(dir.path())
-                    .expect("under the root")
-                    .to_string_lossy()
-                    .replace('\\', "/");
-                let text = std::fs::read_to_string(&path).expect("UTF-8");
-                assert!(
-                    !text.contains(&*dir.path().to_string_lossy()),
-                    "{rel} names the checkout"
-                );
-                found.insert(rel, text);
+                left.push(path);
+                continue;
             }
+            let name = path.strip_prefix(root).expect("under it");
+            let name = name.to_string_lossy().replace('\\', "/");
+            found.insert(name, std::fs::read_to_string(&path).expect("UTF-8"));
         }
     }
     found
 }
 
-/// The interface text of the module whose file is `entry`, built in this process
-/// from the program loaded in `mode`; the module imports nothing.
-fn interface_in_mode(files: &[(&str, &str)], entry: &str, mode: ParseMode) -> String {
-    let dir = TempDir::new("interface-mode");
-    for (path, text) in files {
-        dir.write(path, text);
-    }
-    let target = Arc::new(
-        resolve(host_target(), &TargetOpts::default())
-            .expect("a target")
-            .0,
-    );
-    let (mut session, typed) = front_at(dir.path(), Path::new(entry), target, false, mode);
-    let typed = typed.unwrap_or_else(|| {
-        panic!(
-            "{mode:?}: {}",
-            session.render(&enrang_diag::RenderOpts::default())
-        )
-    });
-    let out = run_phase3(&mut session, &typed).expect("no internal error");
-    assert!(
-        session.dcx.take().is_empty(),
-        "{mode:?}: phase 3 reports something"
-    );
-    let cx = Inputs {
-        tcx: &typed.tcx,
-        map: &session.map,
-        contracts: &out.contracts,
-        bodies: &out.mir,
-    };
-    let (module, owners) = &out.modules[0];
-    interface::text(&cx, *module, owners, &[]).text
+fn of_project(root: &str, at: &str) -> BTreeMap<String, String> {
+    let entry = format!("{at}/main.en");
+    written(root, &project(at), &entry, ParseMode::Check)
 }
 
-/// A text with its `source` line taken out.
-fn without_source(text: &str) -> String {
-    text.lines()
-        .filter(|line| !line.starts_with("source "))
-        .map(|line| format!("{line}\n"))
+/// The names a file's `import` lines give.
+fn imports(text: &str) -> Vec<&str> {
+    let lines = text.lines().take_while(|l| !l.starts_with('['));
+    lines
+        .filter_map(|l| l.strip_prefix("import "))
+        .filter_map(|l| l.split(' ').next())
         .collect()
 }
 
 pub fn register(h: &mut Harness) {
     h.case(
-        "interface/a project's modules each get a file, in order",
+        "interface/each module another could import gets a file, which names its imports as the module does",
         || {
-            let files = interfaces_of(&project(IMPORTS));
+            let files = of_project("", "src");
             let names: Vec<&str> = files.keys().map(String::as_str).collect();
-            assert_eq!(
-                names,
-                [
-                    "out/interfaces/src/main.eni",
-                    "out/interfaces/src/util/bag.eni",
-                    "out/interfaces/src/words.eni"
-                ]
-            );
+            // `main` has statements, so nothing imports it.
+            assert_eq!(names, ["src/sums.eni", "src/util/bag.eni", "src/words.eni"]);
             for (name, text) in &files {
-                assert!(text.starts_with(&format!("{FORMAT}\n")), "{name}");
-                // The test part is never stored.
+                assert!(text.starts_with(&format!("{FORMAT}\n")), "{name}: {text}");
+            }
+            let words = &files["src/words.eni"];
+            assert_eq!(imports(words), ["\"./sums\"", "\"./util/bag\""], "{words}");
+            assert!(imports(&files["src/sums.eni"]).is_empty());
+        },
+    );
+    h.case(
+        "interface/a file holds no line of its source, no comment and no test",
+        || {
+            let files = of_project("", "src");
+            for (name, source) in [("src/util/bag.eni", BAG), ("src/words.eni", WORDS)] {
+                let text = &files[name];
+                // The code of a function, as opposed to a declaration.
+                let code = source
+                    .lines()
+                    .filter(|l| l.starts_with("    ") || l.contains("; i++"));
+                for line in code.chain(["counts up", "which are", "Reads words"]) {
+                    assert!(!text.contains(line.trim()), "{name} holds {line:?}");
+                }
                 assert!(!text.contains("fills"), "{name} holds the test part");
             }
-            let main = &files["out/interfaces/src/main.eni"];
-            let imports: Vec<&str> = main.lines().filter(|l| l.starts_with("import ")).collect();
-            assert_eq!(imports.len(), 2, "{main}");
-            assert!(
-                imports[0].starts_with("import \"src/util/bag\" "),
-                "{imports:?}"
-            );
-            assert!(
-                imports[1].starts_with("import \"src/words\" "),
-                "{imports:?}"
-            );
         },
     );
     h.case("interface/a second check writes the same bytes", || {
-        assert_eq!(
-            interfaces_of(&project(IMPORTS)),
-            interfaces_of(&project(IMPORTS))
-        );
+        assert_eq!(of_project("", "src"), of_project("", "src"));
     });
     h.case(
         "interface/a checkout at another path writes the same bytes",
         || {
-            // Each run is in a directory of its own, so the paths differ; one run
-            // nests the project a level deeper still.
-            let here = interfaces_of(&project(IMPORTS));
-            let deeper: Vec<(String, String)> = project(IMPORTS)
-                .into_iter()
-                .map(|(path, text)| (format!("checkout/{path}"), text))
-                .collect();
-            let dir = TempDir::new("interface-deeper");
-            for (path, text) in &deeper {
-                dir.write(path, text);
-            }
-            let root = dir.path().join("checkout");
-            let mut session = Session::new();
-            let target = Arc::new(
-                resolve(host_target(), &TargetOpts::default())
-                    .expect("a target")
-                    .0,
-            );
-            let options = CheckOptions {
-                library_entry: false,
-                project: Some(root.clone()),
-            };
-            check_with(
-                &mut session,
-                &root,
-                Path::new("src/main.en"),
-                target,
-                &options,
-            )
-            .unwrap_or_else(|e| panic!("{e:?}"));
+            assert_eq!(of_project("", "src"), of_project("some/checkout/", "src"));
+        },
+    );
+    h.case(
+        "interface/modules in another folder of a project give the same files",
+        || {
+            let here = of_project("", "src");
+            let there = of_project("", "src/vendor/deep");
+            assert_eq!(here.len(), there.len());
             for (name, text) in &here {
-                let there = std::fs::read_to_string(root.join(name)).expect("written");
-                assert_eq!(&there, text, "{name}");
+                let moved = name.replacen("src/", "src/vendor/deep/", 1);
+                assert_eq!(Some(text), there.get(&moved), "{name}");
             }
         },
     );
     h.case(
-        "interface/shuffled imports change the module's source hash and nothing else",
+        "interface/comments, layout and the order of a module's imports are not in its importers' files",
         || {
-            let first = interfaces_of(&project(IMPORTS));
-            let shuffled = interfaces_of(&project(SHUFFLED));
-            assert_eq!(first.len(), shuffled.len());
-            for (name, text) in &first {
-                let other = &shuffled[name];
-                if name.ends_with("/main.eni") {
-                    assert_ne!(text, other, "main's own source differs");
-                    assert_eq!(without_source(text), without_source(other), "{name}");
-                } else {
-                    assert_eq!(text, other, "{name}");
-                }
+            let before = of_project("", "src");
+            let mut files = project("src");
+            let bag = files.iter_mut().find(|f| f.0 == "src/util/bag.en");
+            bag.expect("the bag").1 = BAG.replace("// counts up", "").replace("; i++", ";\n  i++");
+            let words = files.iter_mut().find(|f| f.0 == "src/words.en");
+            let lines: Vec<&str> = WORDS.lines().collect();
+            words.expect("the words").1 =
+                [&[lines[1], lines[0]], &lines[2..]].concat().join("\n") + "\n";
+            let after = written("", &files, "src/main.en", ParseMode::Check);
+            let header = |text: &str| {
+                let lines = text.lines().take_while(|l| !l.starts_with("content "));
+                lines.map(str::to_owned).collect::<Vec<_>>()
+            };
+            for name in ["src/words.eni", "src/sums.eni"] {
+                assert_eq!(header(&before[name]), header(&after[name]), "{name}");
             }
         },
     );
     h.case(
-        "interface/both parse modes give the same text, the test part left out",
+        "interface/both parse modes give the same files, the test part left out",
         || {
-            let files = [
-                (
-                    "bag.en",
-                    "public function fill(xs: &i64[], n: i64): void { let i = 0; while (i < n) { xs.push(i); i++; } }\n\
-                     public function first(xs: &Slice<i64>): &i64 { return &xs[0]; }\n",
-                ),
-                (
-                    "bag.test.en",
-                    "test(\"fills\", () => { let xs: i64[] = []; fill(&xs, 2); expect(*first(&xs)).toBe(0); });\n",
-                ),
-            ];
-            let build = interface_in_mode(&files, "bag.en", ParseMode::Build);
-            let test = interface_in_mode(&files, "bag.en", ParseMode::Test);
-            assert_eq!(build, test);
-            assert!(build.contains("fn fill("), "{build}");
-            assert!(!build.contains("fills"), "{build}");
-            // Without the part on disk, the text is still the same.
-            let alone = interface_in_mode(&files[..1], "bag.en", ParseMode::Test);
-            assert_eq!(alone, test);
+            let all = project("src");
+            let without: Vec<(String, String)> = (all.iter().filter(|f| !f.0.contains(".test.")))
+                .cloned()
+                .collect();
+            let check = written("", &all, "src/main.en", ParseMode::Check);
+            assert_eq!(check, written("", &all, "src/main.en", ParseMode::Build));
+            assert_eq!(
+                check,
+                written("", &without, "src/main.en", ParseMode::Check)
+            );
         },
     );
 }

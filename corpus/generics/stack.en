@@ -1,0 +1,44 @@
+//! stdout: 2 1 2\nw2 w1 2\nStack { items: ['w0', 'w1!'] } Stack { items: [2, 3] }
+let numbers = new Stack<i64>();
+let words = new Stack<string>();
+for (let i = 0; i < 3; i++) {
+  numbers.push(i);
+  words.push(`w${i}`);
+}
+console.log(numbers.pop(), numbers.peek(), numbers.size());
+console.log(words.pop(), words.peek(), words.size());
+const top = words.peek();
+if (top != null) {
+  *top += "!";
+}
+console.log(words, words.map(w => w.length() as i64));
+
+public final class Stack<T> {
+  private items: T[] = [];
+
+  public constructor() {}
+
+  public push(x: T): void {
+    this.items.push(x);
+  }
+
+  public pop(): T | null {
+    return this.items.pop();
+  }
+
+  public peek(): &T | null {
+    return this.items.last();
+  }
+
+  public size(): isize {
+    return this.items.length();
+  }
+
+  public map<U>(f: (x: &T) => U): Stack<U> {
+    let out = new Stack<U>();
+    for (const x of &this.items) {
+      out.push(f(x));
+    }
+    return out;
+  }
+}

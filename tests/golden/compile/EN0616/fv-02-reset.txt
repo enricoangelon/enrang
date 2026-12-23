@@ -37,7 +37,7 @@ error[EN0707]: cannot borrow `c` as exclusive twice at the same time
 30 |     c.step(); //~ EN0707
    |     ^^^^^^^^ second exclusive borrow
 31 |     c.step(); //~ EN0707
-   |     - `the borrow` is used again here
+   |     - the borrow is used again here
    |
    = rule: a value has many shared borrows or one exclusive borrow, never both.
    = explain: run `enrang explain EN0707`
@@ -51,7 +51,7 @@ error[EN0707]: cannot borrow `c` as exclusive twice at the same time
 31 |     c.step(); //~ EN0707
    |     ^^^^^^^^ second exclusive borrow
 32 |     c.step(); //~ EN0707
-   |     - `the borrow` is used again here
+   |     - the borrow is used again here
    |
    = rule: a value has many shared borrows or one exclusive borrow, never both.
    = explain: run `enrang explain EN0707`
@@ -65,7 +65,7 @@ error[EN0707]: cannot borrow `c` as exclusive twice at the same time
 32 |     c.step(); //~ EN0707
    |     ^^^^^^^^ second exclusive borrow
 33 |     c.step(); //~ EN0707
-   |     - `the borrow` is used again here
+   |     - the borrow is used again here
    |
    = rule: a value has many shared borrows or one exclusive borrow, never both.
    = explain: run `enrang explain EN0707`
@@ -79,7 +79,7 @@ error[EN0707]: cannot borrow `c` as exclusive twice at the same time
 33 |     c.step(); //~ EN0707
    |     ^^^^^^^^ second exclusive borrow
 34 |     console.log(*a);
-   |                  - `the borrow` is used again here
+   |                  - the borrow is used again here
    |
    = rule: a value has many shared borrows or one exclusive borrow, never both.
    = explain: run `enrang explain EN0707`

@@ -1,0 +1,5 @@
+test("two\nlines and a \u{1b}[31mcolour", () => { expect(1).toBe(2); });
+
+test("not a character: \u{FFFE}", () => { expect(1).toBe(1); });
+
+test("costs $5 `now`", () => { expect("a").toMatchSnapshot(); });

@@ -311,12 +311,13 @@ pub fn register(h: &mut Harness) {
             assert_eq!(
                 header_of("x", "//! library\nconst a = 1;\n"),
                 Ok(FixtureHeader {
-                    target: None,
                     library: true,
+                    ..FixtureHeader::default()
                 })
             );
             let both = FixtureHeader {
                 target: Some("i386-none".to_owned()),
+                cpu: None,
                 library: true,
             };
             assert_eq!(

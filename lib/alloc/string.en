@@ -1,22 +1,219 @@
-// SPEC 8.3, `string`'s growing members: `alloc/string`. Signatures with explicit marks; bodies arrive at M4 (ARCHITECTURE 10).
+// SPEC 8.3, `string`'s growing members: `alloc/string`.
 // `+`, `+=` and `toString()` are the compiler's (SPEC 6).
+import { __utf8At } from "../core/string";
+import { __regrow } from "./heap";
+
 extend string {
-  public static withCapacity(n: isize): string;
-  public clone(): string;
-  @mustUse public trim(): string;
-  @mustUse public toUpperCase(): string;
-  @mustUse public toLowerCase(): string;
-  @mustUse public replace(a: &string, b: &string): string;
-  @mustUse public repeat(n: isize): string;
-  public split(sep: &string): string[];
-  public let pushByte(b: u8): void;
-  public let pushCodePoint(c: u32): void;
-  public let unsafe pushByteUnchecked(b: u8): void;
-  public static fromUtf8(b: u8[]): string | null;
+  public static withCapacity(n: isize): string {
+    let s = "";
+    if (n > 0) { s.__room(n as usize); }
+    return s;
+  }
+
+  @mustUse public clone(): string {
+    let s = "";
+    __str_append(&s, this);
+    return s;
+  }
+
+  /// A copy without the spaces, tabs and ends of lines at both ends.
+  @mustUse public trim(): string {
+    let start: isize = 0;
+    let end = this.length();
+    while (start < end && __isSpace(this.byteAt(start))) { start++; }
+    while (end > start && __isSpace(this.byteAt(end - 1))) { end--; }
+    return this.slice(start, end).clone();
+  }
+
+  @mustUse public const toUpperCase(): string { return this.__shifted(97, 32); }
+
+  @mustUse public const toLowerCase(): string { return this.__shifted(65, -32); }
+
+  /// A copy with the 26 letters from byte `first` on moved down by `by`.
+  private const __shifted(first: u8, by: i32): string {
+    let s = this.clone();
+    for (let i: isize = 0; i < s.length(); i++) {
+      const b = s.byteAt(i);
+      if (b >= first && b < first + 26) {
+        unsafe { *s.ptr.add(i) = (b as i32 - by) as u8; }
+      }
+    }
+    return s;
+  }
+
+  /// A copy with `b` in place of the first `a`.
+  @mustUse public replace(a: &string, b: &string): string {
+    const at = this.indexOf(a);
+    if (at < 0) { return this.clone(); }
+    let s = "";
+    s.__room(this.len - a.len + b.len);
+    __str_append(&s, this.slice(0, at));
+    __str_append(&s, b);
+    __str_append(&s, this.slice(at + a.length()));
+    return s;
+  }
+
+  @mustUse public const repeat(n: isize): string {
+    let s = "";
+    if (n > 0 && !this.isEmpty()) {
+      const bytes = (this.len as isize).checkedMul(n) ?? panic("capacity overflow");
+      s.__room(bytes as usize);
+      __str_append(&s, this);
+      // Each copy doubles what is there, up to the last.
+      while (s.length() < bytes) {
+        const more = s.length().min(bytes - s.length());
+        unsafe { __append(&s as *string, s.ptr, more as usize); }
+      }
+    }
+    return s;
+  }
+
+  /// The parts between one `sep` and the next. An empty `sep` splits every character from the next.
+  @mustUse public split(sep: &string): string[] {
+    let parts: string[] = [];
+    let start: isize = 0;
+    if (sep.isEmpty()) {
+      while (start < this.length()) {
+        let end = start + 1;
+        while (end < this.length() && (this.byteAt(end) & 0xC0) == 0x80) { end++; }
+        parts.push(this.slice(start, end).clone());
+        start = end;
+      }
+      return parts;
+    }
+    while (true) {
+      const at = this.__indexFrom(sep, start);
+      if (at < 0) { break; }
+      parts.push(this.slice(start, at).clone());
+      start = at + sep.length();
+    }
+    parts.push(this.slice(start).clone());
+    return parts;
+  }
+
+  public let pushByte(b: u8): void {
+    if (b >= 0x80) { panic(`invalid byte ${b} for a string`); }
+    unsafe { this.pushByteUnchecked(b); }
+  }
+
+  public let pushCodePoint(c: u32): void {
+    if (c > 0x10FFFF || c >= 0xD800 && c < 0xE000) { panic(`invalid code point ${c}`); }
+    unsafe {
+      if (c < 0x80) {
+        this.pushByteUnchecked(c as u8);
+        return;
+      }
+      if (c < 0x800) {
+        this.pushByteUnchecked((0xC0 | c >> 6) as u8);
+      } else {
+        if (c < 0x10000) {
+          this.pushByteUnchecked((0xE0 | c >> 12) as u8);
+        } else {
+          this.pushByteUnchecked((0xF0 | c >> 18) as u8);
+          this.pushByteUnchecked((0x80 | c >> 12 & 0x3F) as u8);
+        }
+        this.pushByteUnchecked((0x80 | c >> 6 & 0x3F) as u8);
+      }
+      this.pushByteUnchecked((0x80 | c & 0x3F) as u8);
+    }
+  }
+
+  /// The caller leaves the string valid UTF-8.
+  public let unsafe pushByteUnchecked(b: u8): void {
+    this.__room(1);
+    *this.ptr.add(this.length()) = b;
+    this.len++;
+  }
+
+  /// The text that the bytes `b` spell, or `null` when they are not UTF-8.
+  public static fromUtf8(b: u8[]): string | null {
+    let i: isize = 0;
+    while (i < b.length()) {
+      const n = __utf8At(&b, i);
+      if (n < 0) { return null; }
+      i += n;
+    }
+    let s = "";
+    s.ptr = b.ptr;
+    s.len = b.len;
+    s.cap = b.cap;
+    mem.forget(b);
+    return s;
+  }
+
+  /// The text that the bytes `b` spell, with U+FFFD in place of each part that is no character: the bytes that start
+  /// one and do not go on, or a single byte.
+  private static __lossy(const b: &Slice<u8>): string {
+    let s = string.withCapacity(b.length());
+    let i: isize = 0;
+    while (i < b.length()) {
+      const n = __utf8At(b, i);
+      if (n < 0) {
+        s.pushCodePoint(0xFFFD);
+      } else {
+        unsafe { __append(&s as *string, &b[i] as *u8, n as usize); }
+      }
+      i += n.abs();
+    }
+    return s;
+  }
+
+  /// Makes room for `more` bytes.
+  private let __room(more: usize): void {
+    unsafe { __grow(this as *string, more); }
+  }
+}
+
+// These two take a pointer, for a string inside what a formatter writes to: a reference made from a pointer only
+// reads (SPEC 4.11). A text that is part of the program has no buffer, and is copied into one first.
+private unsafe function __grow(s: *string, more: usize): void {
+  if (more > isize.MAX as usize - (*s).len) { panic("capacity overflow"); }
+  const need = (*s).len + more;
+  if (need <= (*s).cap) { return; }
+  const cap = need.max((*s).cap.saturatingMul(2).min(isize.MAX as usize)).max(16);
+  (*s).ptr = __regrow((*s).ptr, (*s).len, (*s).cap, cap);
+  (*s).cap = cap;
+}
+
+private unsafe function __append(s: *string, bytes: *u8, n: usize): void {
+  __grow(s, n);
+  mem.copy((*s).ptr.add((*s).len as isize), bytes, n);
+  (*s).len += n;
+}
+
+private function __isSpace(b: u8): bool { return b == 32 || b >= 9 && b <= 13; }
+
+@lang("str_append") private function __str_append(let s: &string, const more: &string): void {
+  unsafe { __append(s as *string, more.ptr, more.len); }
+}
+
+@lang("str_concat") private function __str_concat(const a: &string, const b: &string): string {
+  let s = "";
+  s.__room(a.len + b.len);
+  __str_append(&s, a);
+  __str_append(&s, b);
+  return s;
+}
+
+/// The text of a template or of `toString()`, as it grows.
+@lang("string_builder") private final class StringBuilder {
+  private text: string = "";
+
+  public static begin(): StringBuilder { return new StringBuilder {}; }
+
+  public let formatter(): Formatter {
+    unsafe { return Formatter.fromFn(__builderSink, this as *StringBuilder as *u8); }
+  }
+
+  public move finish(): string { return this.text; }
+}
+
+private unsafe function __builderSink(ctx: *u8, bytes: *u8, n: usize): void {
+  __append(&(*(ctx as *StringBuilder)).text as *string, bytes, n);
 }
 
 // `Err(x)` of an error value at `Failure`, and `?` into `Failure`, where the text is built at run time
 // (SPEC 6, ARCHITECTURE 5): an `alloc` lang item, since `core` has no allocator (ARCHITECTURE 10).
-@lang("failure_from_display") public function failureFromDisplay<T>(x: &T): Failure {
-  unreachable();
+@lang("failure_from_display") private function failureFromDisplay<T>(x: &T): Failure {
+  return new Failure { text: `${*x}` };
 }

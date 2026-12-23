@@ -1,0 +1,16 @@
+let q: &string = "lit";
+show();
+let s = "some text".toUpperCase();
+const v = s.slice(0, 2);
+let f = () => { console.log(v); };
+f();
+let k = v.toString();
+let w = &k;
+let g = () => { *w += "x"; };
+g();
+w = "lit";
+let h = () => { console.log(w); };
+h();
+console.log(k, q);
+
+function show(): void { console.log(q); }

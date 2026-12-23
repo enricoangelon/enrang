@@ -59,6 +59,21 @@ pub(crate) fn unreadable(path: &Path, error: &io::Error) -> Diagnostic {
     )
 }
 
+/// EN1305 for `path`, given as source, when it is an interface file.
+pub(crate) fn no_source(path: &Path) -> Option<Diagnostic> {
+    let interface = path.extension().is_some_and(|e| e == "eni");
+    interface.then(|| {
+        let shown = path.to_string_lossy();
+        Diagnostic::spanless(
+            Code::EN1305,
+            format!("`{shown}` is an interface file, not source"),
+        )
+        .with_help(Help::text(
+            "give a source file; one that imports this module reads its interface file",
+        ))
+    })
+}
+
 /// The report of a file that could not be written, which fails the run as lost
 /// output does (SPEC 13.2).
 pub(crate) fn write_failure(path: &Path, error: &io::Error) -> String {
@@ -113,14 +128,7 @@ fn deferred(name: &str) -> Diagnostic {
 }
 
 fn alias_of(alias: &Alias) -> Diagnostic {
-    let target = alias.target;
-    let help = match LATER.iter().find(|command| command.name == target) {
-        Some(later) => format!(
-            "the command for this is `enrang {target}`, which arrives with milestone {}",
-            later.since
-        ),
-        None => format!("the command for this is `enrang {target}`"),
-    };
+    let help = format!("the command for this is `enrang {}`", alias.target);
     not_a_command(alias.name).with_help(Help::text(help))
 }
 

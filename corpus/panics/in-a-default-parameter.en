@@ -1,0 +1,7 @@
+//! stdout: 1005\n1010
+//! panic: "division by zero" at 7:41
+console.log(part(10, 5));
+console.log(part(10));
+console.log(part(0));
+
+private function part(n: i32, by: i32 = 100 / n): i32 { return n * 100 + by; }

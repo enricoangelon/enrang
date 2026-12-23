@@ -32,6 +32,45 @@ impl ModulePath {
             .iter()
             .any(|root| text == *root || text.starts_with(&format!("{root}/")))
     }
+
+    /// This module's name in an interface file of `from` (ARCHITECTURE 6.8): what an
+    /// import of it there writes, `./lib` or `../net/http`, so the file keeps its
+    /// meaning wherever its folder is moved to; a library module by its key, one of
+    /// the OS layer with no layer named (`os/fs`), since targets that share a file
+    /// have a layer each; and nothing for `from` itself.
+    ///
+    /// Every module of a program has another name. One that no import of `from` can
+    /// name, `from` being outside the entry's directory, keeps its path.
+    pub fn seen_from(self, from: ModulePath) -> String {
+        if self == from {
+            return String::new();
+        }
+        let text = self.as_str();
+        if self.is_library() {
+            return match text.strip_prefix("os/").and_then(|t| t.split_once('/')) {
+                Some((_, module)) => format!("os/{module}"),
+                None => text.to_owned(),
+            };
+        }
+        let parts = |path: &'static str| path.strip_prefix("./").unwrap_or(path).split('/');
+        let mut folder: Vec<&str> = parts(from.as_str()).collect();
+        folder.pop();
+        let to: Vec<&str> = parts(text).collect();
+        let same = (folder.iter().zip(&to))
+            .take_while(|(a, b)| a == b)
+            .count()
+            .min(to.len() - 1);
+        let up = &folder[same..];
+        if up.contains(&"..") || text.starts_with('/') != from.as_str().starts_with('/') {
+            return text.to_owned();
+        }
+        let lead = if up.is_empty() {
+            "./".to_owned()
+        } else {
+            "../".repeat(up.len())
+        };
+        format!("{lead}{}", to[same..].join("/"))
+    }
 }
 
 impl fmt::Display for ModulePath {
@@ -44,6 +83,9 @@ impl fmt::Display for ModulePath {
 pub const CTOR_SEGMENT: &str = "#ctor";
 /// The segment of a class's destructor in an [`ItemPath`].
 pub const DTOR_SEGMENT: &str = "#dtor";
+/// What an [`ItemPath`]'s `overload` starts with for a `static` method beside one of
+/// its name that a value has, which may take the same parameters.
+pub const STATIC_OVERLOAD: &str = "#static";
 
 /// A definition's stable path. `segments` holds the item, then the member
 /// (`Animal`, `speak`); a constructor is `#ctor`, a destructor `#dtor`, the n-th
@@ -51,7 +93,7 @@ pub const DTOR_SEGMENT: &str = "#dtor";
 /// static `assert` `#assert<n>`, each counted from 0 in source order. `overload`
 /// holds the parameter types as `Tcx::ty_path_string` spells them, every class,
 /// enum and interface by its own path (`&src/b::Node`), set when the name has more
-/// than one overload.
+/// than one overload ([`STATIC_OVERLOAD`] tells a `static` method from another).
 ///
 /// `Ord` compares the module, then the segments, then the overload: every list
 /// that reaches output or an interface file is sorted by it.

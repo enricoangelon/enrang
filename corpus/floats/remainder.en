@@ -1,0 +1,20 @@
+//! stdout: file
+// Exact, however far apart the two are, with the sign of the dividend.
+const pairs: [f64, f64][] = [
+  [5.5, 2.0],
+  [-5.5, 2.0],
+  [5.5, -2.0],
+  [1e308, 3.0],
+  [1e300, 7e-300],
+  [0.3, 0.1],
+  [5e-324, 2.5],
+  [1.0, 5e-324],
+  [-6.0, 3.0],
+  [9007199254740991.0, 2.5],
+];
+for (const [a, b] of &pairs) { console.log(a % b); }
+const zero = 0.0;
+console.log(1.0 % zero, (1.0 / zero) % 2.0, 2.5 % (1.0 / zero), zero % 1.0, (zero / zero) % 1.0);
+const a: f32 = 16777215.0;
+const b: f32 = 0.3;
+console.log(a % b, -a % 1000.0, b % a);

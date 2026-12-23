@@ -1,0 +1,12 @@
+//! stdout: lit\nTAIL!
+// The part of a tuple handed back may be a literal.
+let it = "name".toUpperCase();
+let v: &string = &it;
+const t: [&string, i64] = ["lit", 6];
+if (v.length() > 3) { v = head(&t); }
+console.log(v);
+let w = "tail".toUpperCase();
+let u: [&string, i64] = [&w, 6];
+*head(&u) += "!";
+console.log(w);
+private function head(p: &[&string, i64]): &string { const q = p; return &q[0]; }

@@ -9,7 +9,7 @@ error[EN1042]: array destructuring is not supported yet
   |               ^^^^^^ the value is `i64[]`, an array
   |
   = note: an array's length is known only when the program runs, so a pattern can't name its elements
-help: Index the array, or return a tuple
+help: index the array, or give the value a tuple type, `[i64, i64]`
   = explain: run `enrang explain EN1042`
 
 error[EN0401]: mismatched types: expected `string`, found `int`

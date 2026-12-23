@@ -1,0 +1,25 @@
+enrang build => 2
+enrang build missing.en => 2
+enrang build a.en b.en => 2
+enrang build --vm a.en => 2
+enrang build --symbol a.en => 2
+enrang build -o => 2
+enrang build -o a -o b a.en => 2
+enrang build --format=zip a.en => 2
+enrang build --format=pe a.en => 2
+enrang build --opt=2 a.en => 2
+enrang build --regalloc=fast a.en => 2
+enrang build --trace=some a.en => 2
+enrang build --emit=ast a.en => 2
+enrang build --cpu=i686 a.en => 2
+enrang build --float=x87 a.en => 2
+enrang build --target=x86_64-windows a.en => 2
+enrang build --target=i386-none a.en => 2
+enrang build --target=x86_64-none a.en => 2
+enrang build --color=never --error-format=json --cpu=native a.en => 2
+enrang build --target=i386-linux --cpu=i686 a.en => 2
+enrang build --image=floppy a.en => 2
+enrang build --base=0x7C00 a.en => 2
+enrang build --stack-size=64K a.en => 2
+enrang build --no-stack-limit a.en => 2
+ls .

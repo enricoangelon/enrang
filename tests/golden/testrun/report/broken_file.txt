@@ -1,0 +1,33 @@
+$ enrang test --ci
+[exit 1]
+[stdout]
+FAIL a.test.en  NOT RUN
+PASS b.test.en
+  right
+
+Tests  1 failed, 1 passed, 2 total
+[stderr]
+error[EN0401]: mismatched types: expected `string`, found `int`
+ --> a.test.en:1:43
+  |
+1 | test("no type", () => { const x: string = 1; });
+  |                                           ^ this is `int`
+  |                                  ------ `string` is required by this annotation
+  |
+  = note: Enrang never converts between numbers and strings implicitly.
+help: convert it explicitly
+  |
+1 | test("no type", () => { const x: string = 1.toString(); });
+  |                                            +++++++++++
+  = explain: run `enrang explain EN0401`
+
+error: aborting due to 1 previous error
+$ enrang test --ci --error-format=json --reporter=json
+[exit 1]
+[stdout]
+{"v":1,"event":"run_start","target":"vm64","files":2}
+{"v":1,"event":"test","id":"","file":"a.test.en","status":"fail","cell":"vm64"}
+{"v":1,"event":"test","id":"right","file":"b.test.en","status":"pass","fuel":N,"cell":"vm64"}
+{"v":1,"event":"run_end","passed":1,"failed":1,"skipped":0,"native_only":0,"total":2}
+[stderr]
+{"version":1,"severity":"error","code":"EN0401","message":"mismatched types: expected `string`, found `int`","primary":{"text":"this is `int`","span":{"file":"a.test.en","lo":42,"hi":43,"line":1,"col":43,"end_line":1,"end_col":44}},"secondary":[{"text":"`string` is required by this annotation","span":{"file":"a.test.en","lo":33,"hi":39,"line":1,"col":34,"end_line":1,"end_col":40}}],"entries":[{"kind":"note","text":"Enrang never converts between numbers and strings implicitly."}],"helps":[{"message":"convert it explicitly","applicability":"maybe-incorrect","edits":[{"file":"a.test.en","lo":43,"hi":43,"replacement":".toString()"}],"commands":[]}],"explain":"enrang explain EN0401"}

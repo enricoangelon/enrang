@@ -1,0 +1,29 @@
+const xs: i64[] = [1, 2];
+const v = &xs;
+let f = () => { v.push(3); }; //~ EN0608 "cannot mutate immutable data"
+f();
+let g = () => { let h = () => { v.push(4); }; h(); }; //~ EN0608 "cannot mutate immutable data"
+g();
+each(() => { v.push(5); }); //~ EN0608 "cannot mutate immutable data"
+let k = () => { grow(v); }; //~ EN0608 "cannot mutate immutable data"
+k();
+for (const x of &xs) { //~ EN0608 "cannot change `xs`, because `xs` is `const`"
+  let add = () => { *x += 1; };
+  add();
+}
+let m: &i64[] | null = null;
+for (let i = 0; i < 2; i++) {
+  let add = () => { m?.push(6); }; //~ EN0608 "cannot mutate immutable data"
+  add();
+  m = &xs;
+}
+work([1, 2]);
+console.log(xs);
+
+private function each(f: () => void): void { f(); }
+private function grow(xs: &i64[]): void { xs.push(7); }
+private function work(ys: i64[]): void {
+  const v = &ys;
+  let f = () => { v.push(3); }; //~ EN0608 "cannot mutate immutable data"
+  f();
+}

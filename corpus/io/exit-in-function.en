@@ -1,0 +1,13 @@
+//! stdout: kept!
+//! exit: 3
+//! leaks: 1
+import { os } from "os";
+let s = "kept".toString();
+s.pushByte(33);
+leave(&s);
+console.log("never");
+
+private function leave(s: &string): void {
+  console.log(s);
+  if (s.length() == 5) { os.exit(3); }
+}

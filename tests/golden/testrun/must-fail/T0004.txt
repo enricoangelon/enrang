@@ -1,0 +1,24 @@
+$ enrang test --ci T0004.test.en
+[exit 1]
+[stdout]
+FAIL T0004.test.en
+  no end  FAILED
+
+fail[T0004]: the test used all its 1000 units of fuel
+ --> T0004.test.en:3:18
+  |
+3 |   while (true) { x = x ^ 1; }
+  |                  ^^^^^^^^^ it was still running here
+  |
+  = note: stack:
+          spin (T0004.test.en:3:18)
+          <test> (T0004.test.en:7:24)
+  = note: ran on vm64, used N of 1000 fuel
+help: a test that needs more can say so: `{ fuel: 2000000000 }` as its last argument
+help: rerun this test
+  |
+  | enrang test T0004.test.en -t "no end"
+  = explain: run `enrang explain T0004`
+
+Tests  1 failed, 0 passed, 1 total
+[stderr]

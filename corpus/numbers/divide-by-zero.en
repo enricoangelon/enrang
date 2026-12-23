@@ -1,0 +1,8 @@
+//! stdout: 2
+//! panic: "division by zero" at 7:10
+console.log(share(10, 5));
+console.log(share(10, 0));
+
+private function share(a: i32, b: i32): i32 {
+  return a / b;
+}

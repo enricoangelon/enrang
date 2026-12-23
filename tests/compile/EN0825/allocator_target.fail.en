@@ -1,0 +1,2 @@
+@globalAllocator //~ EN0825
+private function f(): void {}

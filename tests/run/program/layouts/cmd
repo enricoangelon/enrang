@@ -1,0 +1,3 @@
+enrang run --vm a.en => 0
+enrang run --vm --layout=vm32 a.en => 0
+enrang run --vm --layout=vm16 a.en => 2

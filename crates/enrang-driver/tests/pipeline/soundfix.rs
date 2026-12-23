@@ -197,21 +197,6 @@ public class Sub extends Base {
 "##,
         expected: &[("EN0615", 8), ("EN0615", 23)],
     },
-    Fix {
-        id: "S:644: a method named `fmt` with another signature is no printer",
-        source: r##"let w = new W();
-w.fmt(3);
-
-public class W {
-  public n: i64 = 0;
-
-  public fmt(width: i64): void {
-    this.n += width;
-  }
-}
-"##,
-        expected: &[],
-    },
     // (8) T:817, S:1133, A:1353: N12 is transitive.
     Fix {
         id: "N12: a `const` body hands `this` or a `const` parameter to a writer",

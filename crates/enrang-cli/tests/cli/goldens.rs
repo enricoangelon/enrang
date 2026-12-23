@@ -36,12 +36,16 @@ fn page_cases() -> Vec<GoldenCase> {
         ("EN0001", "source is not valid UTF-8"),
         ("EN0101", "missing `;`"),
         ("EN0201", "`===` or `!==`: use `==` and `!=`"),
+        ("EN0901", "instruction above the target CPU level"),
         ("EN0909", "unknown or rejected `--cpu`"),
         ("EN1001", "async functions"),
         ("EN1041", "`--multiboot`, `--coverage`"),
+        ("EN1106", "`test.only` under `--ci`"),
+        ("EN1201", "program cannot run in the VM: `asm` reachable"),
         ("EN1301", "deferred command"),
         ("EN1302", "unknown command"),
         ("EN1303", "unknown target"),
+        ("T0001", "value matcher found different values"),
     ];
     rows.iter()
         .map(|(code, title)| {
@@ -56,30 +60,29 @@ fn page_cases() -> Vec<GoldenCase> {
 }
 
 fn title_cases() -> Vec<GoldenCase> {
+    // Codes of later milestones only, whose pages have not arrived.
     let rows: &[(&str, &str)] = &[
-        (
-            "EN0310",
-            "no top-level statements or `main` on a hosted target",
-        ),
-        // Unreached codes only: M3's went to M4 and later ones before M3's pages
-        // (M3 plan 0.4), as M2's did before M2's (M2 plan 0.4).
-        ("EN0315", "module has a stale interface file and no source"),
-        ("EN0414", "monomorphisation depth above 64"),
-        ("EN0821", "second `@globalAllocator`"),
-        ("EN0822", "allocator type lacks `GlobalAllocator`"),
-        ("EN0902", "unknown mnemonic"),
-        ("EN1101", "`expect` outside a test"),
-        ("EN1108", "unknown matcher"),
-        ("EN1211", "`@devMigrate` hook called from code"),
-        ("T0005", "`test.panics` body did not panic as expected"),
         ("EN0809", "missing or invalid `@entry`"),
-        ("EN0901", "instruction above the target CPU level"),
-        ("EN1106", "`test.only` under `--ci`"),
-        ("EN1201", "program cannot run in the VM: `asm` reachable"),
+        ("EN0811", "second `@panicHandler`"),
+        ("EN0820", "allocation with no global allocator"),
+        ("EN0823", "`os` hosted API on a freestanding target"),
+        (
+            "EN0824",
+            "allocation reachable from an interrupt handler, panic handler or the allocator",
+        ),
         ("EN1210", "reload refused: migration impossible, with path"),
+        ("EN1211", "`@devMigrate` hook called from code"),
         ("EN1212", "stale migration hook"),
-        ("T0001", "value matcher found different values"),
-        ("T0008", "native watchdog timeout"),
+        ("EN1213", "reload blocked by a live reference"),
+        (
+            "EN1214",
+            "reload refused: raw pointer into a rewritten allocation",
+        ),
+        ("EN1215", "census failure"),
+        (
+            "EN1217",
+            "migration hook reaches user `unsafe`, an `unsafe let` or a host call",
+        ),
     ];
     rows.iter()
         .map(|(code, title)| {
@@ -295,34 +298,9 @@ fn command_table_cases() -> Vec<GoldenCase> {
             "error[EN1302]: `start` is not an `enrang` command",
         ),
         (
-            "later/with_arguments/build_file",
-            &["build", "main.en"],
-            "error: `enrang build` arrives with milestone M5",
-        ),
-        (
-            "later/with_arguments/build_help",
-            &["build", "--help"],
-            "error: `enrang build` arrives with milestone M5",
-        ),
-        (
-            "later/with_arguments/run_vm",
-            &["run", "--vm", "main.en"],
-            "error: `enrang run` arrives with milestone M4",
-        ),
-        (
-            "later/with_arguments/run_program_arguments",
-            &["run", "main.en", "--", "--help"],
-            "error: `enrang run` arrives with milestone M4",
-        ),
-        (
             "later/with_arguments/dev_file",
             &["dev", "main.en"],
             "error: `enrang dev` arrives with milestone M6",
-        ),
-        (
-            "later/with_arguments/test_watch",
-            &["test", "--watch"],
-            "error: `enrang test` arrives with milestone M4",
         ),
     ];
     for (name, args, head) in with_arguments {

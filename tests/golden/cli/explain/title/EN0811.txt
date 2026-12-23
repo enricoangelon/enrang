@@ -1,0 +1,7 @@
+$ enrang explain EN0811
+[exit 0]
+[stdout]
+EN0811: second `@panicHandler`
+
+No explain page yet: it arrives with milestone M9, and this is milestone M5.
+[stderr]

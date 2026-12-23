@@ -28,11 +28,12 @@
 //! (EN0420) and a `b` of its payload's type or of its own (S:752), a string literal
 //! taking its static descriptor where the payload is `&string` (C13, S:827).
 
-use enrang_base::{Span, intern};
+use enrang_base::Span;
 use enrang_diag::{Code, Diagnostic, Edit, Help};
-use enrang_hir::{self as hir, AdtKind, ExprKind, IntTy, LangItem, Ty, TyKind};
+use enrang_hir::{self as hir, ExprKind, IntTy, Ty, TyKind};
 use enrang_syntax::ast::{self, BinOp, LogOp, UnOp};
 
+use crate::classes::satisfy;
 use crate::typeck::infer::VarKind;
 use crate::typeck::{Deferred, Expect, FnCtxt, NumNeed};
 
@@ -51,13 +52,13 @@ impl FnCtxt<'_, '_> {
     /// with `x: &int` from `[1, 2, 3].map(x => x * x)` reads through too.
     pub(crate) fn operand_ty(&self, t: Ty) -> Ty {
         let t = self.shallow(t);
-        match self.sema.tcx.kind(t) {
+        match self.kind(t) {
             TyKind::Ref(inner) => {
                 let inner = self.shallow(inner);
                 let number_var =
                     matches!(self.var_kind(inner), Some(VarKind::Int | VarKind::Float));
                 let tcx = &*self.sema.tcx;
-                if number_var || tcx.kind(inner) == TyKind::Str || tcx.is_copy(inner, &self.env) {
+                if number_var || self.kind(inner) == TyKind::Str || tcx.is_copy(inner, &self.env) {
                     inner
                 } else {
                     t
@@ -68,7 +69,7 @@ impl FnCtxt<'_, '_> {
     }
 
     fn num(&self, t: Ty) -> Option<Num> {
-        match self.sema.tcx.kind(t) {
+        match self.kind(t) {
             TyKind::Int(int) => Some(Num::Int(int)),
             TyKind::Float(_) => Some(Num::Float),
             TyKind::Infer(_) => match self.var_kind(t) {
@@ -85,7 +86,7 @@ impl FnCtxt<'_, '_> {
     }
 
     fn is_str(&self, t: Ty) -> bool {
-        self.sema.tcx.kind(t) == TyKind::Str
+        self.kind(t) == TyKind::Str
     }
 
     /// Whether `t` is `Error` or an `Any` variable an earlier error left behind.
@@ -202,7 +203,7 @@ impl FnCtxt<'_, '_> {
         let t = self.resolve(ty);
         let tcx = &*self.sema.tcx;
         let shown = tcx.ty_string(t);
-        let (code, message) = match (need, tcx.kind(t)) {
+        let (code, message) = match (need, self.kind(t)) {
             (NumNeed::Integer(op), TyKind::Float(_)) => (
                 Code::EN0403,
                 format!("`{op}` needs integers, found `{shown}`"),
@@ -302,7 +303,7 @@ impl FnCtxt<'_, '_> {
         };
         let literal_operands = fa.is_some() && fb.is_some();
         let int_var = self.var_kind(ty) == Some(VarKind::Int);
-        let int_ty = int_var || matches!(self.sema.tcx.kind(ty), TyKind::Int(_));
+        let int_ty = int_var || matches!(self.kind(ty), TyKind::Int(_));
         if op == BinOp::Div && !exact && int_ty && (int_var || literal_operands) {
             let literals = matches!(a_ast.kind, ast::ExprKind::Int { .. })
                 && matches!(b_ast.kind, ast::ExprKind::Int { .. });
@@ -350,7 +351,7 @@ impl FnCtxt<'_, '_> {
             bad_ast.span,
             format!("this is `{shown}`"),
         );
-        let payload = match self.sema.tcx.kind(self.shallow(bad_ty)) {
+        let payload = match self.kind(bad_ty) {
             TyKind::Nullable(inner) => self.num(self.operand_ty(inner)),
             _ => None,
         };
@@ -529,7 +530,7 @@ impl FnCtxt<'_, '_> {
     /// Whether `a` and `b` are the same unbound variable.
     fn same_var(&self, a: Ty, b: Ty) -> bool {
         let (a, b) = (self.shallow(a), self.shallow(b));
-        a == b && matches!(self.sema.tcx.kind(a), TyKind::Infer(_))
+        a == b && matches!(self.kind(a), TyKind::Infer(_))
     }
 
     fn check_bitwise(
@@ -605,8 +606,8 @@ impl FnCtxt<'_, '_> {
                 vec![Edit::insert(open, "("), Edit::insert(close, ")")],
             )),
         );
-        let _ = self.check_expr(a, Expect::None);
-        let _ = self.check_expr(b, Expect::None);
+        let _ = self.check_expr(a, self.after_error());
+        let _ = self.check_expr(b, self.after_error());
         self.error_expr(span)
     }
 
@@ -618,7 +619,12 @@ impl FnCtxt<'_, '_> {
         span: Span,
     ) -> hir::Expr {
         let bool_ty = self.sema.tcx.common().bool;
-        let (a, b) = self.operands(a_ast, b_ast, Expect::None);
+        // Neither side says what the other is: only a literal's own type is still open
+        // once both are known, so `x <= 2 * n` takes the 2 from `n` (S:4.7, rule 1).
+        let [a, b] = [a_ast, b_ast].map(|side| {
+            let side = self.check_value(side, Expect::None);
+            self.read_narrowed(side)
+        });
         let (ta, tb) = (self.operand_ty(a.ty), self.operand_ty(b.ty));
         if self.absorbs(ta) || self.absorbs(tb) {
             return self.binary(op, a, b, bool_ty, span);
@@ -679,7 +685,7 @@ impl FnCtxt<'_, '_> {
     ) {
         let left = self.snippet(a_ast.span);
         let right = self.snippet(b_ast.span);
-        let b_is_ref = matches!(self.sema.tcx.kind(self.shallow(b.ty)), TyKind::Ref(_))
+        let b_is_ref = matches!(self.kind(b.ty), TyKind::Ref(_))
             || matches!(b.kind, ExprKind::Const(hir::ConstValue::Str(_)));
         let right = if b_is_ref { right } else { format!("&{right}") };
         let left = if is_atomic(a_ast) {
@@ -731,7 +737,8 @@ impl FnCtxt<'_, '_> {
         let a = self.check_expr(a_ast, Expect::None);
         let ta = self.operand_ty(a.ty);
         let ta = self.peel_ref(ta);
-        let hint = if self.absorbs(ta) {
+        // As in an ordering, a number on the left says nothing of one on the right.
+        let hint = if self.absorbs(ta) || self.num(ta).is_some() {
             Expect::None
         } else {
             Expect::Has(ta)
@@ -770,15 +777,14 @@ impl FnCtxt<'_, '_> {
             };
             return self.binary(op, a, b, ty, span);
         }
-        let tcx = &*self.sema.tcx;
-        let nullable_vs_plain = |x: Ty, y: Ty, me: &Self| match tcx.kind(x) {
+        let nullable_vs_plain = |x: Ty, y: Ty, me: &Self| match self.kind(x) {
             TyKind::Nullable(inner) => me.clone_can_unify(inner, y),
             _ => false,
         };
         if nullable_vs_plain(ta, tb, self) || nullable_vs_plain(tb, ta, self) {
             let (sa, sb) = (self.ty_str(ta), self.ty_str(tb));
             let (nullable, plain, plain_span, nullable_ast) =
-                if matches!(self.sema.tcx.kind(ta), TyKind::Nullable(_)) {
+                if matches!(self.kind(ta), TyKind::Nullable(_)) {
                     (sa, sb, b.span, a_ast)
                 } else {
                     (sb, sa, a.span, b_ast)
@@ -798,6 +804,11 @@ impl FnCtxt<'_, '_> {
             return self.binary(op, a, b, bool_ty, span);
         }
         let (sa, sb) = (self.ty_str(ta), self.ty_str(tb));
+        if sa == sb && self.stands_for_class(ta) && self.stands_for_class(tb) {
+            self.report_any_classes(ta, span);
+            let error = self.error_ty();
+            return self.binary(op, a, b, error, span);
+        }
         self.sema.emit(Diagnostic::new(
             Code::EN0401,
             format!("mismatched types: expected `{sa}`, found `{sb}`"),
@@ -815,7 +826,7 @@ impl FnCtxt<'_, '_> {
 
     /// `t` with one reference stripped, as `==` compares through references.
     fn peel_ref(&self, t: Ty) -> Ty {
-        match self.sema.tcx.kind(self.shallow(t)) {
+        match self.kind(t) {
             TyKind::Ref(inner) => self.shallow(inner),
             _ => self.shallow(t),
         }
@@ -840,10 +851,10 @@ impl FnCtxt<'_, '_> {
         let t = self.shallow(value.ty);
         let null_ty = if self.absorbs(t) {
             self.error_ty()
-        } else if matches!(self.sema.tcx.kind(t), TyKind::Nullable(_)) {
+        } else if matches!(self.kind(t), TyKind::Nullable(_)) {
             t
-        } else if let TyKind::Ref(inner) = self.sema.tcx.kind(t)
-            && matches!(self.sema.tcx.kind(self.shallow(inner)), TyKind::Nullable(_))
+        } else if let TyKind::Ref(inner) = self.kind(t)
+            && matches!(self.kind(inner), TyKind::Nullable(_))
         {
             self.shallow(inner)
         } else {
@@ -873,15 +884,12 @@ impl FnCtxt<'_, '_> {
         if self.comparable(t) {
             return true;
         }
+        if self.holds_any_class(t) {
+            self.report_any_classes(t, span);
+            return false;
+        }
         let shown = self.ty_str(t);
-        // An enum writes no `implements` (S:303): it writes `equals` itself.
-        let tcx = &*self.sema.tcx;
-        let help = match tcx.kind(t) {
-            TyKind::Adt(adt, _) if tcx.adt(adt).as_enum().is_some() => format!(
-                "add `public equals(other: &{shown}): bool` to `{shown}`'s methods, or `match` on its case"
-            ),
-            _ => format!("declare `implements Eq` on `{shown}`, or compare its fields"),
-        };
+        let help = self.equality_help(t);
         self.sema.emit(
             Diagnostic::new(
                 Code::EN0421,
@@ -894,71 +902,65 @@ impl FnCtxt<'_, '_> {
         false
     }
 
-    fn comparable(&self, t: Ty) -> bool {
-        let tcx = &*self.sema.tcx;
-        match tcx.kind(t) {
-            TyKind::Bool
-            | TyKind::Int(_)
-            | TyKind::Float(_)
-            | TyKind::Str
-            | TyKind::Raw(_)
-            | TyKind::Void
-            | TyKind::Never
-            | TyKind::Error
-            | TyKind::Infer(_) => true,
-            TyKind::Nullable(inner) | TyKind::Ref(inner) => self.comparable(self.shallow(inner)),
-            TyKind::Adt(adt, args) => {
-                if let AdtKind::Enum(e) = &tcx.adt(adt).kind
-                    && e.is_payload_free()
-                {
-                    return true;
-                }
-                if self.implements_eq(adt) {
-                    return true;
-                }
-                let equals = intern("equals");
-                tcx.member(t, equals, self.at.module).is_some() || {
-                    let _ = args;
-                    false
-                }
-            }
-            TyKind::Param(p) => tcx.param_bounded_by(p, &self.env, LangItem::Eq),
-            _ => {
-                let equals = intern("equals");
-                tcx.member(t, equals, self.at.module).is_some()
-            }
+    /// Whether values of `t` may be of any class, past references and `null`.
+    fn holds_any_class(&self, t: Ty) -> bool {
+        match self.kind(t) {
+            TyKind::Nullable(inner) | TyKind::Ref(inner) => self.holds_any_class(inner),
+            _ => self.stands_for_class(self.shallow(t)),
         }
     }
 
-    /// Whether class `adt` or a base declares `implements Eq`.
-    fn implements_eq(&self, adt: hir::AdtId) -> bool {
+    /// EN0421: `==` on two values of interface `t`, each of a class of its own.
+    fn report_any_classes(&mut self, t: Ty, span: Span) {
+        let shown = self.ty_str(t);
+        self.sema.emit(
+            Diagnostic::new(
+                Code::EN0421,
+                format!("`==` can't compare two `{shown}` values"),
+                span,
+                "nothing says that both are of one class",
+            )
+            .with_help(Help::text(
+                "take both as one type, as `<T extends Eq>(a: &T, b: &T)` does",
+            )),
+        );
+    }
+
+    /// How values of `t`, which has no `==`, are compared: only a class the user
+    /// writes can declare `Eq`.
+    fn equality_help(&self, t: Ty) -> String {
         let tcx = &*self.sema.tcx;
-        let Some(eq) = tcx.lang_adt(LangItem::Eq) else {
-            return false;
-        };
-        let mut current = Some(adt);
-        let mut seen = Vec::new();
-        while let Some(a) = current {
-            if seen.contains(&a) {
-                return false;
+        let shown = self.ty_str(t);
+        let user = |adt| !tcx.module(tcx.def(tcx.adt(adt).def).module).library;
+        match self.kind(t) {
+            TyKind::Nullable(inner) | TyKind::Ref(inner) => self.equality_help(inner),
+            // An enum writes no `implements` (S:303): it writes `equals` itself.
+            TyKind::Adt(adt, _) if user(adt) && tcx.adt(adt).is_enum() => format!(
+                "add `public equals(other: &{shown}): bool` to `{shown}`'s methods, or `match` on its case"
+            ),
+            TyKind::Adt(adt, _) if user(adt) => {
+                format!("declare `implements Eq` on `{shown}`, or compare its fields")
             }
-            seen.push(a);
-            let Some(class) = tcx.adt(a).as_class() else {
-                return false;
-            };
-            if class
-                .implements
-                .iter()
-                .any(|&i| matches!(tcx.kind(i), TyKind::Adt(x, _) if x == eq))
-            {
-                return true;
+            TyKind::Param(_) => format!("declare `{shown} extends Eq`"),
+            TyKind::Array(_) | TyKind::Slice(_) => {
+                "compare the two lengths, then the elements in a loop".to_owned()
             }
-            current = class.base.and_then(|b| match tcx.kind(b) {
-                TyKind::Adt(x, _) => Some(x),
-                _ => None,
-            });
+            TyKind::Fixed(..) => "compare the elements in a loop".to_owned(),
+            TyKind::Tuple(_) => "compare the parts, as in `a[0] == b[0]`".to_owned(),
+            TyKind::Object(_) => "compare the fields, as in `a.x == b.x`".to_owned(),
+            _ => "compare what the two values hold".to_owned(),
         }
-        false
+    }
+
+    /// [`satisfy::has_eq`] on what an operand of `==` is so far; a tuple's parts are
+    /// compared one by one (S:698).
+    fn comparable(&self, t: Ty) -> bool {
+        match self.kind(t) {
+            TyKind::Infer(_) => true,
+            TyKind::Tuple(_) => false,
+            TyKind::Nullable(inner) | TyKind::Ref(inner) => self.comparable(inner),
+            _ => satisfy::has_eq(self.sema.tcx, self.shallow(t), self.at.module, &self.env, 0),
+        }
     }
 
     /// `a && b`, `a || b`: two conditions; `b` is typed under the facts `a` gives
@@ -1012,7 +1014,7 @@ impl FnCtxt<'_, '_> {
             let error = self.error_ty();
             return self.mk_expr(error, span, ExprKind::Coalesce(Box::new(a), Box::new(b)));
         }
-        let payload = match self.sema.tcx.kind(ta) {
+        let payload = match self.kind(ta) {
             TyKind::Nullable(inner) => Some(self.shallow(inner)),
             _ => None,
         };
@@ -1035,7 +1037,7 @@ impl FnCtxt<'_, '_> {
         // is one, so `ys.first() ?? 0` and `p?.count ?? 0` are a `T`.
         if let Some(inner) = self.copy_behind_ref(payload)
             && let Some(want) = ex.ty().map(|t| self.shallow(t))
-            && !matches!(self.sema.tcx.kind(want), TyKind::Ref(_))
+            && !matches!(self.kind(want), TyKind::Ref(_))
             && !self.absorbs(want)
             && self.can_unify(inner, want)
         {
@@ -1046,14 +1048,14 @@ impl FnCtxt<'_, '_> {
         // A text where `a` holds a `&string` refers to its static descriptor (C13).
         let (b, descriptor) = self.str_literal_at(b, payload);
         let tb = self.shallow(b.ty);
-        let ty = if descriptor || self.absorbs(tb) || self.sema.tcx.kind(tb) == TyKind::Never {
+        let ty = if descriptor || self.absorbs(tb) || self.kind(tb) == TyKind::Never {
             payload
         } else if self.unify(payload, tb) {
             payload
         } else if self.unify(ta, tb) {
             ta
         } else if let Some(inner) = self.copy_behind_ref(payload)
-            && !matches!(self.sema.tcx.kind(tb), TyKind::Ref(_))
+            && !matches!(self.kind(tb), TyKind::Ref(_))
             && self.unify(inner, tb)
         {
             a.adjust.push(hir::Adjust::ReadThroughNullable);
@@ -1071,15 +1073,12 @@ impl FnCtxt<'_, '_> {
         self.mk_expr(ty, span, ExprKind::Coalesce(Box::new(a), Box::new(b)))
     }
 
-    /// `T` when `t` is `&T` and `T` is Copy, an integer or float variable counting
-    /// as its default type, as C08 reads through it.
+    /// `T` when `t` is `&T` and `T` is Copy, as C08 reads through it.
     fn copy_behind_ref(&self, t: Ty) -> Option<Ty> {
-        let TyKind::Ref(inner) = self.sema.tcx.kind(self.shallow(t)) else {
+        let TyKind::Ref(inner) = self.kind(t) else {
             return None;
         };
-        let shown = crate::typeck::infer::display_in(self.sema.tcx, &self.infer, inner);
-        let tcx = &*self.sema.tcx;
-        (!tcx.has_infer(shown) && tcx.is_copy(shown, &self.env)).then_some(inner)
+        self.copy_now(inner).then_some(inner)
     }
 
     /// EN0430 for each integer division of two literal operands (literals, or
@@ -1087,16 +1086,12 @@ impl FnCtxt<'_, '_> {
     /// came from the `int` default (S:688).
     pub(crate) fn check_int_divisions(&mut self) {
         for division in std::mem::take(&mut self.int_divisions) {
-            if !matches!(
-                self.sema.tcx.kind(self.resolve(division.ty)),
-                TyKind::Int(_)
-            ) {
+            if !matches!(self.kind(self.resolve(division.ty)), TyKind::Int(_)) {
                 continue;
             }
-            let defaulted = match self.sema.tcx.kind(division.ty) {
-                TyKind::Infer(v) => self.infer.defaulted.contains(&self.infer.root(v)),
-                _ => false,
-            };
+            let defaulted = self
+                .variable(division.ty)
+                .is_some_and(|v| self.infer.defaulted.contains(&v));
             if !division.literal_operands && !defaulted {
                 continue;
             }

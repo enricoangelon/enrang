@@ -1,0 +1,17 @@
+$ enrang run --vm a.en
+[exit 0]
+[stdout]
+8 24 9223372036854775807
+[stderr]
+$ enrang run --vm --layout=vm32 a.en
+[exit 0]
+[stdout]
+4 12 2147483647
+[stderr]
+$ enrang run --vm --layout=vm16 a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `--layout=vm16` is not a value of `--layout`
+note: the values of `--layout` are `vm64` and `vm32`
+usage: enrang run [file] [flags] [-- args]

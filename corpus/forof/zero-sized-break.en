@@ -1,0 +1,14 @@
+//! stdout: 5
+const units = [new Unit(), new Unit(), new Unit(), new Unit()];
+let turns = 0;
+for (const u of &units) {
+  turns++;
+  if (turns == 3) { break; }
+}
+for (const u of units) {
+  turns++;
+  if (turns == 5) { break; }
+}
+console.log(turns);
+
+private final class Unit {}

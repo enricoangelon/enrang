@@ -1,0 +1,3 @@
+//! stdout: a--bXc abc ab\n['ababab', '', '']
+console.log("aXbXc".replace("X", "--"), "abc".replace("X", "-"), "aXb".replace("X", ""));
+console.log(["ab".repeat(3), "ab".repeat(0), "".repeat(5)]);

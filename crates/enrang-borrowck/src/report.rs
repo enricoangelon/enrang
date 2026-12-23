@@ -14,12 +14,12 @@
 
 use std::collections::{BTreeSet, VecDeque};
 
-use enrang_base::{BytePos, SourceMap, Span};
+use enrang_base::{BytePos, FileOrigin, Idx, SourceMap, Span};
 use enrang_diag::{Code, Diagnostic, Edit, Help};
-use enrang_hir::{DefId, DefKind, FieldIdx, ParamEnv, Perm, ResultPerm, Tcx, Ty, TyKind};
+use enrang_hir::{ConvKind, DefId, DefKind, FieldIdx, ParamEnv, Perm, ResultPerm, Tcx, Ty, TyKind};
 use enrang_mir::{
-    Body, BodyOwner, BorrowOrigin, Callee, FormCall, Local, LocalKind, LoopSource, Operand, Place,
-    PlaceTy, Point, Proj, Rvalue, StatementKind, TerminatorKind,
+    Body, BodyOwner, BorrowOrigin, Callee, CaptureKind, FormCall, Local, LocalKind, LoopSource,
+    Operand, Place, PlaceTy, Point, Proj, Rvalue, ShimKind, StatementKind, TerminatorKind,
 };
 
 use crate::access::{AccessKind, BorrowConflict};
@@ -42,6 +42,28 @@ fn text(map: &SourceMap, span: Span) -> &str {
         return "";
     }
     map.text(span)
+}
+
+/// What a message calls the part of the code at `span`, which has no name: its text. A
+/// module read from its interface file has none, only places.
+pub(crate) fn quoted(map: &SourceMap, span: Span) -> String {
+    match text(map, span) {
+        t if t.trim().is_empty() => "...".to_owned(),
+        t => t.to_owned(),
+    }
+}
+
+/// What a message calls the `super(...)` call at `span`.
+fn super_call(map: &SourceMap, span: Span) -> String {
+    match is_stored(map, span) {
+        true => "super(...)".to_owned(),
+        false => text(map, span).to_owned(),
+    }
+}
+
+/// Whether `span` is in the code of a module read from its interface file.
+fn is_stored(map: &SourceMap, span: Span) -> bool {
+    !span.is_dummy() && map.file_of(span.lo).origin == FileOrigin::Stored
 }
 
 /// The first whole-word occurrence of `word` inside `span`.
@@ -242,7 +264,11 @@ fn parent_name(tcx: &Tcx, d: DefId) -> String {
 /// Whether `l` is a body's `this`: `_1` of a definition that takes it.
 fn is_this(tcx: &Tcx, b: &Body, l: Local) -> bool {
     l == Local(1)
-        && matches!(b.owner, BodyOwner::Fn(d) if tcx.takes_this(d))
+        && match b.owner {
+            BodyOwner::Fn(d) => tcx.takes_this(d),
+            BodyOwner::Shim(ShimKind::ImplicitCtor { .. }) => true,
+            _ => false,
+        }
         && b.locals[l].kind == LocalKind::Arg
 }
 
@@ -372,11 +398,24 @@ fn place_text(tcx: &Tcx, b: &Body, p: Place) -> Option<String> {
     projs_text(tcx, b, p.local, b.projs(p))
 }
 
-/// [`place_text`] of `local` with `projs` applied.
+/// [`place_text`] of `local` with `projs` applied. What an arrow or a local function
+/// captures reads as in the body that declares it: `u.name` for `(*(*_1).k).name` of
+/// an arrow capturing `u`, and `name` for `*_1` of a hidden argument `name`.
 fn projs_text(tcx: &Tcx, b: &Body, local: Local, projs: &[Proj]) -> Option<String> {
-    let out = local_name(tcx, b, local)?;
     let pt = PlaceTy::of(b.locals[local].ty);
-    projs_text_from(tcx, b, out, pt, projs, is_this(tcx, b, local))
+    if let (BodyOwner::Arrow(..), Local(1), [Proj::Deref, Proj::Field(f), rest @ ..]) =
+        (b.owner, local, projs)
+    {
+        let c = b.captures.get(f.index())?;
+        let pt = (pt.project(tcx, Proj::Deref)?).project(tcx, Proj::Field(*f))?;
+        let name = sym(c.name);
+        let silent = c.kind != CaptureKind::ThroughRef || name == "this";
+        return projs_text_from(tcx, b, name, pt, rest, silent);
+    }
+    let out = local_name(tcx, b, local)?;
+    let hidden = |d| crate::r3::hidden(tcx, d, b).contains(&local.0.wrapping_sub(1));
+    let silent = is_this(tcx, b, local) || matches!(b.owner, BodyOwner::Fn(d) if hidden(d));
+    projs_text_from(tcx, b, out, pt, projs, silent)
 }
 
 /// `projs` applied to the text `out` of a place of type `pt`; a first `Deref`
@@ -656,6 +695,7 @@ fn site_span(cx: &BodyCx, l: LoanId) -> Span {
                 Rvalue::Ref {
                     place,
                     origin: BorrowOrigin::Explicit,
+                    ..
                 },
             ..
         }) => place_text(tcx, b, *place)
@@ -669,6 +709,78 @@ fn site_span(cx: &BodyCx, l: LoanId) -> Span {
 // Conflicts (EN0706-EN0712, EN0715, EN0718).
 
 pub fn report_conflict(cx: &BodyCx, c: &BorrowConflict) -> Diagnostic {
+    let d = conflict(cx, c);
+    match c.code {
+        Code::EN0706 | Code::EN0707 | Code::EN0708 => {
+            handed_note(cx, d, [c.at, cx.loans.table[c.loan].site])
+        }
+        _ => d,
+    }
+}
+
+/// `d` with the note and helps of S:592 when one of the calls at `points` makes an
+/// object of a class that counts as writing through its reference fields only
+/// because a method hands a part of one out, or calls that method, whose result
+/// holds the object for the same reason.
+fn handed_note<const N: usize>(cx: &BodyCx, d: Diagnostic, points: [Point; N]) -> Diagnostic {
+    let tcx = cx.tcx;
+    let handed = points.into_iter().find_map(|p| {
+        let f = callee_def(call_of(cx.body, p)?.0)?;
+        let mut at = tcx.adt_of(tcx.def(f).parent?)?;
+        let by = crate::class_contract(tcx, at).handed_by?;
+        if tcx.def(f).kind != DefKind::Ctor && tcx.def(f).path != by {
+            return None;
+        }
+        // The method is the class's own or one of a base above it.
+        loop {
+            let class = tcx.adt(at).as_class()?;
+            if let Some(&m) = class.methods.iter().find(|&&m| tcx.def(m).path == by) {
+                return Some((at, m));
+            }
+            match tcx.kind(class.base?) {
+                TyKind::Adt(base, _) => at = base,
+                _ => return None,
+            }
+        }
+    });
+    let Some((class, method)) = handed else {
+        return d;
+    };
+    let fields: Vec<&enrang_hir::FieldDef> = (tcx.adt(class).as_class().into_iter())
+        .flat_map(|c| &c.fields)
+        .filter(|f| matches!(tcx.kind(f.ty), TyKind::Ref(_)) && f.readonly_refs.is_empty())
+        .collect();
+    let (owner, name) = (parent_name(tcx, method), name_of(tcx, method));
+    let [field] = fields[..] else {
+        return d.note(format!(
+            "`{owner}` counts as writing through its reference fields, because `{name}` returns a part of one as a writable reference"
+        ));
+    };
+    let d = d.note(format!(
+        "`{owner}` counts as writing through `{0}`, because `{name}` returns a part of it as a writable reference",
+        field.name
+    ));
+    if tcx.module(tcx.def(method).module).library {
+        return d;
+    }
+    d.with_help(Help::text(format!(
+        "if `{owner}` only reads `{0}`, declare `{1} {0}: readonly {2};`",
+        field.name,
+        field.vis.word(),
+        tcx.ty_string(field.ty),
+    )))
+    // No edit: a caller that writes would then be refused.
+    .with_help(Help::text(match readonly_ret(tcx, method) {
+        Some((Some(shown), _)) => {
+            format!("or, if callers only read what `{name}` returns, write `{shown}`")
+        }
+        _ => format!(
+            "or, if callers only read what `{name}` returns, write `readonly` before its return type"
+        ),
+    }))
+}
+
+fn conflict(cx: &BodyCx, c: &BorrowConflict) -> Diagnostic {
     let (tcx, b) = (cx.tcx, cx.body);
     let map = tcx.map();
     let loan = &cx.loans.table[c.loan];
@@ -677,7 +789,7 @@ pub fn report_conflict(cx: &BodyCx, c: &BorrowConflict) -> Diagnostic {
     let root_name = local_name(tcx, b, root);
     let place = place_text(tcx, b, c.access.place)
         .or_else(|| root_name.clone())
-        .unwrap_or_else(|| text(map, c.access.span).to_owned());
+        .unwrap_or_else(|| quoted(map, c.access.span));
     // A receiver is named as the call writes it, `a` of `a.push(1)` on a
     // reference `a`, not `*a`.
     let place = match (c.access.method, place.strip_prefix('*')) {
@@ -709,7 +821,7 @@ pub fn report_conflict(cx: &BodyCx, c: &BorrowConflict) -> Diagnostic {
             // A use with no text of its own, as the drop at a scope's end is, is
             // shown at the first statement after the conflict that names the
             // holder (H05: `moved[1]`), never past the end of a line.
-            let blank = text(map, span).trim().is_empty();
+            let blank = text(map, span).trim().is_empty() && !is_stored(map, span);
             let named = |s: Span| name.as_deref().and_then(|n| word_in(map, s, n));
             let next = || {
                 after(b, c.at).into_iter().find_map(|p| {
@@ -734,6 +846,10 @@ pub fn report_conflict(cx: &BodyCx, c: &BorrowConflict) -> Diagnostic {
         Some(h) if c.holder != Some(Local::RETURN) => format!("{what}, held by `{h}`"),
         _ => what.to_owned(),
     };
+    let again = || match &holder {
+        Some(h) => format!("`{h}` is used again here"),
+        None => "the borrow is used again here".to_owned(),
+    };
     match c.code {
         Code::EN0706 | Code::EN0707 if hold => hold_change(cx, c, primary, &place),
         Code::EN0706 if view_of(cx, c).is_some() => {
@@ -754,12 +870,8 @@ pub fn report_conflict(cx: &BodyCx, c: &BorrowConflict) -> Diagnostic {
                 site,
                 held_by(&format!("{kind} borrow of `{src}` starts here")),
             );
-            let again = match &holder {
-                Some(h) => format!("`{h}` is used again here"),
-                None => "the borrow is used again here".to_owned(),
-            };
-            let d = later(d, &again).rule(RULE_BORROWS);
-            match copy_instead(cx, c) {
+            let d = later(d, &again()).rule(RULE_BORROWS);
+            match copy_instead(cx, c).or_else(|| copy_result(cx, c)) {
                 Some(help) => d.with_help(help),
                 None => d,
             }
@@ -789,21 +901,27 @@ pub fn report_conflict(cx: &BodyCx, c: &BorrowConflict) -> Diagnostic {
             let d = Diagnostic::new(c.code, message, primary, label).with_secondary(site, first);
             let d = match in_call {
                 true => d,
-                false => later(
-                    d,
-                    &format!(
-                        "`{}` is used again here",
-                        holder.as_deref().unwrap_or("the borrow")
-                    ),
-                ),
+                false => later(d, &again()),
             };
             let d = d.rule(RULE_BORROWS);
-            let array = place_ty(cx, c.access.place).and_then(|t| element_of(tcx, t));
-            match (in_call, array) {
-                (true, Some(_)) => d.with_help(Help::text(format!(
-                    "to exchange two elements of one array, use `{place}.swap(i, j)`"
+            // The array both arguments come from: the place itself, or the one an
+            // element is borrowed of (`&xs[0], &xs[1]`).
+            let array = match b.projs(c.access.place) {
+                [rest @ .., Proj::Index(_) | Proj::ConstIndex(_)] => {
+                    projs_text(tcx, b, c.access.place.local, rest)
+                }
+                _ => place_ty(cx, c.access.place)
+                    .and_then(|t| element_of(tcx, t))
+                    .map(|_| place.clone()),
+            };
+            match array {
+                Some(xs) if in_call => d.with_help(Help::text(format!(
+                    "to exchange two elements of one array, use `{xs}.swap(i, j)`"
                 ))),
-                _ => d,
+                _ => match copy_result(cx, c) {
+                    Some(help) => d.with_help(help),
+                    None => d,
+                },
             }
         }
         Code::EN0708 => read_while_written(cx, c, primary, &place),
@@ -990,24 +1108,19 @@ struct ViewOf {
     array: bool,
 }
 
-fn view_of(cx: &BodyCx, c: &BorrowConflict) -> Option<ViewOf> {
-    let (tcx, b) = (cx.tcx, cx.body);
-    let h = c.holder?;
-    if b.locals[h].kind != LocalKind::User {
-        return None;
-    }
-    // The call whose result `h` is, directly or through a moved temporary.
+/// The call whose result local `h` is, directly or through a moved temporary.
+fn made_by(b: &Body, h: Local) -> Option<(&Callee, &[Operand], Span)> {
     let made = |l: Local| {
         points(b).find_map(|p| match &b.blocks[p.block].term.kind {
-            TerminatorKind::Call {
-                callee, args, dest, ..
-            } if b.stmt_at(p).is_none() && *dest == Place::local(l) => {
-                Some((callee, args, b.blocks[p.block].term.span))
+            TerminatorKind::Call { dest, .. }
+                if b.stmt_at(p).is_none() && *dest == Place::local(l) =>
+            {
+                call_of(b, p)
             }
             _ => None,
         })
     };
-    let (callee, args, span) = made(h).or_else(|| {
+    made(h).or_else(|| {
         points(b).find_map(|p| match b.stmt_at(p).map(|s| &s.kind) {
             Some(StatementKind::Assign {
                 dest,
@@ -1020,7 +1133,49 @@ fn view_of(cx: &BodyCx, c: &BorrowConflict) -> Option<ViewOf> {
             }
             _ => None,
         })
-    })?;
+    })
+}
+
+/// S:623's help where the holder is the read-only reference a call returned:
+/// `` keep a copy: const a = t.next()?.toString(); ``.
+fn copy_result(cx: &BodyCx, c: &BorrowConflict) -> Option<Help> {
+    let (tcx, b) = (cx.tcx, cx.body);
+    let h = c.holder.filter(|&h| b.locals[h].kind == LocalKind::User)?;
+    let (callee, _, span) = made_by(b, h)?;
+    let result = &crate::contract(tcx, callee_def(callee)?).result;
+    let (to, dot) = match tcx.kind(b.locals[h].ty) {
+        TyKind::Nullable(t) => (tcx.kind(t), "?."),
+        t => (t, "."),
+    };
+    let TyKind::Ref(to) = to else {
+        return None;
+    };
+    let call = text(tcx.map(), span);
+    let copy = match tcx.kind(to) {
+        TyKind::Str => format!("{call}{dot}toString()"),
+        _ if !matches!(result, enrang_hir::ResultPerm::ReadOnly(_)) => return None,
+        _ if dot == "." && is_copy(tcx, to) => format!("*{call}"),
+        _ if is_clone(tcx, to) => format!("{call}{dot}clone()"),
+        _ => return None,
+    };
+    keep_copy(b, tcx.map(), h, &copy)
+}
+
+/// `` keep a copy: const a = {copy}; ``, for the user's local `h`.
+fn keep_copy(b: &Body, map: &SourceMap, h: Local, copy: &str) -> Option<Help> {
+    let decl = decl_span(b, h);
+    let kw = (["const", "let"].into_iter()).find(|kw| keyword_before(map, decl, kw).is_some())?;
+    let holder = sym(b.locals[h].name?);
+    Some(Help::text(format!("keep a copy: {kw} {holder} = {copy};")))
+}
+
+fn view_of(cx: &BodyCx, c: &BorrowConflict) -> Option<ViewOf> {
+    let (tcx, b) = (cx.tcx, cx.body);
+    let h = c.holder?;
+    if b.locals[h].kind != LocalKind::User {
+        return None;
+    }
+    let (callee, args, span) = made_by(b, h)?;
     let ty = match tcx.kind(b.locals[h].ty) {
         TyKind::Ref(t) => t,
         _ => return None,
@@ -1058,7 +1213,7 @@ fn view_change(cx: &BodyCx, c: &BorrowConflict, primary: Span, v: ViewOf) -> Dia
     let loan = &cx.loans.table[c.loan];
     let h = c.holder.expect("a holder");
     let holder = local_name(tcx, b, h).unwrap_or_default();
-    let src = local_name(tcx, b, loan.path.root).unwrap_or_else(|| text(map, v.call).to_owned());
+    let src = local_name(tcx, b, loan.path.root).unwrap_or_else(|| quoted(map, v.call));
     // Plan d.13: only an array view's source `grows here`, for a growing change.
     let grown = v.array && c.access.method.is_some_and(|m| grows(&sym(m)));
     let change = match grown {
@@ -1089,15 +1244,9 @@ fn view_change(cx: &BodyCx, c: &BorrowConflict, primary: Span, v: ViewOf) -> Dia
         (false, _) if is_clone(tcx, v.ty) => Some(format!("{call}.clone()")),
         _ => None,
     };
-    let decl = decl_span(b, h);
-    let kw = ["const", "let"]
-        .into_iter()
-        .find(|kw| keyword_before(map, decl, kw).is_some());
-    match (copy, kw) {
-        (Some(copy), Some(kw)) => {
-            d.with_help(Help::text(format!("keep a copy: {kw} {holder} = {copy};")))
-        }
-        _ => d,
+    match copy.and_then(|copy| keep_copy(b, map, h, &copy)) {
+        Some(help) => d.with_help(help),
+        None => d,
     }
 }
 
@@ -1138,14 +1287,8 @@ fn capture_reassigns(cx: &BodyCx, at: Point) -> bool {
         }) if *e == env => Some(*a),
         _ => None,
     });
-    let parent = match b.owner {
-        BodyOwner::Fn(d) => enrang_hir::BodyOwner::Fn(d),
-        BodyOwner::Test(d) => enrang_hir::BodyOwner::Test(d),
-        BodyOwner::Statements(m) => enrang_hir::BodyOwner::Statements(m),
-        BodyOwner::Arrow(p, _) => p,
-        BodyOwner::Shim(_) => return false,
-    };
-    let Some(ab) = arrow.and_then(|a| cx.bodies.get(&BodyOwner::Arrow(parent, a))) else {
+    let owner = |a| Some(BodyOwner::Arrow(b.owner.source(cx.tcx)?, a));
+    let Some(ab) = (arrow.and_then(owner)).and_then(|a| cx.bodies.get(&a)) else {
         return false;
     };
     let field = enrang_hir::FieldIdx(k as u32);
@@ -1338,6 +1481,7 @@ fn reads_as_value(cx: &BodyCx, x: Local) -> bool {
                     Rvalue::Ref {
                         place,
                         origin: BorrowOrigin::Reborrow,
+                        ..
                     },
             }) if place.local == x && b.projs(*place) == [Proj::Deref] && dest.is_local() => {
                 let arg = |a: &Operand| a.place() == Some(*dest);
@@ -1429,7 +1573,7 @@ fn only_shown(b: &Body, h: Local, init: Point) -> bool {
                 // `*h`, which a value would not take (A:1314).
                 let reads = matches!(
                     value,
-                    Rvalue::Ref { place, origin }
+                    Rvalue::Ref { place, origin, .. }
                         if place.local == h && match b.projs(*place) {
                             [] => true,
                             [Proj::Deref] => *origin == BorrowOrigin::Reborrow,
@@ -1618,7 +1762,7 @@ fn returned_local(cx: &BodyCx, c: &BorrowConflict) -> Diagnostic {
             "return the value itself, or take `this` by reference",
         ));
     }
-    let s = local_name(tcx, b, root).unwrap_or_else(|| text(map, site).to_owned());
+    let s = local_name(tcx, b, root).unwrap_or_else(|| quoted(map, site));
     let message = match b.locals[root].kind == LocalKind::Temp {
         true => format!("cannot return a reference to a temporary, `{s}`"),
         false => format!("cannot return a reference to local `{s}`"),
@@ -1812,7 +1956,7 @@ pub fn report_move(cx: &BodyCx, m: &MoveError) -> Diagnostic {
         (Some(p), _) => place_text(tcx, b, p),
         (None, _) => path_text(cx, m.path),
     };
-    let shown = what.clone().unwrap_or_else(|| text(map, m.span).to_owned());
+    let shown = what.clone().unwrap_or_else(|| quoted(map, m.span));
     // The use, narrowed to the path where the statement names it (G07).
     let narrow = |span: Span| {
         what.as_deref()
@@ -1856,25 +2000,28 @@ pub fn report_move(cx: &BodyCx, m: &MoveError) -> Diagnostic {
         }
         Code::EN0603 => move_out_of_ref(cx, m, &shown),
         Code::EN0604 => {
-            let at = m.span;
-            let d = Diagnostic::new(
-                m.code,
-                format!("cannot move out of `{shown}`"),
-                narrow(at),
-                "an element of an array can't be moved out",
-            )
-            .with_help(Help::text(format!("borrow it: `&{shown}`")));
-            let elem_clone = moved
-                .or_else(|| path_place(cx, m.path))
+            let place = moved.or_else(|| path_place(cx, m.path));
+            let mut helps = Vec::new();
+            // A reference into a temporary would outlive it.
+            let temporary = place.is_some_and(|p| {
+                b.locals[p.local].kind == LocalKind::Temp
+                    && (0..b.projs(p).len()).all(|i| {
+                        projs_ty(tcx, b, p.local, &b.projs(p)[..i])
+                            .is_none_or(|t| !matches!(tcx.kind(t), TyKind::Ref(_)))
+                    })
+            });
+            if !temporary {
+                helps.push(format!("borrow it: `&{shown}`"));
+            }
+            if place
                 .and_then(|p| place_ty(cx, p))
-                .is_some_and(|t| is_clone(tcx, t));
-            let d = match elem_clone {
-                true => d.with_help(Help::text(format!("or copy it: `{shown}.clone()`"))),
-                false => d,
-            };
+                .is_some_and(|t| is_clone(tcx, t))
+            {
+                helps.push(format!("copy it: `{shown}.clone()`"));
+            }
             // `.remove(i)` (O2) only where the array can shrink: a growable
             // `T[]`, not a fixed array or a `Slice`.
-            let growable = moved.or_else(|| path_place(cx, m.path)).is_some_and(|p| {
+            let growable = place.is_some_and(|p| {
                 let projs = b.projs(p);
                 let at = projs
                     .iter()
@@ -1882,45 +2029,50 @@ pub fn report_move(cx: &BodyCx, m: &MoveError) -> Diagnostic {
                 at.and_then(|i| projs_ty(tcx, b, p.local, &projs[..i]))
                     .is_some_and(|t| matches!(tcx.kind(t), TyKind::Array(_)))
             });
-            let (arr, idx) = match shown.split_once('[') {
-                Some((a, i)) => (a.to_owned(), i.trim_end_matches(']').to_owned()),
-                None => (shown.clone(), "i".to_owned()),
-            };
-            match growable {
-                true => d.with_help(Help::text(format!(
-                    "or take it out of the array: `{arr}.remove({idx})`"
-                ))),
-                false => d,
+            if growable {
+                let taken = match last_index(&shown) {
+                    Some((array, index, rest)) => format!("{array}.remove({index}){rest}"),
+                    None => format!("{shown}.remove(i)"),
+                };
+                helps.push(format!("take it out of the array: `{taken}`"));
             }
+            let mut d = Diagnostic::new(
+                m.code,
+                format!("cannot move out of `{shown}`"),
+                narrow(m.span),
+                "an element of an array can't be moved out",
+            );
+            for (i, help) in helps.into_iter().enumerate() {
+                let or = if i == 0 { "" } else { "or " };
+                d = d.with_help(Help::text(format!("{or}{help}")));
+            }
+            d
         }
         Code::EN0605 => {
             // The box is the place before the last `Box` deref: `*b` itself, or
             // a part of its contents, `b.name`, which `b.unbox().name` takes.
-            let boxed = moved.or_else(|| path_place(cx, m.path)).and_then(|p| {
-                let projs = b.projs(p);
-                let at = (0..projs.len()).rev().find(|&i| {
-                    projs[i] == Proj::Deref
-                        && projs_ty(tcx, b, p.local, &projs[..i])
-                            .is_some_and(|t| matches!(tcx.kind(t), TyKind::Boxed(_)))
-                })?;
-                let inner = projs_text(tcx, b, p.local, &projs[..at])?;
-                let rest = match at + 1 == projs.len() {
-                    true => String::new(),
-                    false => shown.strip_prefix(inner.as_str())?.to_owned(),
-                };
-                Some((inner, rest))
+            let rest = moved.or_else(|| path_place(cx, m.path)).and_then(|p| {
+                let mut pt = PlaceTy::of(b.locals[p.local].ty);
+                let mut rest = None;
+                for (i, &proj) in b.projs(p).iter().enumerate() {
+                    let boxed = matches!(tcx.kind(pt.ty), TyKind::Boxed(_));
+                    pt = pt.project(tcx, proj)?;
+                    if boxed && proj == Proj::Deref {
+                        rest = Some((pt, i + 1));
+                    }
+                }
+                let (pt, from) = rest?;
+                projs_text_from(tcx, b, String::new(), pt, &b.projs(p)[from..], true)
             });
-            let (head, help) = match boxed {
-                Some((inner, rest)) if rest.is_empty() => (
-                    format!("cannot move out of `*{inner}`"),
-                    format!("take the value with `{inner}.unbox()`"),
-                ),
+            let part = rest.filter(|r| !r.is_empty());
+            let part = part.and_then(|rest| Some((shown.strip_suffix(&rest)?, rest)));
+            let (head, help) = match part {
                 Some((inner, rest)) => (
                     format!("cannot move out of `{shown}`"),
                     format!("take the value with `{inner}.unbox()` first: `{inner}.unbox(){rest}`"),
                 ),
                 None => {
-                    let inner = shown.strip_prefix('*').unwrap_or(&shown).to_owned();
+                    let inner = shown.strip_prefix('*').unwrap_or(&shown);
                     (
                         format!("cannot move out of `*{inner}`"),
                         format!("take the value with `{inner}.unbox()`"),
@@ -1997,7 +2149,7 @@ pub fn report_move(cx: &BodyCx, m: &MoveError) -> Diagnostic {
             // moved (`u.name`), not the move's text (fix3).
             let place = moved.or_else(|| path_place(cx, m.path));
             let name = place
-                .and_then(|p| captured_text(cx, p))
+                .and_then(|p| place_text(tcx, b, p))
                 .unwrap_or_else(|| shown.clone());
             let at = word_in(map, m.span, &name).unwrap_or(m.span);
             // A local function is named; an arrow is "the arrow".
@@ -2093,7 +2245,7 @@ fn kept_assignment(cx: &BodyCx, m: &MoveError, shown: &str) -> Diagnostic {
     let map = tcx.map();
     let place = moved_place(cx, m).or_else(|| path_place(cx, m.path));
     let target = place
-        .and_then(|p| place_text(tcx, b, p).or_else(|| captured_text(cx, p)))
+        .and_then(|p| place_text(tcx, b, p))
         .unwrap_or_else(|| shown.to_owned());
     // The assignment itself: the store into the place right before the kept use
     // in its block (`b = "xx".toString()` of `a = b = "xx".toString()`), else the
@@ -2111,7 +2263,7 @@ fn kept_assignment(cx: &BodyCx, m: &MoveError, shown: &str) -> Diagnostic {
     let at = stored
         .filter(|s| s.lo >= m.span.lo && s.hi <= m.span.hi)
         .unwrap_or(m.span);
-    let expr = unparenthesised(text(map, at)).to_owned();
+    let expr = unparenthesised(&quoted(map, at)).to_owned();
     // A chain: the use is the right side of another assignment, `a = <at>`.
     let outer = text(
         map,
@@ -2431,10 +2583,11 @@ fn used_after_move(cx: &BodyCx, m: &MoveError, shown: &str, primary: Span) -> Di
     match (&by, site_at, pattern) {
         (MovedBy::Arg { callee, .. }, Some(at), _) => {
             let t = ty.map_or_else(String::new, |t| tcx.ty_string(t));
+            let r = ty.map_or_else(String::new, |t| tcx.ty_string(tcx.mk_ref(t)));
             d = d.with_secondary(
                 at,
                 format!(
-                    "`{subject}` moves here, because `{}` takes `{t}`, not `&{t}`",
+                    "`{subject}` moves here, because `{}` takes `{t}`, not `{r}`",
                     name_of(tcx, *callee)
                 ),
             );
@@ -2563,9 +2716,56 @@ fn used_after_move(cx: &BodyCx, m: &MoveError, shown: &str, primary: Span) -> Di
                 None => d.with_help(Help::text(message)),
             };
         }
-        _ => {}
+        _ => {
+            let at = site_at.filter(|at| text(map, *at) == subject);
+            if at.is_some_and(|at| text_after(map, at).starts_with("??")) {
+                d = d.note("`??` takes the value out of its left side");
+            }
+            // A name of its own can hold the reference; a field may not.
+            if let MovedBy::Into(n) = &by
+                && !n.contains(['.', '['])
+            {
+                d = d.with_help(Help::text(format!(
+                    "if `{n}` only needs to look at it, borrow it: `&{subject}`"
+                )));
+            }
+            if ty.is_some_and(|t| is_clone(tcx, t)) {
+                let message = format!("to keep your own, take a copy: `{subject}.clone()`");
+                // With several moves, a copy at one leaves the others.
+                d = d.with_help(match at.filter(|_| m.moved_at.len() == 1) {
+                    Some(at) => Help::suggest(message, vec![Edit::insert(at.hi, ".clone()")]),
+                    None => Help::text(message),
+                });
+            }
+        }
     }
     d
+}
+
+/// `xs[i].name` taken apart at its last index: `xs`, `i` and `.name`.
+fn last_index(place: &str) -> Option<(&str, &str, &str)> {
+    let close = place.rfind(']')?;
+    let mut depth = 0;
+    for (open, c) in place[..=close].char_indices().rev() {
+        match c {
+            ']' => depth += 1,
+            '[' => depth -= 1,
+            _ => {}
+        }
+        if depth == 0 {
+            return Some((&place[..open], &place[open + 1..close], &place[close + 1..]));
+        }
+    }
+    None
+}
+
+/// What follows `at` on its line, past the spaces.
+fn text_after(map: &SourceMap, at: Span) -> &str {
+    let rest = Span {
+        lo: at.hi,
+        hi: line_of(map, at.lo).hi.max(at.hi),
+    };
+    text(map, rest).trim_start()
 }
 
 /// ", because it has a `string` field" for a class with a field that is not Copy.
@@ -2621,14 +2821,24 @@ fn borrow_param_instead(
     }
     let at_type = type_after_colon(map, param.span.lo)?;
     let arg = word_in(map, site, shown)?;
-    let t = tcx.ty_string(param.ty);
+    // `&T | null` is a reference that may be `null`, so a nullable type is wrapped.
+    let written = text(map, param.span);
+    let ty = match tcx.kind(param.ty) {
+        TyKind::Nullable(_) => {
+            let end = written.find('=').unwrap_or(written.len());
+            let end = param.span.lo + written[..end].trim_end().len() as u32;
+            vec![Edit::insert(at_type, "&("), Edit::insert(end, ")")]
+        }
+        _ => vec![Edit::insert(at_type, "&")],
+    };
     Some(Help::suggest(
         format!(
-            "if `{}` only needs to look at it, change the parameter to `{}: &{t}`",
+            "if `{}` only needs to look at it, change the parameter to `{}: {}`",
             name_of(tcx, callee),
-            param.name
+            param.name,
+            tcx.ty_string(tcx.mk_ref(param.ty)),
         ),
-        vec![Edit::insert(at_type, "&"), Edit::insert(arg.lo, "&")],
+        ty.into_iter().chain([Edit::insert(arg.lo, "&")]).collect(),
     ))
 }
 
@@ -2688,7 +2898,8 @@ fn move_out_of_ref(cx: &BodyCx, m: &MoveError, shown: &str) -> Diagnostic {
                 false => "field",
             };
             d = d.with_help(Help::text(format!(
-                "to return a reference to the same {same}, write `&{t}`"
+                "to return a reference to the same {same}, write `{}`",
+                ty.map_or_else(String::new, |t| tcx.ty_string(tcx.mk_ref(t)))
             )));
         }
         if ty.is_some_and(|t| is_clone(tcx, t)) {
@@ -2779,7 +2990,10 @@ fn move_out_of_ref(cx: &BodyCx, m: &MoveError, shown: &str) -> Diagnostic {
             format!("to take a copy, write `{shown}.clone()`"),
             vec![Edit::insert(primary.hi, ".clone()")],
         )),
-        (false, _) => d,
+        (false, _) if moving.is_some() => d,
+        (false, _) => d.with_help(Help::text(format!(
+            "to use it where it is, borrow it: `&{shown}`"
+        ))),
     }
 }
 
@@ -2801,7 +3015,7 @@ fn assign_const(cx: &BodyCx, m: &MoveError, shown: &str) -> Diagnostic {
     let local = place.map(|p| p.local);
     let param = local.is_some_and(|l| b.locals[l].kind == LocalKind::Arg);
     if param && let Some(l) = local {
-        let t = tcx.ty_string(b.locals[l].ty);
+        let t = tcx.ty_string(tcx.mk_ref(b.locals[l].ty));
         let mut d = Diagnostic::new(
             m.code,
             format!("cannot assign to parameter `{shown}`"),
@@ -2817,7 +3031,7 @@ fn assign_const(cx: &BodyCx, m: &MoveError, shown: &str) -> Diagnostic {
             None => d.with_help(Help::text(format!("mark it `let {shown}`"))),
         };
         return d.with_help(Help::text(format!(
-            "take `{shown}: &{t}` and write `*{shown}`"
+            "take `{shown}: {t}` and write `*{shown}`"
         )));
     }
     let mut d = Diagnostic::new(
@@ -2871,7 +3085,7 @@ fn this_unset(cx: &BodyCx, m: &MoveError, shown: &str) -> Diagnostic {
         ));
     }
     if md.supers.contains(&m.at) {
-        let call = text(map, m.span).to_owned();
+        let call = super_call(map, m.span);
         let base = base.unwrap_or_else(|| "the base".to_owned());
         let mut d = Diagnostic::new(
             m.code,
@@ -2916,7 +3130,7 @@ fn this_unset(cx: &BodyCx, m: &MoveError, shown: &str) -> Diagnostic {
         && let Some(sup) = md.supers.iter().next()
         && md.supers.iter().all(|p| *p > m.at)
     {
-        let call = text(map, span_at(b, *sup)).to_owned();
+        let call = super_call(map, span_at(b, *sup));
         let base = base.unwrap_or_else(|| "the base".to_owned());
         return Diagnostic::new(
             m.code,
@@ -3006,10 +3220,10 @@ fn super_once(cx: &BodyCx, m: &MoveError) -> Diagnostic {
     }
     let call = md.supers.iter().next().map_or_else(
         || "super(...)".to_owned(),
-        |p| text(map, span_at(b, *p)).to_owned(),
+        |p| super_call(map, span_at(b, *p)),
     );
     if md.supers.contains(&m.at) {
-        let here = text(map, m.span).to_owned();
+        let here = super_call(map, m.span);
         return Diagnostic::new(
             m.code,
             format!("`{here}` may already have run here"),
@@ -3146,6 +3360,17 @@ fn condition_text(map: &SourceMap, span: Span) -> Option<String> {
 pub fn report_mark(cx: &BodyCx, m: &MarkError) -> Diagnostic {
     let (tcx, b) = (cx.tcx, cx.body);
     let map = tcx.map();
+    if let Some(c) = m.capture {
+        let target = local_name(tcx, b, c.var).unwrap_or_else(|| "it".to_owned());
+        let d = mark_write(cx, m, m.origin, &target, c.by);
+        return match origin_secondary(cx, m.origin) {
+            Some((span, label)) => d.with_secondary(span, label),
+            None => d,
+        };
+    }
+    if m.stored {
+        return mark_store(cx, m);
+    }
     let call = call_of(b, m.at).filter(|_| b.stmt_at(m.at).is_none() || m.code == Code::EN0614);
     let method = call
         .and_then(|(c, _, _)| callee_def(c))
@@ -3185,7 +3410,17 @@ pub fn report_mark(cx: &BodyCx, m: &MarkError) -> Diagnostic {
         .clone()
         .or(arg_text)
         .or(written.clone())
-        .unwrap_or_else(|| text(map, m.span).trim_start_matches('&').to_owned());
+        .unwrap_or_else(|| {
+            let borrowed = match b.stmt_at(m.at).map(|s| &s.kind) {
+                Some(StatementKind::Assign {
+                    value: Rvalue::Ref { place, .. },
+                    ..
+                }) if is_stored(map, m.span) => place_text(tcx, b, *place),
+                _ => None,
+            };
+            let written = quoted(map, m.span);
+            borrowed.unwrap_or_else(|| written.trim_start_matches('&').to_owned())
+        });
     match (m.code, m.origin) {
         (Code::EN0614, origin) => {
             let method = method.unwrap_or_else(|| "this method".to_owned());
@@ -3206,9 +3441,10 @@ pub fn report_mark(cx: &BodyCx, m: &MarkError) -> Diagnostic {
                         false => d,
                     }
                 }
-                MarkOrigin::ConstRoot(l) | MarkOrigin::ByValueParam(l) => {
-                    let root = local_name(tcx, b, l).unwrap_or_else(|| target.clone());
-                    let param = matches!(origin, MarkOrigin::ByValueParam(_));
+                MarkOrigin::ConstRoot(_)
+                | MarkOrigin::ByValueParam(_)
+                | MarkOrigin::Captured(_) => {
+                    let (root, name, param) = frozen_root(tcx, b, origin, &target);
                     let what = match param {
                         true => "a parameter not marked `let`".to_owned(),
                         false => "`const`".to_owned(),
@@ -3219,7 +3455,6 @@ pub fn report_mark(cx: &BodyCx, m: &MarkError) -> Diagnostic {
                         m.span,
                         format!("`{method}` changes `{target}`"),
                     );
-                    let name = decl_span(b, l);
                     // S:1135, T:815: a method that writes `this` only because
                     // its body contains `unsafe` (N12) may be marked `const`.
                     let d = match call
@@ -3271,7 +3506,7 @@ pub fn report_mark(cx: &BodyCx, m: &MarkError) -> Diagnostic {
         }
         (_, origin) => {
             let call_name = call.and_then(|(c, _, _)| callee_def(c));
-            let d = mark_write(cx, m, origin, &target, call_name);
+            let d = handed_note(cx, mark_write(cx, m, origin, &target, call_name), [m.at]);
             match origin_secondary(cx, origin) {
                 Some((span, label)) => d.with_secondary(span, label),
                 None => d,
@@ -3291,6 +3526,10 @@ fn receiver_text(cx: &BodyCx, at: Point, arg: Place) -> Option<String> {
         StatementKind::Assign { dest, value } if *dest == arg => match value {
             Rvalue::Ref { place, .. } => Some(place_text(cx.tcx, b, *place)),
             Rvalue::Use(Operand::Copy(p) | Operand::Move(p)) => Some(place_text(cx.tcx, b, *p)),
+            // An inherited method's, the object as one of its base.
+            Rvalue::Convert(ConvKind::Upcast, Operand::Copy(p) | Operand::Move(p)) => {
+                Some(receiver_text(cx, at, *p))
+            }
             _ => Some(None),
         },
         _ => None,
@@ -3390,7 +3629,7 @@ fn const_method_help(cx: &BodyCx, f: DefId) -> Option<Help> {
         .bodies
         .values()
         .find(|x| matches!(x.owner, BodyOwner::Fn(d) if d == f))?;
-    if !crate::r3::is_unsafe(tcx, body) {
+    if !crate::r3::is_unsafe(tcx, cx.bodies, body) {
         return None;
     }
     let class = parent_name(tcx, f);
@@ -3429,14 +3668,14 @@ fn origin_secondary(cx: &BodyCx, origin: MarkOrigin) -> Option<(Span, String)> {
 
 fn origin_note(tcx: &Tcx, b: &Body, origin: MarkOrigin) -> String {
     match origin {
-        MarkOrigin::ConstRoot(l) => format!(
-            "it comes from `{}`, which is `const`",
-            local_name(tcx, b, l).unwrap_or_default()
-        ),
-        MarkOrigin::ByValueParam(l) => format!(
-            "it comes from `{}`, a parameter not marked `let`",
-            local_name(tcx, b, l).unwrap_or_default()
-        ),
+        MarkOrigin::ConstRoot(_) | MarkOrigin::ByValueParam(_) | MarkOrigin::Captured(_) => {
+            match frozen_root(tcx, b, origin, "") {
+                (root, _, false) => format!("it comes from `{root}`, which is `const`"),
+                (root, _, true) => {
+                    format!("it comes from `{root}`, a parameter not marked `let`")
+                }
+            }
+        }
         MarkOrigin::TopConst(d) => {
             format!("it comes from `{}`, a top-level `const`", name_of(tcx, d))
         }
@@ -3483,26 +3722,33 @@ fn mark_write(
         None => "written here".to_owned(),
     };
     match origin {
-        MarkOrigin::ConstRoot(l) | MarkOrigin::ByValueParam(l) => {
-            let root = local_name(tcx, b, l).unwrap_or_else(|| target.to_owned());
-            let param = matches!(origin, MarkOrigin::ByValueParam(_));
+        MarkOrigin::ConstRoot(_) | MarkOrigin::ByValueParam(_) | MarkOrigin::Captured(_) => {
+            let (root, name, param) = frozen_root(tcx, b, origin, target);
+            // The variable the write goes through, when it is not the root itself.
+            let through = match m.capture {
+                Some(c) => local_name(tcx, b, c.var),
+                None => written_var(cx, m.at),
+            }
+            .filter(|v| *v != root);
             let message = match callee {
                 Some(f) if is_source_pass(cx, m.at) => format!(
                     "`{}` hands out a writable reference, but `{root}` is `const`",
                     name_of(tcx, f)
                 ),
                 Some(f) => {
-                    let param_name =
-                        written_param(cx, m.at, f, m.arg).unwrap_or_else(|| "it".to_owned());
+                    let param_name = match m.capture {
+                        Some(_) => target.to_owned(),
+                        None => {
+                            written_param(cx, m.at, f, m.arg).unwrap_or_else(|| "it".to_owned())
+                        }
+                    };
                     format!(
                         "`{}` can change `{param_name}`, but `{root}` is `const`",
                         name_of(tcx, f)
                     )
                 }
                 // A write through a reference to the `const` value (S:795).
-                None if written_root(cx, m.at).is_some_and(|w| w != l) => {
-                    "cannot mutate immutable data".to_owned()
-                }
+                None if through.is_some() => "cannot mutate immutable data".to_owned(),
                 None => format!("cannot change `{target}`, because `{root}` is `const`"),
             };
             let message = match param {
@@ -3512,29 +3758,20 @@ fn mark_write(
                 ),
                 false => message,
             };
-            let label = match written_root(cx, m.at).filter(|w| *w != l && callee.is_none()) {
-                Some(w) => format!(
-                    "`{}` points at `{root}`, which is `const`",
-                    local_name(tcx, b, w).unwrap_or_else(|| target.to_owned())
+            let label = match through.filter(|_| callee.is_none()) {
+                Some(v) => format!(
+                    "`{v}` points at `{root}`, which is {}",
+                    match param {
+                        true => "a parameter not marked `let`",
+                        false => "`const`",
+                    }
                 ),
                 None => label,
             };
             let d = Diagnostic::new(m.code, message, m.span, label);
-            let name = decl_span(b, l);
-            match (
-                param,
-                keyword_before(map, name, "const"),
-                word_in(map, name, &root),
-            ) {
-                (false, Some(kw), _) => d.with_help(Help::machine(
-                    format!("declare it `let {root}`"),
-                    vec![Edit::replace(kw, "let")],
-                )),
-                (true, _, Some(at)) => d.with_help(Help::machine(
-                    format!("mark it `let {root}`"),
-                    vec![Edit::insert(at.lo, "let ")],
-                )),
-                _ => d,
+            match let_help(map, &(root, name, param)) {
+                Some(help) => d.with_help(help),
+                None => d,
             }
         }
         MarkOrigin::TopConst(d) => {
@@ -3597,7 +3834,11 @@ fn mark_write(
             let (why, declared) = readonly_reason(tcx, f);
             let library = tcx.module(tcx.def(f).module).library;
             // T:907: a library's string part, as `slice` returns, can't grow.
-            if library && written_is_str(cx, m.at) {
+            let is_str = match m.capture {
+                Some(c) => is_text(tcx, b.locals[c.var].ty),
+                None => written_is_str(cx, m.at),
+            };
+            if library && is_str {
                 return Diagnostic::new(
                     m.code,
                     "a part of a string can't grow; copy it with `.toString()`",
@@ -3735,11 +3976,76 @@ fn readonly_reason(tcx: &Tcx, f: DefId) -> (String, bool) {
     (text, declared)
 }
 
-/// The root local of the place a statement at `at` writes.
-fn written_root(cx: &BodyCx, at: Point) -> Option<Local> {
-    match cx.body.stmt_at(at).map(|s| &s.kind) {
-        Some(StatementKind::Assign { dest, .. }) => Some(dest.local),
+/// EN0608, EN0609 and EN0616 at a store of a read-only reference where whoever has
+/// the value it is stored in may write through it (rule (e)).
+fn mark_store(cx: &BodyCx, m: &MarkError) -> Diagnostic {
+    let (tcx, b) = (cx.tcx, cx.body);
+    let dest = match b.stmt_at(m.at).map(|s| &s.kind) {
+        Some(StatementKind::Assign { dest, .. } | StatementKind::FieldInit { field: dest, .. }) => {
+            place_text(tcx, b, *dest)
+        }
         _ => None,
+    };
+    let dest = dest.map_or_else(|| "this field".to_owned(), |d| format!("`{d}`"));
+    let d = Diagnostic::new(
+        m.code,
+        format!("{dest} may be written through, so it can't take a read-only reference"),
+        m.span,
+        "stored here",
+    )
+    .note(origin_note(tcx, b, m.origin));
+    let d = match m.origin {
+        MarkOrigin::ConstRoot(_) | MarkOrigin::ByValueParam(_) | MarkOrigin::Captured(_) => {
+            let root = frozen_root(tcx, b, m.origin, "");
+            match let_help(tcx.map(), &root) {
+                Some(help) => d.with_help(help),
+                None => d,
+            }
+        }
+        _ => d,
+    };
+    match origin_secondary(cx, m.origin) {
+        Some((span, label)) => d.with_secondary(span, label),
+        None => d,
+    }
+}
+
+/// The help that makes a frozen root (`frozen_root`) changeable.
+fn let_help(map: &SourceMap, (root, decl, param): &(String, Span, bool)) -> Option<Help> {
+    let (text, edit) = match param {
+        true => {
+            let at = word_in(map, *decl, root)?;
+            (format!("mark it `let {root}`"), Edit::insert(at.lo, "let "))
+        }
+        false => {
+            let kw = keyword_before(map, *decl, "const")?;
+            (format!("declare it `let {root}`"), Edit::replace(kw, "let"))
+        }
+    };
+    Some(Help::machine(text, vec![edit]))
+}
+
+/// The variable of the place a statement at `at` writes, a captured one included.
+fn written_var(cx: &BodyCx, at: Point) -> Option<String> {
+    match cx.body.stmt_at(at).map(|s| &s.kind) {
+        Some(StatementKind::Assign { dest, .. }) => {
+            capture_of(cx, *dest).or_else(|| local_name(cx.tcx, cx.body, dest.local))
+        }
+        _ => None,
+    }
+}
+
+/// The variable that `origin` freezes, or `target` when it has no name, where it is
+/// declared, and whether it is a by-value parameter rather than a `const`.
+fn frozen_root(tcx: &Tcx, b: &Body, origin: MarkOrigin, target: &str) -> (String, Span, bool) {
+    match origin {
+        MarkOrigin::Captured(v) => (sym(v.name), v.decl, v.param),
+        MarkOrigin::ConstRoot(l) | MarkOrigin::ByValueParam(l) => {
+            let name = local_name(tcx, b, l).unwrap_or_else(|| target.to_owned());
+            let param = matches!(origin, MarkOrigin::ByValueParam(_));
+            (name, decl_span(b, l), param)
+        }
+        _ => unreachable!("no variable's mark"),
     }
 }
 
@@ -3776,14 +4082,19 @@ fn readonly_field_words(fd: &enrang_hir::FieldDef) -> String {
     }
 }
 
-/// Whether the statement or call at `at` writes a `string` through a reference.
-fn written_is_str(cx: &BodyCx, at: Point) -> bool {
-    let (tcx, b) = (cx.tcx, cx.body);
-    let is_str = |t: Ty| match tcx.kind(t) {
+/// Whether `t` is a `string` or a reference to one.
+fn is_text(tcx: &Tcx, t: Ty) -> bool {
+    match tcx.kind(t) {
         TyKind::Str => true,
         TyKind::Ref(i) => tcx.kind(i) == TyKind::Str,
         _ => false,
-    };
+    }
+}
+
+/// Whether the statement or call at `at` writes a `string` through a reference.
+fn written_is_str(cx: &BodyCx, at: Point) -> bool {
+    let (tcx, b) = (cx.tcx, cx.body);
+    let is_str = |t: Ty| is_text(tcx, t);
     match b.stmt_at(at).map(|s| &s.kind) {
         Some(StatementKind::Assign { dest, .. }) => place_ty(cx, *dest).is_some_and(is_str),
         _ => call_of(b, at)
@@ -4027,97 +4338,18 @@ fn captured_name(cx: &BodyCx, at: Point) -> Option<String> {
     capture_of(cx, dest)
 }
 
-/// The variable an arrow's place `(*(*_1).k)...` captures, as its parent names
-/// it.
-/// A place reached through a capture, as the parent names it: `u.name` for
-/// `(*(*_env).k).name` of an arrow capturing `u`, `this.items` through a captured
-/// `this`, and `name` for `*_1` of a local function's hidden argument `name`.
-fn captured_text(cx: &BodyCx, p: Place) -> Option<String> {
-    let (tcx, b) = (cx.tcx, cx.body);
-    let projs = b.projs(p);
-    match b.owner {
-        BodyOwner::Arrow(..) => {
-            let [Proj::Deref, Proj::Field(f), rest @ ..] = projs else {
-                return None;
-            };
-            let var = capture_of(cx, p)?;
-            let pt = PlaceTy::of(b.locals[p.local].ty)
-                .project(tcx, Proj::Deref)?
-                .project(tcx, Proj::Field(*f))?;
-            projs_text_from(tcx, b, var, pt, rest, true)
-        }
-        BodyOwner::Fn(d) => {
-            let hidden = crate::r3::hidden(tcx, d, b).contains(&(p.local.0.wrapping_sub(1)));
-            if !hidden || b.locals[p.local].kind != LocalKind::Arg {
-                return None;
-            }
-            let var = local_name(tcx, b, p.local)?;
-            let pt = PlaceTy::of(b.locals[p.local].ty);
-            projs_text_from(tcx, b, var, pt, projs, true)
-        }
-        _ => None,
-    }
-}
-
+/// The variable an arrow's place `(*(*_1).k)...` captures.
 fn capture_of(cx: &BodyCx, dest: Place) -> Option<String> {
     let b = cx.body;
-    if dest.local != Local(1) {
-        return None;
-    }
-    // `(*(*_1).k)...`: the arrow's capture `k`.
     match b.projs(dest) {
-        [Proj::Deref, Proj::Field(f), ..] => capture_name(cx, enrang_base::Idx::index(*f)),
+        [Proj::Deref, Proj::Field(f), ..] if dest.local == Local(1) => capture_name(b, f.index()),
         _ => None,
     }
 }
 
-/// The variable an arrow's capture `k` holds, as the arrow's parent names it.
-pub(crate) fn capture_name(cx: &BodyCx, k: usize) -> Option<String> {
-    let BodyOwner::Arrow(parent, arrow) = cx.body.owner else {
-        return None;
-    };
-    let parent_body = cx.bodies.values().find(|x| match (x.owner, parent) {
-        (BodyOwner::Fn(a), enrang_hir::BodyOwner::Fn(c)) => a == c,
-        (BodyOwner::Statements(a), enrang_hir::BodyOwner::Statements(c)) => a == c,
-        (BodyOwner::Test(a), enrang_hir::BodyOwner::Test(c)) => a == c,
-        _ => false,
-    })?;
-    // The env aggregate of the closure value that makes this arrow.
-    points(parent_body).find_map(|p| match parent_body.stmt_at(p).map(|s| &s.kind) {
-        Some(StatementKind::Assign {
-            value:
-                Rvalue::ClosureValue {
-                    func: enrang_mir::ClosureFn::Arrow(a),
-                    env,
-                },
-            ..
-        }) if *a == arrow => {
-            let env_def = points(parent_body).find_map(|q| {
-                match parent_body.stmt_at(q).map(|s| &s.kind) {
-                    Some(StatementKind::Assign {
-                        dest,
-                        value: Rvalue::Aggregate(_, ops),
-                    }) if dest == env => ops.get(k).cloned(),
-                    _ => None,
-                }
-            })?;
-            let src = match env_def {
-                Operand::Copy(p) | Operand::Move(p) => p,
-                Operand::Const(_) => return None,
-            };
-            // A capture `&x [closure-capture]` names `x`.
-            points(parent_body)
-                .find_map(|q| match parent_body.stmt_at(q).map(|s| &s.kind) {
-                    Some(StatementKind::Assign {
-                        dest,
-                        value: Rvalue::Ref { place, .. },
-                    }) if *dest == src => place_text(cx.tcx, parent_body, *place),
-                    _ => None,
-                })
-                .or_else(|| place_text(cx.tcx, parent_body, src))
-        }
-        _ => None,
-    })
+/// The variable an arrow's capture `k` holds.
+pub(crate) fn capture_name(b: &Body, k: usize) -> Option<String> {
+    b.captures.get(k).map(|c| sym(c.name))
 }
 
 // ---------------------------------------------------------------------------------
@@ -4265,7 +4497,15 @@ pub fn report_row(tcx: &Tcx, e: &crate::rows::RowError) -> Diagnostic {
             )
             .note("a function value may write only what its type's `let` marks allow")
             .with_help(Help::text(format!(
-                "declare the slot's type with the row the value needs: `{from}`"
+                "declare the slot's type with the row the value needs: `{}`",
+                // An `fn` value held by a closure: the slot stays a closure.
+                match (tcx.kind(e.from), tcx.kind(e.to)) {
+                    (TyKind::FnPtr(_, s), TyKind::Closure(_)) => {
+                        let kept = tcx.mk_closure((*tcx.fn_sig(s)).clone());
+                        tcx.fn_ty_string(kept, e.slot_names.as_deref())
+                    }
+                    _ => from,
+                }
             )))
         }
         RowKind::Nested => Diagnostic::new(
@@ -4529,7 +4769,7 @@ fn misfit(tcx: &Tcx, map: &SourceMap, f: &FitError) -> Diagnostic {
             "returns a read-only reference",
         )
         .with_secondary(member_name, "declared here")
-        .with_help(readonly_result_help(tcx, map, f.member));
+        .with_help(readonly_result_help(tcx, f.member));
     }
     if imp
         .perms
@@ -4717,40 +4957,47 @@ fn readonly_ref_field(tcx: &Tcx, f: DefId) -> Option<String> {
 /// declaration with `readonly` before its return type, `` write `let next():
 /// readonly &string | null;` in `TokenReader` ``, with that edit when it is the
 /// user's to make.
-fn readonly_result_help(tcx: &Tcx, map: &SourceMap, member: DefId) -> Help {
-    let data = tcx.def(member);
-    let owner = parent_name(tcx, member);
-    let name = name_of(tcx, member);
-    let library = tcx.module(data.module).library;
-    let ret = tcx
-        .sig_opt(member)
-        .and_then(|sig| written_ret(map, data, &tcx.ty_string(sig.ret)));
-    let decl = text(map, data.span);
-    match ret {
-        Some(at) if !library && !decl.contains('{') && !decl.contains('\n') => {
-            let k = (at.lo.0 - data.span.lo.0) as usize;
-            let mut shown = decl.trim_end().to_owned();
-            if k <= shown.len() {
-                shown.insert_str(k, "readonly ");
-            }
-            if !shown.ends_with(';') {
-                shown.push(';');
-            }
-            Help::suggest(
-                format!("if callers only read it, write `{shown}` in `{owner}`"),
-                vec![Edit::insert(at.lo, "readonly ")],
-            )
-        }
-        Some(at) if !library => Help::suggest(
+fn readonly_result_help(tcx: &Tcx, member: DefId) -> Help {
+    let (owner, name) = (parent_name(tcx, member), name_of(tcx, member));
+    match readonly_ret(tcx, member) {
+        Some((Some(shown), at)) if shown.ends_with(';') => Help::suggest(
+            format!("if callers only read it, write `{shown}` in `{owner}`"),
+            vec![Edit::insert(at, "readonly ")],
+        ),
+        Some((_, at)) => Help::suggest(
             format!(
                 "if callers only read it, write `readonly` before the return type of `{name}` in `{owner}`"
             ),
-            vec![Edit::insert(at.lo, "readonly ")],
+            vec![Edit::insert(at, "readonly ")],
         ),
-        _ => Help::text(format!(
+        None => Help::text(format!(
             "an implementation of `{owner}.{name}` must return a writable reference"
         )),
     }
+}
+
+/// The user's declaration of `member` up to its body with `readonly` before its
+/// return type, if it is written on one line, and where that word goes.
+fn readonly_ret(tcx: &Tcx, member: DefId) -> Option<(Option<String>, BytePos)> {
+    let map = tcx.map();
+    let data = tcx.def(member);
+    if tcx.module(data.module).library {
+        return None;
+    }
+    let sig = tcx.sig_opt(member)?;
+    let at = written_ret(map, data, &tcx.ty_string(sig.ret))?.lo;
+    let decl = text(map, data.span);
+    let head = decl.split('{').next().unwrap_or(decl).trim_end();
+    let k = (at.0 - data.span.lo.0) as usize;
+    let shown = (k <= head.len() && !head.contains('\n')).then(|| {
+        let end = if head.len() == decl.trim_end().len() && !head.ends_with(';') {
+            ";"
+        } else {
+            ""
+        };
+        format!("{}readonly {}{end}", &head[..k], &head[k..])
+    });
+    Some((shown, at))
 }
 
 // ---------------------------------------------------------------------------------

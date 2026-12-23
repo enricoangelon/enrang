@@ -1,0 +1,7 @@
+let name: string | null = "Ada";
+let boxed: Box<string> | null = new Box("Bo");
+show(name); //~ EN0401 "mismatched types: expected `&string | null`, found `string | null`"
+show(&name); //~ EN0401 "mismatched types: expected `&string | null`, found `&(string | null)`"
+show(boxed); //~ EN0401 "mismatched types: expected `&string | null`, found `Box<string> | null`"
+
+private function show(s: &string | null): void { console.log(s ?? &"none"); }

@@ -1,0 +1,12 @@
+//! stdout: [Ok { value: 1 }, Ok { value: 2 }, Err { error: 'not a number: x' }, Ok { value: 4 }]\n2 true
+// `return` in an arrow returns from the arrow, and `?` in one from it too.
+const words = ["1", "2", "x", "4"];
+const parsed = words.map((w): Result<i64> => {
+  const n = w.parseInt();
+  if (n == null) {
+    return Err(`not a number: ${w}`);
+  }
+  return n;
+});
+console.log(parsed);
+console.log(words.findIndex(w => w.parseInt() == null), words.every(w => w.length() == 1));

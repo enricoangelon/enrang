@@ -1,0 +1,32 @@
+//! cells: lx64
+//! stdout: 0 1 32 16\ntrue
+import { cpu } from "core";
+
+console.log(ones(0), ones(8), ones(0xFFFF_FFFF), ones(0xF0F0_F0F0));
+const v = vendor();
+console.log(v == cpu.vendor());
+
+private function ones(x: u32): u32 {
+  if (cpu.has("popcnt")) {
+    unsafe { return counted(x); }
+  }
+  return x.countOnes();
+}
+
+@requires("popcnt") private unsafe function counted(x: u32): u32 {
+  let r: u32;
+  asm(`popcnt eax, ecx`, { in: { ecx: x }, out: { eax: r } });
+  return r;
+}
+
+private function vendor(): string {
+  let ebx: u32;
+  let ecx: u32;
+  let edx: u32;
+  unsafe { asm(`cpuid`, { in: { eax: 0 }, out: { ebx, ecx, edx }, clobbers: ["eax"] }); }
+  let text = "";
+  for (const word of [ebx, edx, ecx]) {
+    for (let i = 0; i < 4; i++) { text.pushByte((word >> (8 * i) & 0xFF).wrap<u8>()); }
+  }
+  return text;
+}

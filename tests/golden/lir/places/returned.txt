@@ -1,0 +1,4 @@
+v0: rdi
+v1: rax
+v2: rax
+saved: 

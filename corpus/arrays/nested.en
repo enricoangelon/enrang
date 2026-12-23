@@ -1,0 +1,9 @@
+//! stdout: [['a!'], ['b'], []] [['a'], ['b'], ['c', 'd']]\n[1, 1, 0]
+let rows: string[][] = [["a"], []];
+rows[1].push("b");
+rows.push(["c", "d"]);
+const deep = rows.clone();
+rows[0][0] += "!";
+rows[2].clear();
+console.log(rows, deep);
+console.log(rows.map(r => r.length()));

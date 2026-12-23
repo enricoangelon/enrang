@@ -1,0 +1,21 @@
+$ enrang check tests/compile/EN0416/part_with_no_equality.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0416]: `Holder` does not satisfy `Eq`: `field` is a `Field`, which has no `==`
+ --> tests/compile/EN0416/part_with_no_equality.fail.en:7:33
+  |
+7 | private class Holder implements Eq { //~ EN0416
+  |                                 ^^ required by this `implements`
+  |
+  = explain: run `enrang explain EN0416`
+
+error[EN0416]: `Other` does not satisfy `Eq`: `mark` is a `Mark`, which has no `==`
+  --> tests/compile/EN0416/part_with_no_equality.fail.en:12:32
+   |
+12 | private class Other implements Eq { //~ EN0416 "`mark` is a `Mark`, which has no `==`"
+   |                                ^^ required by this `implements`
+   |
+   = explain: run `enrang explain EN0416`
+
+error: aborting due to 2 previous errors

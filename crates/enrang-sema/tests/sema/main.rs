@@ -60,7 +60,15 @@ fn main() -> ExitCode {
         let r = support::run(&[("main.en", "")]);
         r.clean();
         let program = r.program.as_ref().expect("checked");
-        assert!(program.bodies.is_empty());
+        // M4: library bodies are typed too, so an empty *user* program still carries
+        // the library's bodies; what is empty is the user's own contribution.
+        let tcx = &r.tcx;
+        assert!(
+            program
+                .bodies
+                .iter()
+                .all(|(def, _)| tcx.module(tcx.def(*def).module).library)
+        );
         assert!(program.statements.is_none());
         assert!(program.tests.is_empty());
         assert_eq!(program.modules.len(), r.tcx.module_count());

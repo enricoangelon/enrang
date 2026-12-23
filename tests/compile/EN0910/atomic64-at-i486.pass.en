@@ -1,0 +1,6 @@
+import { Atomic, Atomic64 } from "core/atomic";
+
+const small = new Atomic<u32>(0);
+console.log(small.fetchAdd(1));
+const wide = new Atomic64(0);
+console.log(wide.fetchAdd(1));

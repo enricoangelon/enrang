@@ -1,0 +1,4 @@
+//! stdout: 127
+//! panic: "integer overflow: neg -128" at 4:36
+const xs: i8[] = [-127, -128];
+for (const x of &xs) { console.log(x.abs()); }

@@ -1,0 +1,8 @@
+//! stdout: 1.5\n0.5
+//! panic: "index -1 is out of bounds for length 2" at 6:15
+const xs: f64[] = [0.5, 1.5];
+let i: i8 = 1;
+while (true) {
+  console.log(xs[i]);
+  i -= 1;
+}

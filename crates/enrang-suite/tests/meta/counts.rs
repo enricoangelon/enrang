@@ -18,6 +18,9 @@
 //! sema suites hold M3 cases too, from M3's first stage, but their M2 shares count
 //! every case they register, so an M3 share there would count those cases twice:
 //! they hold none of M3's (a choice; M3 plan f.9 forecast 30 each).
+//!
+//! M4's row asks for no number of cases but the corpus's 300 programs, which
+//! `programs.rs` counts, so M4 has no share.
 
 use std::collections::BTreeSet;
 

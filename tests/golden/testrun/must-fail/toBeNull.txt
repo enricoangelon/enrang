@@ -1,0 +1,37 @@
+$ enrang test --ci toBeNull.test.en
+[exit 1]
+[stdout]
+FAIL toBeNull.test.en
+  toBeNull  FAILED
+  not  FAILED
+
+fail[T0001]: `toBeNull` does not hold
+ --> toBeNull.test.en:3:33
+  |
+3 | test("toBeNull", () => { expect(names().last()).toBeNull(); });
+  |                                 ^^^^^^^^^^^^^^ actual
+  |
+  = note: expected: null
+  = note: actual: 'Ada'
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test toBeNull.test.en -t "toBeNull"
+  = explain: run `enrang explain T0001`
+
+fail[T0001]: `not.toBeNull` does not hold
+ --> toBeNull.test.en:7:10
+  |
+7 |   expect(none.last()).not.toBeNull();
+  |          ^^^^^^^^^^^ actual
+  |
+  = note: expected: not null
+  = note: actual: null
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test toBeNull.test.en -t "not"
+  = explain: run `enrang explain T0001`
+
+Tests  2 failed, 0 passed, 2 total
+[stderr]

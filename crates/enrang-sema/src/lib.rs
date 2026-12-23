@@ -7,9 +7,9 @@
 //! phase-1 call, [`load`], run with `&mut SourceMap` before the `Tcx` exists, since
 //! loading adds files to the map that a `Tcx` shares behind an `Arc` (plan doc gap
 //! G6). [`analyze`] then runs phase 2 over the loaded program and returns the
-//! checked program; [`check_sizes`] is phase 4's size check (EN0435). A:772's
-//! `check_body` is left to M4, its first caller (plan choice): `analyze` types every
-//! user body eagerly and never a library body.
+//! checked program; [`check_sizes`] is phase 4's size check (EN0435). There is no
+//! A:772 `check_body`: `analyze` types every body, the library's among them, which are
+//! few.
 //!
 //! The pass order is the plan's d.1, in [`analyze`]. Each pass lives in the module
 //! of the stage that owns it (plan section a.4), behind the fixed seam signatures of
@@ -46,7 +46,12 @@ use enrang_hir::{BodyOwner, CheckedProgram, Tcx};
 use enrang_syntax::{NodeIdGen, ParseMode};
 use enrang_target::TargetSpec;
 
-pub use load::{ImportEdge, ImportTarget, LoadedModule, LoadedPart, LoadedProgram};
+pub use load::{
+    ImportEdge, ImportTarget, LoadedModule, LoadedPart, LoadedProgram, Stored, missing_import,
+    stale_interface, wrong_interface,
+};
+pub use passes::rejected::unreported;
+pub use passes::stored::{StoredCode, StoredError, StoredUse, StoredUseKind, is_of_file};
 // The const interpreter (plan d.14), public so its cases run on hand-built HIR in
 // the sema suite (plan h.1, stage 2E).
 pub use consteval::{ConstBodies, ConstError, ConstState, MAX_VALUES};
@@ -64,6 +69,9 @@ pub struct ProgramInput {
     /// Where user paths are read.
     pub dir: PathBuf,
     pub lib: LibSource,
+    /// How a module's interface file is read (ARCHITECTURE 6.8). With `None`, a
+    /// module that has no source is not found.
+    pub interfaces: Option<InterfaceReader>,
     /// The entry is loaded as a library module, so the library-only forms are
     /// allowed in it: a compile fixture's `//! library` header (G50), never a
     /// user's program.
@@ -83,9 +91,23 @@ impl ProgramInput {
                 .collect(),
             dir: PathBuf::from("/nonexistent/enrang-in-memory"),
             lib: LibSource::Embedded,
+            interfaces: None,
             library_entry: false,
         }
     }
+}
+
+/// Reads the text of an interface file for the loader, or says why this compiler
+/// can't use it for this target: the format and what is under it are the driver's.
+pub type InterfaceReader = fn(&str, &TargetSpec) -> Result<InterfaceText, String>;
+
+/// What loading needs of an interface file.
+#[derive(Clone, Debug)]
+pub struct InterfaceText {
+    /// The file's declarations at the lines they have there, every other line blank.
+    pub declarations: String,
+    /// Blank text that has every line and column the stored code names.
+    pub places: String,
 }
 
 /// Where library modules come from: the table `enrang-rtlib` embeds, or, for tests,
@@ -105,7 +127,7 @@ pub enum LoadError {
     Aborted(Aborted),
 }
 
-/// Phase 1: reads and parses the entry, its `.test.en` part in `ParseMode::Test`,
+/// Phase 1: reads and parses the entry, the `.test.en` parts its [`ParseMode`] asks for,
 /// every module its imports reach, and every module of the target's library layers,
 /// adding each file to `map`; then ends phase 1 on `dcx`. An import path that names
 /// nothing is recorded and reported at the start of phase 2 (EN0305 is a phase-2
@@ -121,11 +143,31 @@ pub fn load(
 }
 
 /// Phase 2 over a loaded program, in the plan's d.1 order; ends phase 2 on `dcx`.
+///
+/// Every module has its source ([`analyze_with`] takes any).
 pub fn analyze(
     program: &LoadedProgram,
     tcx: &mut Tcx,
     dcx: &mut DiagCtx,
 ) -> Result<CheckedProgram, Aborted> {
+    let mut none = |_: &mut Tcx, _: &LoadedModule, _: enrang_hir::ModuleId| {
+        Err("nothing reads its code".to_owned())
+    };
+    let (checked, _) = analyze_with(program, tcx, dcx, &mut none);
+    dcx.finish_phase()?;
+    Ok(checked)
+}
+
+/// [`analyze`] of a program some of whose modules are read from interface files, whose
+/// code `code` reads, with what is wrong in each such module. Phase 2 is not ended:
+/// the caller reports those first.
+pub fn analyze_with(
+    program: &LoadedProgram,
+    tcx: &mut Tcx,
+    dcx: &mut DiagCtx,
+    code: &mut StoredCode<'_>,
+) -> (CheckedProgram, Vec<StoredError>) {
+    let mut errors = Vec::new();
     let checked = {
         let mut sema = cx::Sema::new(tcx, dcx, program);
         sema.emit_pending();
@@ -156,12 +198,14 @@ pub fn analyze(
                 sema.store_body(owner, body);
             }
         }
-        passes::views::compute_and_check(&mut sema);
+        let uses = passes::stored::read(&mut sema, code, &mut errors);
+        passes::stored::check(&mut sema, &uses);
+        passes::views::compute_and_check(&mut sema, &uses);
         entry::check(&mut sema);
+        passes::stored::take_errors(&mut sema, &mut errors);
         sema.finish(order)
     };
-    dcx.finish_phase()?;
-    Ok(checked)
+    (checked, errors)
 }
 
 /// Phase 4's subset at M2: the size check of types, statics and frames (EN0435);

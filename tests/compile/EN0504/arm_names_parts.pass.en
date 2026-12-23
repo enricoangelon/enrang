@@ -1,0 +1,25 @@
+public enum Shape {
+  Empty,
+  Circle { radius: f64 },
+}
+
+public function area(s: Shape): f64 {
+  return match (s) {
+    Shape.Circle => s.radius * 3.0,
+    Shape.Empty => 0.0,
+  };
+}
+
+public function size(s: &string): int {
+  const read = parse(s);
+  return match (read) {
+    Ok if (read.value > 0) => read.value,
+    Err => read.error.toString().length() as int,
+    default => 0,
+  };
+}
+
+private function parse(s: &string): Result<int> {
+  if (s == "") { return Err("nothing to read"); }
+  return Ok(s.length() as int);
+}

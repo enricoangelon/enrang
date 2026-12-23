@@ -12,8 +12,8 @@
 use enrang_base::{Span, intern};
 use enrang_hir::{self as hir, ArrowBodyKind, ArrowId, ExprKind, TyKind};
 use enrang_mir::{
-    AggregateKind, Block, Body, BodyOwner, BorrowOrigin, Capture, CaptureKind, ClosureFn, Local,
-    LocalDecl, LocalKind, MirRecord, Place, Point, Proj, Rvalue, Terminator, TerminatorKind,
+    AggregateKind, Body, BodyOwner, BorrowOrigin, Capture, CaptureKind, ClosureFn, Local,
+    LocalDecl, LocalKind, MirRecord, Place, Point, Proj, Rvalue, TerminatorKind, UnsafeKind,
 };
 
 use crate::BuildCx;
@@ -44,7 +44,7 @@ fn capture(b: &Builder, l: hir::LocalId) -> (CaptureKind, hir::Ty) {
 pub fn lower_arrow_value(b: &mut Builder, arrow: ArrowId, dest: Place, span: Span) {
     let tcx = b.cx.tcx;
     if matches!(tcx.kind(b.place_ty(dest)), TyKind::FnPtr(..)) {
-        return b.assign(dest, Rvalue::ArrowFn(arrow), span);
+        return b.assign(dest, Rvalue::ArrowFn(b.arrow_id(arrow)), span);
     }
     let mut ops = Vec::new();
     let mut tys = Vec::new();
@@ -92,37 +92,40 @@ pub fn lower_arrow_value(b: &mut Builder, arrow: ArrowId, dest: Place, span: Spa
         span,
     );
     let value = Rvalue::ClosureValue {
-        func: ClosureFn::Arrow(arrow),
+        func: ClosureFn::Arrow(b.arrow_id(arrow)),
         env,
     };
     b.assign(dest, value, span);
 }
 
-/// Builds arrow `arrow` of `parent`'s body (c.16): `_1` its environment, then
-/// its parameters, its expression into `_0` or its block.
-pub fn build_arrow_body(cx: &BuildCx, parent: hir::BodyOwner, arrow: ArrowId) -> Body {
-    let owner = BodyOwner::Arrow(parent, arrow);
-    let Some(hir_body) = cx.hir_body(parent) else {
-        let mut body = Body::new(owner, cx.tcx.common().void, Span::DUMMY);
-        let term = Terminator::new(TerminatorKind::Return, Span::DUMMY);
-        body.blocks.push(Block {
-            stmts: Vec::new(),
-            term,
-        });
-        return body;
-    };
+/// Builds arrow `arrow` of `hir_body`, which `parent`'s code holds with `from`
+/// arrows before its own (c.16): `_1` its environment, then its parameters, its
+/// expression into `_0` or its block.
+pub fn build_arrow_body(
+    cx: &BuildCx,
+    parent: hir::BodyOwner,
+    hir_body: &hir::Body,
+    from: u32,
+    arrow: ArrowId,
+) -> Body {
     let a = &hir_body.arrows[arrow];
     // `Builder::new` makes the parent's arguments: an arrow has its own.
     let mut b = Builder::new(cx, hir_body);
+    b.arrows_from = from;
+    let owner = BodyOwner::Arrow(parent, b.arrow_id(arrow));
     b.body = Body::new(owner, a.ret, a.span);
     b.locals.clear();
     b.scopes.clear();
     b.expr_points.clear();
     b.hidden.clear();
     b.facts_of.clear();
+    b.asserted.clear();
     b.record_points.clear();
     b.valued.clear();
-    b.region = None;
+    b.region = a.in_unsafe.then(|| {
+        b.region = None;
+        b.new_region(UnsafeKind::WholeBody, a.span)
+    });
     let mut tys = Vec::new();
     for c in &a.captures {
         let (kind, ty) = capture(&b, c.local);
@@ -170,9 +173,13 @@ pub fn build_arrow_body(cx: &BuildCx, parent: hir::BodyOwner, arrow: ArrowId) ->
         ArrowBodyKind::Expr(e) => b.expr_into(e, Place::local(Local::RETURN)),
         ArrowBodyKind::Block(blk) => b.lower_block(blk),
     }
+    let block = matches!(a.body, ArrowBodyKind::Block(_));
+    if b.cursor.is_some() && block && b.no_end() {
+        b.terminate(TerminatorKind::Unreachable, a.span);
+    }
     b.pop_scope();
     if b.cursor.is_some() {
-        if matches!(a.body, ArrowBodyKind::Block(_)) {
+        if block {
             b.return_void_ok(a.span);
         }
         b.terminate(TerminatorKind::Return, a.span);

@@ -1,12 +1,10 @@
-class User {
-  constructor(public name: string) {}
+private class User {
+  public constructor(public name: string) {}
 }
 
-function archive(u: User): void {
-  console.log(u.name);
-}
+private function archive(u: User): void { console.log(u.name); }
 
-function main(): void {
+private function main(): void {
   const u = new User("Ada");
   archive(u);
   console.log(u.name);

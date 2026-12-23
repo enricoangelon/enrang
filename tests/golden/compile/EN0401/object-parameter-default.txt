@@ -1,0 +1,23 @@
+$ enrang check tests/compile/EN0401/object-parameter-default.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0401]: mismatched types: expected `{ x: int, y: int }`, found `{ x: int, y: int }`
+ --> tests/compile/EN0401/object-parameter-default.fail.en:3:38
+  |
+3 | function sum(p: { x: i32, y: i32 } = { x: 1, y: 2 }): i32 { return p.x + p.y; } //~ EN0401
+  |                                      ^^^^^^^^^^^^^^ this is `{ x: int, y: int }`
+  |
+  = note: a by-value parameter of this type has the type of each call's argument
+  = explain: run `enrang explain EN0401`
+
+error[EN0401]: mismatched types: expected `Speaker`, found `Dog`
+ --> tests/compile/EN0401/object-parameter-default.fail.en:4:27
+  |
+4 | function say(s: Speaker = new Dog()): void { console.log(s.name()); } //~ EN0401
+  |                           ^^^^^^^^^ this is `Dog`
+  |
+  = note: a by-value parameter of this type has the type of each call's argument
+  = explain: run `enrang explain EN0401`
+
+error: aborting due to 2 previous errors

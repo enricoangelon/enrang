@@ -1,0 +1,11 @@
+//! stdout: 11
+//! panic: "integer overflow: 2147483640 + 10" at 10:31
+// The message's operands come from the failing step, among many live values.
+console.log(chain(1, 2, 3, 4, 5, 6));
+console.log(chain(1, 2, 3, 4, 5, 2147483640));
+
+private function chain(a: i32, b: i32, c: i32, d: i32, e: i32, f: i32): i32 {
+  const x = a * b + c;
+  const y = d * e - x;
+  return (x + y) * (a - b) + (f + x * 2) + y;
+}

@@ -1,0 +1,4 @@
+//! panic: "assertion failed: the total is odd" at 4:1
+const total = 3 + 4;
+assert(total == 7, "fine");
+assert(total != 7, "the total is odd");

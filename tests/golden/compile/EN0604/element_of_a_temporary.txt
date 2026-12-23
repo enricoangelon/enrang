@@ -1,0 +1,25 @@
+$ enrang check tests/compile/EN0604/element_of_a_temporary.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0604]: cannot move out of `xs.map(x => `${*x}`)[0]`
+ --> tests/compile/EN0604/element_of_a_temporary.fail.en:2:15
+  |
+2 | const first = xs.map(x => `${*x}`)[0]; //~ EN0604
+  |               ^^^^^^^^^^^^^^^^^^^^^^^ an element of an array can't be moved out
+  |
+help: copy it: `xs.map(x => `${*x}`)[0].clone()`
+help: or take it out of the array: `xs.map(x => `${*x}`).remove(0)`
+  = explain: run `enrang explain EN0604`
+
+error[EN0604]: cannot move out of `people()[0].name`
+ --> tests/compile/EN0604/element_of_a_temporary.fail.en:3:14
+  |
+3 | const name = people()[0].name; //~ EN0604
+  |              ^^^^^^^^^^^^^^^^ an element of an array can't be moved out
+  |
+help: copy it: `people()[0].name.clone()`
+help: or take it out of the array: `people().remove(0).name`
+  = explain: run `enrang explain EN0604`
+
+error: aborting due to 2 previous errors

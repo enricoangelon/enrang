@@ -1,0 +1,6 @@
+enrang build a.en -o missing/a => 2
+enrang build a.en -o dir => 2
+enrang build a.en -o file/a => 2
+cp file out
+enrang build a.en => 2
+ls .

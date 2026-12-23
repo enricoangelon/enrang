@@ -1,0 +1,6 @@
+//! stdout: ['a', 'b', 'c'] []
+let xs = ["a".toString()];
+let ys = ["b".toString(), "c".toString()];
+xs.extendCloned(&ys);
+ys.clear();
+console.log(xs, ys);

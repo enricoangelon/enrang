@@ -1,0 +1,28 @@
+$ enrang check main.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0316]: the interface file of `lib.en` says `reset` only reads `x`, but its code changes it
+ --> main.en:1:23
+  |
+1 | import { reset } from "./lib";
+  |                       ^^^^^^^ this module has only its interface file
+  |
+  = note: the file was not written by this compiler, or it was changed afterwards
+  = explain: run `enrang explain EN0316`
+
+error: aborting due to 1 previous error
+$ enrang run --vm main.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0316]: the interface file of `lib.en` says `reset` only reads `x`, but its code changes it
+ --> main.en:1:23
+  |
+1 | import { reset } from "./lib";
+  |                       ^^^^^^^ this module has only its interface file
+  |
+  = note: the file was not written by this compiler, or it was changed afterwards
+  = explain: run `enrang explain EN0316`
+
+error: aborting due to 1 previous error

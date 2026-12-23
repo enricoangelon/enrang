@@ -18,7 +18,13 @@ enrang-layout = { path = "../enrang-layout" }
 enrang-sema = { path = "../enrang-sema" }
 enrang-mir = { path = "../enrang-mir" }
 enrang-mirbuild = { path = "../enrang-mirbuild" }
+enrang-mono = { path = "../enrang-mono" }
+enrang-vm = { path = "../enrang-vm" }
 enrang-borrowck = { path = "../enrang-borrowck" }
+enrang-lir = { path = "../enrang-lir" }
+enrang-codegen = { path = "../enrang-codegen" }
+enrang-link = { path = "../enrang-link" }
+enrang-format = { path = "../enrang-format" }
 
 [dev-dependencies]
 enrang-testkit = { path = "../enrang-testkit" }

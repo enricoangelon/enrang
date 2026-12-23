@@ -596,8 +596,9 @@ public enum Shape { Circle { radius: f64 }, Square { side: f64 } }
                 ]
             );
             assert_eq!(
-                all_helps(&r)[..2],
+                all_helps(&r)[..3],
                 [
+                    "use a function pointer: an arrow that uses no outer variable becomes one",
                     "narrow it first: `if (xs != null) { ... }`",
                     "to count up to it, loop over a range: `for (const i of 0..n)`",
                 ]

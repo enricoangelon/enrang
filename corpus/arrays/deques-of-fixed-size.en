@@ -1,0 +1,32 @@
+//! stdout: 105 538141 5
+// A ring over `T[8]`, whose indexes wrap at every push and pop.
+let ring = new Ring();
+let next: i64 = 1;
+let out: i64 = 0;
+for (let round = 0; round < 50; round++) {
+  for (const _ of 0..round % 4 + 1) {
+    if (ring.push(next * next)) { next += 1; }
+  }
+  for (const _ of 0..round % 3 + 1) { out = out * 7 % 1000003 + (ring.pop() ?? -1); }
+}
+console.log(next, out, ring.size());
+
+private class Ring {
+  private items: i64[8] = [0; 8];
+  private head: u32 = 0;
+  private count: u32 = 0;
+  public push(x: i64): bool {
+    if (this.count == 8) { return false; }
+    this.items[(this.head + this.count) % 8] = x;
+    this.count += 1;
+    return true;
+  }
+  public pop(): i64 | null {
+    if (this.count == 0) { return null; }
+    const x = this.items[this.head];
+    this.head = (this.head + 1) % 8;
+    this.count -= 1;
+    return x;
+  }
+  public size(): u32 { return this.count; }
+}

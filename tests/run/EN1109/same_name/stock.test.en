@@ -1,0 +1,7 @@
+describe("stock", () => {
+  test("counts", () => { expect(1 + 1).toBe(2); });
+  describe("empty", () => { test("counts", () => { expect(0).toBe(0); }); });
+  test("counts", () => { expect(2 + 2).toBe(4); });
+});
+
+test("stock > empty > counts", () => {});

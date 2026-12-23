@@ -1,0 +1,26 @@
+//! stdout: true false false 1 2 4 5 7 8 10 11 12 \n2 1 2 3 then 5 - 5 - 5 6 7 \n11
+// The right side runs only when it decides, and a chain's value is one `bool`.
+let calls = "";
+function yes(n: i32): bool {
+  calls += `${n} `;
+  return true;
+}
+function no(n: i32): bool {
+  calls += `${n} `;
+  return false;
+}
+const a = yes(1) && no(2) && yes(3) || yes(4) && !no(5) || yes(6);
+const b = (no(7) || no(8)) && yes(9);
+const c = !(yes(10) && (no(11) || yes(12)));
+console.log(a, b, c, calls);
+calls = "";
+if (no(1) || yes(2) && (yes(3) || no(4))) {
+  calls += "then ";
+} else {
+  calls += "else ";
+}
+while (yes(5) && calls.length() < 20) { calls += "- "; }
+const n = no(6) ? 1 : yes(7) ? 2 : 3;
+console.log(n, calls);
+const z = (yes(8) as i32) * 10 + (no(9) as i32) + ((1 < 2) == (3 > 2)) as i32;
+console.log(z);

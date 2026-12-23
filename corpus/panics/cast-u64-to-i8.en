@@ -1,0 +1,6 @@
+//! stdout: 127
+//! panic: "conversion out of range: 18446744073709551488 as i8" at 6:46
+console.log(narrow(127));
+console.log(narrow(18446744073709551488));
+
+private function narrow(x: u64): i8 { return x as i8; }

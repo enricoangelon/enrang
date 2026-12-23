@@ -53,7 +53,7 @@ error: aborting due to 1 previous error
 $ enrang check --float=sse2
 === EN1305
 --- rule
-`enrang check` and `enrang fmt` read the files they are given, and each path must exist. A path that names nothing is EN1305, and the command checks or formats nothing. Paths are relative to the current directory. With no path, `check` reads the file that the `entry` of `enrang.json` names, so a directory with no `enrang.json` needs a path, or `enrang init` to create a project.
+The commands that take files, such as `enrang check`, `enrang build` and `enrang run`, read the files they are given, and each path must exist. A path that names nothing is EN1305, and the command does nothing. Paths are relative to the current directory. With no path, these three read the file that the `entry` of `enrang.json` names, so a directory with no `enrang.json` needs a path, or `enrang init` to create a project. An interface file, `lib.eni`, is not source: an import of its module reads it, and as a path it is EN1305 too.
 --- failing
 $ enrang check src/mian.en
 error[EN1305]: file not found: `src/mian.en`
@@ -62,6 +62,17 @@ error[EN1305]: file not found: `src/mian.en`
 error: aborting due to 1 previous error
 --- fixed
 $ enrang check src/main.en
+=== EN1306
+--- rule
+`enrang build` writes one file, the program: at the path that `-o` gives, or in `out/` under the program's name. If the file can't be written there, that is EN1306 and nothing is left behind: the directory that `-o` names doesn't exist, it is a file, the path is a directory, or you have no permission. Only `out/` is made when it is missing. A program that is already at that path is replaced all at once, when the new one is ready.
+--- failing
+$ enrang build src/main.en -o build/hello
+error[EN1306]: cannot write to `build/hello`: entity not found
+  = explain: run `enrang explain EN1306`
+
+error: aborting due to 1 previous error
+--- fixed
+$ enrang build src/main.en -o hello
 === EN1307
 --- rule
 `enrang init` never overwrites anything. It creates `enrang.json`, `src/main.en`, `src/main.test.en` and `.gitignore`, and if any of them already exists, or a directory it needs is a file, each one is EN1307 and nothing is written. With no name, the project goes in the current directory; with a name, `enrang init hello` puts it in a new directory `hello`.

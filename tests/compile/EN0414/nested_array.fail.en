@@ -1,0 +1,5 @@
+grow(1);
+
+private function grow<T>(x: T): void {
+  grow([x]); //~ EN0414 "`grow` calls itself with ever larger types"
+}

@@ -1,0 +1,9 @@
+//! panic: "Point { x: -1, y: 0.5 } [1, 2] q null true 1e+21" at 3:1
+const p = new Point { x: -1, y: 0.5 };
+panic(`${p} ${[1, 2]} ${"q"} ${null_()} ${true} ${1e21}`);
+
+private function null_(): i64 | null { return null; }
+private final class Point {
+  public x: i8;
+  public y: f32;
+}

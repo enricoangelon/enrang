@@ -1,0 +1,15 @@
+$ enrang run --vm scancode.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN1203]: this program cannot run in the VM: port I/O is reachable
+ --> scancode.en:6:19
+  |
+6 |   unsafe { return port.inb(0x60); }
+  |                   ^^^^^^^^^^^^^^ the VM has no ports
+  |
+  = note: reached through <top level> -> scancode -> inb
+help: build it natively: enrang build --target=i386-none
+  = explain: run `enrang explain EN1203`
+
+error: aborting due to 1 previous error

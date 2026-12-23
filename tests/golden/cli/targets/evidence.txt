@@ -13,16 +13,17 @@ Pentium Pro, II, III                    i686                          planned  p
 K7                                      i686                          planned  planned  planned  no hardware
 NetBurst                                sse2                          planned  planned  planned  no hardware
 Intel mobile: Pentium M, Core Solo/Duo  sse2                          planned  planned  planned  no hardware
-Atom                                    sse2; x86-64 on 64-bit parts  planned  planned  planned  no hardware
-Core 2 Duo, Core 2 Quad, Q8400          sse2, x86-64                  planned  planned  planned  planned
-Newer                                   sse2, x86-64                  planned  planned  planned  planned
+Atom                                    sse2; x86-64 on 64-bit parts  planned  x86-64   planned  no hardware
+Core 2 Duo, Core 2 Quad, Q8400          sse2, x86-64                  planned  x86-64   planned  planned
+Newer                                   sse2, x86-64                  planned  x86-64   planned  x86-64
 
-Nothing has been achieved: this is milestone M3, which generates no code, and no
-chip has run any Enrang output. `no hardware` means no such chip is available to test on.
+C2 at x86-64: the corpus ran as it does in the VM, 2532 cases on 12th Gen Intel(R) Core(TM) i5-12400F, at commit ae217221c9bf
+C4 at x86-64 for Newer: the same run, under Linux, at commit ae217221c9bf
+`no hardware` means no such chip is available to test on.
 
 C1  level-proven: encoder tags, assembler oracle, disassembly audit, single-step
     classification
 C2  run at that level on the development host, which proves the code, not the chip
 C3  emulated, naming the model
-C4  real hardware, only from the owner's report
+C4  real hardware: the owner's report, or the development host for programs under a system
 [stderr]

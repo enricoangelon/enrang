@@ -1,0 +1,25 @@
+private enum AgeError {
+  Negative = "negative age",
+  TooOld { age: i32 },
+}
+
+private function check(age: i32): Result<i32, AgeError> {
+  if (age < 0) { return Err(AgeError.Negative); }
+  if (age > 150) { return Err(AgeError.TooOld { age }); }
+  return Ok(age);
+}
+
+private function parse(text: string): Result<i32> {
+  if (text == "") { return Err("nothing to parse"); }
+  return Ok(1);
+}
+
+test("toBeErr", () => { expect(check(3)).toBeErr(); });
+
+test("with an error", () => { expect(check(200)).toBeErr(AgeError.TooOld { age: 201 }); });
+
+test("with a text", () => { expect(parse("")).toBeErr("nothing here"); });
+
+test("not", () => { expect(check(-1)).not.toBeErr(); });
+
+test("not with an error", () => { expect(check(-1)).not.toBeErr(AgeError.Negative); });

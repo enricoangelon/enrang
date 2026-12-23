@@ -1,0 +1,15 @@
+//! stdout: [9, 2, 3] [1, 2, 3] 3\n[[0, 0, 0], [0, 0, 7]]\n14 true 3\n[2, 3, 9]
+let a: i64[3] = [1, 2, 3];
+const b = a;
+a[0] = 9;
+console.log(a, b, a.length());
+let grid: u8[3][2] = [[0; 3]; 2];
+grid[1][2] = 7;
+console.log(grid);
+let sum = 0;
+for (const x of &a) {
+  sum += *x;
+}
+console.log(sum, a.includes(&9), a.last());
+a.sort();
+console.log(a);

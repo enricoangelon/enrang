@@ -287,7 +287,10 @@ fn class_fields(sema: &mut Sema, items: &[ItemAst], adt: AdtId) {
                     if f.default.is_some() {
                         fields[i].has_default = true;
                     }
-                    overrides.push(FieldIdx::new(i));
+                    // One that gives none leaves the base's in place.
+                    if f.default.is_some() || sema.tcx.has_type_default(fields[i].ty) {
+                        overrides.push(FieldIdx::new(i));
+                    }
                     continue;
                 }
                 let lowered = lower_ty(sema, at, &f.ty);

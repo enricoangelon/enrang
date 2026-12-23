@@ -1,0 +1,8 @@
+//! stdout: -0 0 -0 0\n0 0 -0 -0\n-1.5 1.5 -1.5 1.5\n5e-324 5e-324 -5e-324 -5e-324\n-0 -Infinity 0 0 0
+// A `0 - x` would turn `0` into `0` instead of `-0`.
+const xs: f64[] = [0.0, -0.0, 1.5, -5e-324];
+for (const x of &xs) { console.log(-*x, x.abs(), -x.abs(), -(-*x)); }
+const f: f32 = 0.0;
+let g = f;
+g = -g;
+console.log(g, 1.0 / g, -g, g.abs(), 0.0 - f);

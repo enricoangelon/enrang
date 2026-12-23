@@ -1,0 +1,7 @@
+//! stdout: file
+console.log(string.fromUtf8([104, 105]), string.fromUtf8([]) ?? "none");
+console.log(string.fromUtf8([0xE2, 0x82, 0xAC]), string.fromUtf8([0xF0, 0x9F, 0x98, 0x80]));
+// Overlong, a surrogate, past the last code point, cut short, and a stray byte.
+console.log(string.fromUtf8([0xC0, 0x80]), string.fromUtf8([0xED, 0xA0, 0x80]));
+console.log(string.fromUtf8([0xF4, 0x90, 0x80, 0x80]), string.fromUtf8([0xE2, 0x82]));
+console.log(string.fromUtf8([97, 0x80]));

@@ -1,14 +1,28 @@
-// SPEC 7.3, port I/O: `core/port`. Signatures with explicit marks; bodies arrive at M4 (ARCHITECTURE 10).
-public unsafe function inb(p: u16): u8 { unreachable(); }
+// SPEC 7.3, port I/O: `core/port`. The VM has no ports, so a program that reaches one of these runs natively only
+// (EN1203).
+public unsafe function inb(p: u16): u8 {
+  let v: u8;
+  asm(`in al, dx`, { in: { dx: p }, out: { al: v } });
+  return v;
+}
 
-public unsafe function inw(p: u16): u16 { unreachable(); }
+public unsafe function inw(p: u16): u16 {
+  let v: u16;
+  asm(`in ax, dx`, { in: { dx: p }, out: { ax: v } });
+  return v;
+}
 
-public unsafe function inl(p: u16): u32 { unreachable(); }
+public unsafe function inl(p: u16): u32 {
+  let v: u32;
+  asm(`in eax, dx`, { in: { dx: p }, out: { eax: v } });
+  return v;
+}
 
-public unsafe function outb(p: u16, v: u8): void { unreachable(); }
+public unsafe function outb(p: u16, v: u8): void { asm(`out dx, al`, { in: { dx: p, al: v } }); }
 
-public unsafe function outw(p: u16, v: u16): void { unreachable(); }
+public unsafe function outw(p: u16, v: u16): void { asm(`out dx, ax`, { in: { dx: p, ax: v } }); }
 
-public unsafe function outl(p: u16, v: u32): void { unreachable(); }
+public unsafe function outl(p: u16, v: u32): void { asm(`out dx, eax`, { in: { dx: p, eax: v } }); }
 
-public unsafe function ioDelay(): void { unreachable(); }
+/// The microsecond an old device needs between two accesses: a write to a port that no one reads.
+public unsafe function ioDelay(): void { outb(0x80, 0); }

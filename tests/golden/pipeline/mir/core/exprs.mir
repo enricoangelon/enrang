@@ -3,7 +3,7 @@
   private len: usize;
   private cap: usize;
 }
-fn "core/string"::string::equals(_1: &string, _2: &string) -> bool;
+@mustUse fn "core/string"::string::equals(_1: &string, _2: &string) -> bool;
 enum Color { Red, Green }
 
 statements (_1: string[]) -> int {
@@ -185,6 +185,7 @@ statements (_1: string[]) -> int {
     storage_dead(_4);
     storage_dead(_3);
     storage_dead(_2);
+    _0 = const 0: int;
     drop(_1);
     return;
   }

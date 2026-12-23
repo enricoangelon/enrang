@@ -1,0 +1,16 @@
+//! stdout: 8765 0\n-3 -1 -4 1 249 -7\n4294967294 214748364 7 -8589934588\ntrue true -7 7
+// `isize` and `usize` values that fit both layouts.
+const xs: i64[] = [5, 6, 7, 8];
+let at: usize = 3;
+let sum: i64 = 0;
+while (true) {
+  sum = sum * 10 + xs[at];
+  if (at == 0) { break; }
+  at -= 1;
+}
+console.log(sum, at);
+const back: isize = -7;
+console.log(back / 2, back % 2, back >> 1, (back + 8) as usize, back.wrap<u8>(), back as i8);
+const step: usize = 2147483647;
+console.log(step + step, step / 10, step % 10, (step as i64) * -4);
+console.log(back < step, step > back, back.min(3), back.abs());

@@ -1,0 +1,25 @@
+// A heap sort in place, of 100,000 numbers.
+function sink(let xs: &i64[], from: isize, end: isize): void {
+  let at = from;
+  while (at * 2 + 1 < end) {
+    let child = at * 2 + 1;
+    if (child + 1 < end && xs[child] < xs[child + 1]) { child++; }
+    if (xs[at] >= xs[child]) { return; }
+    [xs[at], xs[child]] = [xs[child], xs[at]];
+    at = child;
+  }
+}
+
+let xs: i64[] = [];
+let seed: u32 = 1;
+for (let i = 0; i < 100_000; i++) {
+  seed = seed.wrappingMul(1_664_525).wrappingAdd(1_013_904_223);
+  xs.push(seed as i64);
+}
+const n = xs.length();
+for (let i = n / 2 - 1; i >= 0; i--) { sink(&xs, i, n); }
+for (let end = n - 1; end > 0; end--) {
+  [xs[0], xs[end]] = [xs[end], xs[0]];
+  sink(&xs, 0, end);
+}
+console.log(xs[0], xs[50_000], xs[99_999]);

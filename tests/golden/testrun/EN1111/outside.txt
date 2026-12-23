@@ -1,0 +1,38 @@
+$ enrang test --ci
+[exit 1]
+[stdout]
+FAIL a.test.en  NOT RUN
+FAIL b.test.en  NOT RUN
+
+Tests  2 failed, 0 passed, 2 total
+[stderr]
+error[EN1111]: `allow` names a path outside the project root
+ --> a.test.en:1:47
+  |
+1 | test("reads a neighbour", () => {}, { allow: ["read:../secret"] });
+  |                                               ^^^^^^^^^^^^^^^^ outside the project
+  |
+  = note: a test can't widen what it may reach; the command line can, with `--allow-read=`
+  = explain: run `enrang explain EN1111`
+
+error[EN1111]: `allow` names a path outside the project root
+ --> a.test.en:3:55
+  |
+3 | test("reads the home of someone", () => {}, { allow: ["read:/home/someone"] });
+  |                                                       ^^^^^^^^^^^^^^^^^^^^ outside the project
+  |
+  = note: a test can't widen what it may reach; the command line can, with `--allow-read=`
+  = explain: run `enrang explain EN1111`
+
+error: aborting due to 2 previous errors
+
+error[EN1111]: `allow` names a path outside the project root
+ --> b.test.en:1:47
+  |
+1 | test("hides the way out", () => {}, { allow: ["read:data/../../secret"] });
+  |                                               ^^^^^^^^^^^^^^^^^^^^^^^^ outside the project
+  |
+  = note: a test can't widen what it may reach; the command line can, with `--allow-read=`
+  = explain: run `enrang explain EN1111`
+
+error: aborting due to 1 previous error

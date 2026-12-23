@@ -1,0 +1,43 @@
+//! stdout: Emma\nDune\nEmma\nDune
+//! row: public interface Shelf
+let lib = new Library();
+show(&lib);
+rename(&lib);
+show(&lib);
+const fixed = new Library();
+show(&fixed);
+console.log(titled(&lib));
+
+public interface Shelf {
+  book(id: i64): &Book;
+}
+
+public interface Catalog {
+  book(id: i64): readonly &Book;
+}
+
+public class Book {
+  public title: string;
+}
+
+public class Library implements Shelf, Catalog {
+  private books: Book[] = [new Book { title: "Emma" }, new Book { title: "Persuasion" }];
+
+  public constructor() {}
+
+  public book(id: i64): &Book {
+    return &this.books[id - 1];
+  }
+}
+
+public function show(s: &Shelf): void {
+  console.log(s.book(1).title);
+}
+
+public function rename(s: &Shelf): void {
+  s.book(1).title = "Dune";
+}
+
+public function titled(s: &Catalog): string {
+  return s.book(1).title.toString();
+}

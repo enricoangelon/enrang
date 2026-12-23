@@ -1,3 +1,4 @@
+//! stdout: [1, 2, 3] [1]
 const data: u8[] = [1, 2, 3];
 let buf: u8[] = [];
 let c = new Copier(&data, &buf);

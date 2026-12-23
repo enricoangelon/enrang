@@ -1,0 +1,8 @@
+//! stdout: 4 abc
+//! covers: H15
+//! panic: "invalid byte 128 for a string" at 8:1
+let s = "ab".toString();
+s.pushByte(99);
+s.pushByte(0x7F);
+console.log(s.length(), s.slice(0, 3));
+s.pushByte(0x80);

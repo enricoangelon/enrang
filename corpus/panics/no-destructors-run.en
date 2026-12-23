@@ -1,0 +1,9 @@
+//! stdout: made
+//! panic: "stop" at 5:1
+const d = new D();
+console.log("made");
+panic("stop");
+
+private class D {
+  public destructor() { console.log("dropped"); }
+}

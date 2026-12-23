@@ -1,3 +1,4 @@
+//! stdout: 1 2\n3 4
 const text = "let x = 42";
 let v = new View(text.clone());
 firstTwo(&v);

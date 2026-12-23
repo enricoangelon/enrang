@@ -1,0 +1,65 @@
+$ enrang check tests/compile/EN0422/field_or_tuple_part.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0422]: `t[0]` is a reference: write through it with `*t[0]`
+ --> tests/compile/EN0422/field_or_tuple_part.fail.en:6:1
+  |
+6 | t[0] += 1; //~ EN0422 "`t[0]` is a reference: write through it with `*t[0]`"
+  | ^^^^^^^^^ `t[0]` is `&i64`
+  |
+help: write through it: `*t[0]`
+  |
+6 | *t[0] += 1; //~ EN0422 "`t[0]` is a reference: write through it with `*t[0]`"
+  | +
+  = explain: run `enrang explain EN0422`
+
+error[EN0422]: `t[0]` is a reference: write through it with `*t[0]`
+ --> tests/compile/EN0422/field_or_tuple_part.fail.en:7:1
+  |
+7 | t[0]++; //~ EN0422
+  | ^^^^^^ `t[0]` is `&i64`
+  |
+help: write through it: `(*t[0])++`
+  |
+7 | (*t[0])++; //~ EN0422
+  | ~~~~~~~
+  = explain: run `enrang explain EN0422`
+
+error[EN0422]: `this.at` is a reference: write through it with `*this.at`
+  --> tests/compile/EN0422/field_or_tuple_part.fail.en:17:5
+   |
+17 |     this.at += 2; //~ EN0422 "`this.at` is a reference: write through it with `*this.at`"
+   |     ^^^^^^^^^^^^ `this.at` is `&i64`
+   |
+help: write through it: `*this.at`
+   |
+17 |     *this.at += 2; //~ EN0422 "`this.at` is a reference: write through it with `*this.at`"
+   |     +
+   = explain: run `enrang explain EN0422`
+
+error[EN0422]: `this.at` is a reference: write through it with `*this.at`
+  --> tests/compile/EN0422/field_or_tuple_part.fail.en:18:5
+   |
+18 |     this.at--; //~ EN0422
+   |     ^^^^^^^^^ `this.at` is `&i64`
+   |
+help: write through it: `(*this.at)--`
+   |
+18 |     (*this.at)--; //~ EN0422
+   |     ~~~~~~~~~~
+   = explain: run `enrang explain EN0422`
+
+error[EN0422]: `this.text` is a reference: write through it with `*this.text`
+  --> tests/compile/EN0422/field_or_tuple_part.fail.en:19:5
+   |
+19 |     this.text += "b"; //~ EN0422
+   |     ^^^^^^^^^^^^^^^^ `this.text` is `&string`
+   |
+help: write through it: `*this.text`
+   |
+19 |     *this.text += "b"; //~ EN0422
+   |     +
+   = explain: run `enrang explain EN0422`
+
+error: aborting due to 5 previous errors

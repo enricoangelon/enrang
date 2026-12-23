@@ -1,0 +1,8 @@
+// the reference a `const` tuple keeps is writable where the tuple itself is captured
+let ys: i64[] = [1];
+const t: [&i64[], i64] = [&ys, 1];
+let g = () => { t[0].push(3); };
+g();
+add();
+console.log(ys);
+function add(): void { t[0].push(4); }

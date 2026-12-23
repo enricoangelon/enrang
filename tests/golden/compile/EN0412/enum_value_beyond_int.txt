@@ -1,0 +1,31 @@
+$ enrang check tests/compile/EN0412/enum_value_beyond_int.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0412]: constant evaluation failed: `4294967296` does not fit `int`
+ --> tests/compile/EN0412/enum_value_beyond_int.fail.en:3:12
+  |
+3 |   Beyond = 4294967296, //~ EN0412 "`4294967296` does not fit `int`"
+  |            ^^^^^^^^^^ `Far` has no `@repr`, so its values are `int`, which holds -2147483648 to 2147483647
+  |
+  = explain: run `enrang explain EN0412`
+
+error[EN0412]: constant evaluation failed: `0xFFFFFFFF` does not fit `int`
+ --> tests/compile/EN0412/enum_value_beyond_int.fail.en:7:9
+  |
+7 |   All = 0xFFFFFFFF, //~ EN0412 "`0xFFFFFFFF` does not fit `int`"
+  |         ^^^^^^^^^^ `Mask` has no `@repr`, so its values are `int`, which holds -2147483648 to 2147483647
+  |
+help: write `@repr("u32")` before `Mask` for 0 to 4294967295
+  = explain: run `enrang explain EN0412`
+
+error[EN0412]: constant evaluation failed: `Next` would be 2147483648, which does not fit `int`
+  --> tests/compile/EN0412/enum_value_beyond_int.fail.en:12:3
+   |
+12 |   Next, //~ EN0412 "`Next` would be 2147483648, which does not fit `int`"
+   |   ^^^^ `Last` has no `@repr`, so its values are `int`, which holds -2147483648 to 2147483647
+   |
+help: write `@repr("u32")` before `Last` for 0 to 4294967295
+   = explain: run `enrang explain EN0412`
+
+error: aborting due to 3 previous errors

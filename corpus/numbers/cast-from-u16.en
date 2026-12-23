@@ -1,0 +1,18 @@
+//! stdout: file
+const values: u16[] = [0, 1, 127, 255, 32767, 65535];
+for (const x of &values) { console.log(casts(*x)); }
+
+private function casts(x: u16): string {
+  let line = `${x}:`;
+  if (fits(x, 0, 127)) { line += ` i8 ${x as i8}`; }
+  if (fits(x, 0, 255)) { line += ` u8 ${x as u8}`; }
+  if (fits(x, 0, 32767)) { line += ` i16 ${x as i16}`; }
+  if (fits(x, 0, 65535)) { line += ` u16 ${x as u16}`; }
+  if (fits(x, 0, 65535)) { line += ` i32 ${x as i32}`; }
+  if (fits(x, 0, 65535)) { line += ` u32 ${x as u32}`; }
+  if (fits(x, 0, 65535)) { line += ` i64 ${x as i64}`; }
+  if (fits(x, 0, 65535)) { line += ` u64 ${x as u64}`; }
+  return line;
+}
+
+private function fits(x: u16, low: u16, high: u16): bool { return x >= low && x <= high; }

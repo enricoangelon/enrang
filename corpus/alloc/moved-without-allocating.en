@@ -1,0 +1,13 @@
+//! stdout: [1, 2, 3] ['fixed', 'lit']
+//! allocs: 2
+// Moving, returning and passing owned values copies no contents.
+const a = pass([1, 2, 3], 0);
+const b = new Holder { xs: a, name: "fixed" };
+const c = [b.name, "lit"];
+console.log(pass(b.xs, 5), c);
+
+private final class Holder {
+  public xs: i32[];
+  public name: string;
+}
+private function pass(xs: i32[], left: i32): i32[] { return left == 0 ? xs : pass(xs, left - 1); }

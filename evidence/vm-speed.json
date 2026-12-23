@@ -1,0 +1,10 @@
+{
+  "row": "vm64",
+  "programs": [
+    { "name": "calls", "statements": 18848087, "statements_per_second": 55453460, "vm_us": 339890, "native_o0_us": 7002, "native_us": 4169, "rust_o0_us": 5668, "ratio": 48.5 },
+    { "name": "sort", "statements": 92021218, "statements_per_second": 34627116, "vm_us": 2657490, "native_o0_us": 40944, "native_us": 15110, "rust_o0_us": 42077, "ratio": 64.9 },
+    { "name": "strings", "statements": 30022858, "statements_per_second": 20126474, "vm_us": 1491709, "native_o0_us": 23707, "native_us": 15736, "rust_o0_us": 6114, "ratio": 62.9 },
+    { "name": "trees", "statements": 10850583, "statements_per_second": 13039465, "vm_us": 832134, "native_o0_us": 15429, "native_us": 8303, "rust_o0_us": 2973, "ratio": 53.9 },
+    { "name": "closures", "statements": 15462093, "statements_per_second": 25491339, "vm_us": 606562, "native_o0_us": 5643, "native_us": 1867, "rust_o0_us": 1800, "ratio": 107.5 }
+  ]
+}

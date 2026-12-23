@@ -1,0 +1,25 @@
+// Binary trees made, walked and freed.
+let total = 0;
+for (let i = 0; i < 20; i++) { total += nodes(&grown(11)); }
+console.log(total);
+
+private class Tree {
+  public left: Box<Tree> | null = null;
+  public right: Box<Tree> | null = null;
+}
+
+private function grown(depth: int): Tree {
+  let tree = new Tree {};
+  if (depth > 0) {
+    tree.left = new Box(grown(depth - 1));
+    tree.right = new Box(grown(depth - 1));
+  }
+  return tree;
+}
+
+private function nodes(tree: &Tree): int {
+  let n = 1;
+  if (tree.left != null) { n += nodes(&tree.left); }
+  if (tree.right != null) { n += nodes(&tree.right); }
+  return n;
+}

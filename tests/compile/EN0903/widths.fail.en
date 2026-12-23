@@ -1,0 +1,10 @@
+public unsafe function f(x: u32, y: f64, s: &string): void {
+  let wide: u64;
+  asm(`nop`, { in: { rax: x } }); //~ EN0903 "`rax` can't hold a `u32`"
+  asm(`nop`, { in: { ax: x } }); //~ EN0903 "`ax` can't hold a `u32`"
+  asm(`nop`, { out: { eax: wide } }); //~ EN0903 "`eax` can't hold a `u64`"
+  asm(`nop`, { in: { rax: y } }); //~ EN0903 "`rax` can't hold a `f64`"
+  asm(`nop`, { in: { xmm0: x } }); //~ EN0903 "`xmm0` can't hold a `u32`"
+  asm(`nop`, { in: { rax: s } }); //~ EN0903 "a register can't hold a `&string`"
+  asm(`nop`, { in: { eax: x, al: 1 } }); //~ EN0903 "`al` is bound already"
+}

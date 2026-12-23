@@ -1,0 +1,10 @@
+outer(3);
+
+private function outer(n: i32): void {
+  inner(n - 1);
+  console.log("not reached");
+}
+private function inner(n: i32): void {
+  if (n > 0) { return inner(n - 1); }
+  panic(`n is ${n}`);
+}

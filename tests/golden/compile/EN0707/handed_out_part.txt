@@ -1,0 +1,21 @@
+$ enrang check tests/compile/EN0707/handed_out_part.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0707]: cannot borrow `lexer` as exclusive twice at the same time
+ --> tests/compile/EN0707/handed_out_part.fail.en:4:11
+  |
+3 | const a = lexer.next();
+  |           ----- first exclusive borrow, held by `a`
+4 | const b = lexer.next(); //~ EN0707
+  |           ^^^^^^^^^^^^ second exclusive borrow
+5 | console.log(a, b);
+  |             - `a` is used again here
+  |
+  = rule: a value has many shared borrows or one exclusive borrow, never both.
+  = note: `ByteLexer` counts as writing through `src`, because `next` returns a part of it as a writable reference
+help: if `ByteLexer` only reads `src`, declare `private src: readonly &Slice<u8>;`
+help: or, if callers only read what `next` returns, write `public next(): readonly &Slice<u8> | null`
+  = explain: run `enrang explain EN0707`
+
+error: aborting due to 1 previous error

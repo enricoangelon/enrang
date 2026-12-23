@@ -1,0 +1,7 @@
+//! stdout: 32761
+//! panic: "integer overflow: 182 * 181" at 5:3
+let xs: i16[] = [181, 182];
+for (const x of &xs) {
+  *x *= 181;
+  console.log(x);
+}

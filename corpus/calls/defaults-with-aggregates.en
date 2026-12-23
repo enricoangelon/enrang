@@ -1,0 +1,29 @@
+//! stdout: file
+// Each call leaves out a different tail, and the defaults read earlier parameters.
+console.log(draw("a"));
+console.log(draw("b", 5));
+console.log(draw("c", 5, new At { x: 1, y: 2 }));
+console.log(draw("d", 5, new At { x: 1, y: 2 }, [9, 9, 9]));
+console.log(draw("e", 5, new At { x: 1, y: 2 }, [9, 9, 9], "."));
+console.log(draw("f", 5, new At { x: 1, y: 2 }, [9, 9, 9], ".", 0.5));
+console.log(skip(1, null, 3), skip(1, 2), skip(1), skip(1, null, null, "z"), skip(1, 2, 3, "q"));
+
+private function draw(
+  name: &string,
+  size: i64 = 3,
+  at: At = new At { x: size, y: -size },
+  weights: i64[3] = [at.x, at.y, size * 10],
+  end: string = name.repeat(2),
+  scale: f64 = size as f64 / 2.0,
+): string {
+  return `${name} ${size} ${at} ${weights} ${end} ${scale}`;
+}
+
+private final class At {
+  public x: i64;
+  public y: i64;
+}
+
+private function skip(a: i64, b?: i64, c?: i64, d?: &string): string {
+  return `${a}${b ?? 0}${c ?? -1}${d ?? "-"}`;
+}

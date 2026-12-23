@@ -23,6 +23,8 @@ fn run_at(dir: &Path, args: &[&str], color: bool) -> Outcome {
         &mut Env {
             dir,
             stdin: &mut io::empty(),
+            live: false,
+            stdout_is_terminal: false,
         },
     )
 }
@@ -289,6 +291,8 @@ pub fn register(h: &mut Harness) {
             &mut Env {
                 dir: Path::new("."),
                 stdin: &mut Unreadable,
+                live: false,
+                stdout_is_terminal: false,
             },
         );
         assert_eq!(outcome.code, 1);

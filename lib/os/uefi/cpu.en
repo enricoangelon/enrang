@@ -1,4 +1,4 @@
-// SPEC 8.4, `cpu`: `os/uefi/cpu`. Signatures with explicit marks; bodies arrive at M4 (ARCHITECTURE 10).
+// SPEC 8.4, `cpu`: `os/uefi/cpu`. Signatures; bodies arrive with the target's backend.
 // Uniprocessor only: `pushfd; cli; ...; popfd`.
 public function withoutInterrupts(f: () => void): void { unreachable(); }
 

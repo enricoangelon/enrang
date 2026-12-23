@@ -1,4 +1,5 @@
 //! covers: H33
+//! stdout: [7]\n[1]
 const t: u8[] = [7];
 let o: u8[] = [];
 let c = new Copier(&t, &o);

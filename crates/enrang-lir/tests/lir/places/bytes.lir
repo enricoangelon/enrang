@@ -1,0 +1,11 @@
+; A long copy takes `rsi` and `rdi`, and a short one does not.
+fn bytes(v0, v1, v2) {
+  regs gggg
+b0:
+  copy [v0], [v1], 64
+  copy [v0], [v1], 65
+  v3 = load.q [v0]
+  store.q [v1], v3
+  filldyn v0, 0, v2
+  ret v2
+}

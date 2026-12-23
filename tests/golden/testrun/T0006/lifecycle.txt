@@ -1,0 +1,225 @@
+$ enrang test --ci
+[exit 1]
+[stdout]
+FAIL user.test.en
+  a user  FAILED
+  inline
+  inline, on lines  FAILED
+
+fail[T0006]: there is no snapshot of this value, and `--ci` writes none
+ --> user.test.en:6:10
+  |
+6 |   expect(new User("Ada", ["math", "engines"])).toMatchSnapshot();
+  |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ actual
+  |
+  = note: actual: User { name: 'Ada', tags: ['math', 'engines'] }
+  = note: ran on vm64, used N of 200000000 fuel
+help: accept the new value
+  |
+  | enrang test user.test.en -u
+help: rerun this test
+  |
+  | enrang test user.test.en -t "a user"
+  = explain: run `enrang explain T0006`
+
+fail[T0006]: the value is not the same as its snapshot
+  --> user.test.en:13:10
+   |
+13 |   expect(new User("Ada", ["a tag that is long", "and another one, as long"])).toMatchInlineSnapshot(raw`
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ actual
+   |
+   = note: difference, `-` the snapshot and `+` the value:
+           - old
+           + User {
+           +   name: 'Ada',
+           +   tags: ['a tag that is long', 'and another one, as long'],
+           + }
+   = note: ran on vm64, used N of 200000000 fuel
+help: accept the new value
+   |
+   | enrang test user.test.en -u
+help: rerun this test
+   |
+   | enrang test user.test.en -t "inline, on lines"
+   = explain: run `enrang explain T0006`
+
+Tests  2 failed, 1 passed, 3 total
+[stderr]
+$ enrang test
+[exit 1]
+[stdout]
+FAIL user.test.en
+  a user
+  inline
+  inline, on lines  FAILED
+
+fail[T0006]: the value is not the same as its snapshot
+  --> user.test.en:13:10
+   |
+13 |   expect(new User("Ada", ["a tag that is long", "and another one, as long"])).toMatchInlineSnapshot(raw`
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ actual
+   |
+   = note: difference, `-` the snapshot and `+` the value:
+           - old
+           + User {
+           +   name: 'Ada',
+           +   tags: ['a tag that is long', 'and another one, as long'],
+           + }
+   = note: ran on vm64, used N of 200000000 fuel
+help: accept the new value
+   |
+   | enrang test user.test.en -u
+help: rerun this test
+   |
+   | enrang test user.test.en -t "inline, on lines"
+   = explain: run `enrang explain T0006`
+
+Tests  1 failed, 2 passed, 3 total
+Time  N ms
+[stderr]
+$ cat __snapshots__/user.test.en.snap
+// enrang snapshots 1
+
+=== a user #1
+User { name: 'Ada', tags: ['math', 'engines'] }
+===
+
+=== a user #2
+'two words'
+===
+$ enrang test -u
+[exit 0]
+[stdout]
+PASS user.test.en
+  a user
+  inline
+  inline, on lines
+
+Tests  3 passed, 3 total
+Time  N ms
+[stderr]
+$ cat user.test.en
+private class User {
+  public constructor(public name: string, public tags: string[]) {}
+}
+
+test("a user", () => {
+  expect(new User("Ada", ["math", "engines"])).toMatchSnapshot();
+  expect(`two ${"words"}`).toMatchSnapshot();
+});
+
+test("inline", () => { expect([1, 2, 3]).toMatchInlineSnapshot(raw`[1, 2, 3]`); });
+
+test("inline, on lines", () => {
+  expect(new User("Ada", ["a tag that is long", "and another one, as long"])).toMatchInlineSnapshot(raw`
+    User {
+      name: 'Ada',
+      tags: ['a tag that is long', 'and another one, as long'],
+    }
+  `);
+});
+$ enrang test --ci
+[exit 0]
+[stdout]
+PASS user.test.en
+  a user
+  inline
+  inline, on lines
+
+Tests  3 passed, 3 total
+[stderr]
+$ cp changed user.test.en
+$ enrang test
+[exit 1]
+[stdout]
+FAIL user.test.en
+  a user  FAILED
+  inline  FAILED
+
+fail[T0006]: the value is not the same as its snapshot
+ --> user.test.en:6:10
+  |
+6 |   expect(new User("Ada", ["math", "poems"])).toMatchSnapshot();
+  |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ actual
+  |
+  = note: difference, `-` the snapshot and `+` the value:
+          - User { name: 'Ada', tags: ['math', 'engines'] }
+          + User { name: 'Ada', tags: ['math', 'poems'] }
+  = note: ran on vm64, used N of 200000000 fuel
+help: accept the new value
+  |
+  | enrang test user.test.en -u
+help: rerun this test
+  |
+  | enrang test user.test.en -t "a user"
+  = explain: run `enrang explain T0006`
+
+fail[T0006]: the value is not the same as its snapshot
+ --> user.test.en:9:31
+  |
+9 | test("inline", () => { expect([1, 2, 4]).toMatchInlineSnapshot(raw`[1, 2, 3]`); });
+  |                               ^^^^^^^^^ actual
+  |
+  = note: difference, `-` the snapshot and `+` the value:
+          - [1, 2, 3]
+          + [1, 2, 4]
+  = note: ran on vm64, used N of 200000000 fuel
+help: accept the new value
+  |
+  | enrang test user.test.en -u
+help: rerun this test
+  |
+  | enrang test user.test.en -t "inline"
+  = explain: run `enrang explain T0006`
+
+Tests  2 failed, 0 passed, 2 total
+Time  N ms
+[stderr]
+$ enrang test -u
+[exit 0]
+[stdout]
+PASS user.test.en
+  a user
+  inline
+
+Tests  2 passed, 2 total
+Time  N ms
+[stderr]
+$ cat __snapshots__/user.test.en.snap
+// enrang snapshots 1
+
+=== a user #1
+User { name: 'Ada', tags: ['math', 'poems'] }
+===
+$ cat user.test.en
+private class User {
+  public constructor(public name: string, public tags: string[]) {}
+}
+
+test("a user", () => {
+  expect(new User("Ada", ["math", "poems"])).toMatchSnapshot();
+});
+
+test("inline", () => { expect([1, 2, 4]).toMatchInlineSnapshot(raw`[1, 2, 4]`); });
+$ cp negated user.test.en
+$ enrang test --ci
+[exit 1]
+[stdout]
+FAIL user.test.en
+  a user  FAILED
+
+fail[T0006]: the value is the same as its snapshot
+ --> user.test.en:6:10
+  |
+6 |   expect(new User("Ada", ["math", "poems"])).not.toMatchSnapshot();
+  |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ actual
+  |
+  = note: actual: User { name: 'Ada', tags: ['math', 'poems'] }
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test user.test.en -t "a user"
+  = explain: run `enrang explain T0006`
+
+Tests  1 failed, 0 passed, 1 total
+[stderr]

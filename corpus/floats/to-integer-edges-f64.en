@@ -1,0 +1,58 @@
+//! stdout: file
+// The last value below each type's end, its first value, and what truncates into it.
+const i8Values: f64[] = [
+  127.99999999999999,
+  -128.0,
+  -127.99999999999999,
+  -128.5,
+  0.0,
+  -0.0,
+  1.9999,
+];
+for (const x of &i8Values) { console.log(x, i8Of(*x)); }
+const u8Values: f64[] = [255.99999999999997, -0.99999, 0.0, -0.0, 1.9999];
+for (const x of &u8Values) { console.log(x, u8Of(*x)); }
+const i16Values: f64[] = [
+  32767.999999999996,
+  -32768.0,
+  -32767.999999999996,
+  -32768.5,
+  0.0,
+  -0.0,
+  1.9999,
+];
+for (const x of &i16Values) { console.log(x, i16Of(*x)); }
+const u16Values: f64[] = [65535.99999999999, -0.99999, 0.0, -0.0, 1.9999];
+for (const x of &u16Values) { console.log(x, u16Of(*x)); }
+const i32Values: f64[] = [
+  2147483647.9999998,
+  -2147483648.0,
+  -2147483647.9999998,
+  -2147483648.5,
+  0.0,
+  -0.0,
+  1.9999,
+];
+for (const x of &i32Values) { console.log(x, i32Of(*x)); }
+const u32Values: f64[] = [4294967295.9999995, -0.99999, 0.0, -0.0, 1.9999];
+for (const x of &u32Values) { console.log(x, u32Of(*x)); }
+const i64Values: f64[] = [
+  9.223372036854775e18,
+  -9.223372036854776e18,
+  -9.223372036854775e18,
+  0.0,
+  -0.0,
+  1.9999,
+];
+for (const x of &i64Values) { console.log(x, i64Of(*x)); }
+const u64Values: f64[] = [1.844674407370955e19, -0.5, 0.0, -0.0, 1.9999];
+for (const x of &u64Values) { console.log(x, u64Of(*x)); }
+
+private function i8Of(x: f64): i8 { return x as i8; }
+private function u8Of(x: f64): u8 { return x as u8; }
+private function i16Of(x: f64): i16 { return x as i16; }
+private function u16Of(x: f64): u16 { return x as u16; }
+private function i32Of(x: f64): i32 { return x as i32; }
+private function u32Of(x: f64): u32 { return x as u32; }
+private function i64Of(x: f64): i64 { return x as i64; }
+private function u64Of(x: f64): u64 { return x as u64; }

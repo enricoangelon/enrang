@@ -1,3 +1,5 @@
+//! stdout: 16\n16 1
+//! differs: sizeOf<&T>
 let bytes: u8[] = [];
 let sink = new Sink(&bytes);
 console.log(sizeOf<Sink>());

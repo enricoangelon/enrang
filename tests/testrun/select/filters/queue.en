@@ -1,0 +1,7 @@
+public class Queue {
+  private items: i32[] = [];
+
+  public push(x: i32): void { this.items.push(x); }
+
+  public size(): isize { return this.items.length(); }
+}

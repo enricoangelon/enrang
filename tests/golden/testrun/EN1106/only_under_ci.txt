@@ -1,0 +1,17 @@
+$ enrang test --ci
+[exit 1]
+[stdout]
+FAIL a.test.en  NOT RUN
+
+Tests  1 failed, 0 passed, 1 total
+[stderr]
+error[EN1106]: `test.only` under `--ci`
+ --> a.test.en:1:11
+  |
+1 | test.only("this one", () => { expect(1).toBe(1); });
+  |           ^^^^^^^^^^ it would skip the other tests
+  |
+  = note: a change that keeps `test.only` would pass with most tests never run
+  = explain: run `enrang explain EN1106`
+
+error: aborting due to 1 previous error

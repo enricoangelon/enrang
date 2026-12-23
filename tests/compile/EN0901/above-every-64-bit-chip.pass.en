@@ -1,0 +1,11 @@
+import { cpu } from "core";
+
+if (cpu.has("popcnt")) {
+  unsafe { console.log(ones(7)); }
+}
+
+@requires("popcnt") private unsafe function ones(x: u32): u32 {
+  let r: u32;
+  asm(`popcnt eax, ecx`, { in: { ecx: x }, out: { eax: r } });
+  return r;
+}

@@ -1,0 +1,9 @@
+//! stdout: 0\n50\n100\n150\n200\n250
+//! panic: "integer overflow: 250 + 50" at 5:29
+let n: u8 = 250;
+let turns = 0;
+for (let i: u8 = 0; i <= n; i += 50) {
+  turns += 1;
+  if (turns == 5) { n = 255; }
+  console.log(i);
+}

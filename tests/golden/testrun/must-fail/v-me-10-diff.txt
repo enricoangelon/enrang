@@ -1,0 +1,24 @@
+$ enrang test --ci v-me-10-diff.test.en
+[exit 1]
+[stdout]
+FAIL v-me-10-diff.test.en
+  greet  FAILED
+
+fail[T0001]: `toBe` found different values
+ --> v-me-10-diff.test.en:1:30
+  |
+1 | test("greet", () => { expect(greet()).toBe("hi Ada"); });
+  |                              ^^^^^^^ actual
+  |                                            -------- expected
+  |
+  = note: difference:
+          - 'hi Ada'   expected
+          + 'hi Ada '   actual
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test v-me-10-diff.test.en -t "greet"
+  = explain: run `enrang explain T0001`
+
+Tests  1 failed, 0 passed, 1 total
+[stderr]

@@ -1,0 +1,11 @@
+//! fault: aliasing
+let x: i64 = 1;
+unsafe {
+  const p = &x as *i64;
+  console.log(both(Slice<i64>.fromRaw(p, 1), &*p));
+}
+
+private function both(let a: &Slice<i64>, b: &i64): i64 {
+  a[0] = 5;
+  return *b;
+}

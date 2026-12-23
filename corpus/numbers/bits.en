@@ -1,0 +1,16 @@
+//! stdout: file
+const one: u8 = 1;
+const zero: u32 = 0;
+const forty: i32 = 40;
+const none: i64 = 0;
+console.log(one.leadingZeros(), zero.leadingZeros(), forty.trailingZeros(), none.trailingZeros());
+const ones: u16 = 255;
+const minus: i32 = -1;
+console.log(ones.countOnes(), minus.countOnes());
+const edge: u8 = 0x81;
+console.log(edge.rotateLeft(1), edge.rotateRight(1));
+const word: u32 = 0x12345678;
+console.log(word.swapBytes().hex(), word.hex(), one.hex());
+console.log(12 & 10, 12 | 10, 12 ^ 10, ~12);
+const low: u8 = 12;
+console.log(~low);

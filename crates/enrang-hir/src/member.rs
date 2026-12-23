@@ -400,6 +400,22 @@ impl Tcx {
         Some(self.intern_list(&args))
     }
 
+    /// What `params` stand for when each of `pats` is the type of `tys` beside it, a
+    /// sealed bound checked as [`Tcx::match_extend`] checks it; `None` for a parameter
+    /// no pattern names. Not at all when they do not match.
+    pub fn match_types(
+        &self,
+        params: &[ParamId],
+        pats: &[Ty],
+        tys: &[Ty],
+    ) -> Option<Vec<Option<Ty>>> {
+        let mut binding = vec![None; params.len()];
+        let matched = pats.len() == tys.len()
+            && (pats.iter().zip(tys))
+                .all(|(&p, &t)| self.match_pattern(p, t, params, &mut binding));
+        matched.then_some(binding)
+    }
+
     fn match_pattern(
         &self,
         pat: Ty,
@@ -464,11 +480,44 @@ impl Tcx {
         })
     }
 
+    /// Whether code of module `from`, in the body of the class or enum `here`, sees a
+    /// member of `declared` with visibility `vis`: a `private` one inside the body of
+    /// `declared` only, a `protected` one inside `declared` and its subclasses (A:896).
+    /// The library is one body of code: its layers' `extend` blocks fill `string` and
+    /// `T[]` of a layer below.
+    pub fn sees(&self, vis: Vis, declared: AdtId, from: ModuleId, here: Option<AdtId>) -> bool {
+        let library = |m| self.module(m).library;
+        if library(from) && library(self.def(self.adt(declared).def).module) {
+            return true;
+        }
+        match vis {
+            Vis::Public => true,
+            Vis::Private => here == Some(declared),
+            Vis::Protected => {
+                let mut cur = here;
+                for _ in 0..=self.adts().count() {
+                    match cur {
+                        None => return false,
+                        Some(c) if c == declared => return true,
+                        Some(c) => {
+                            let base = self.adt(c).as_class().and_then(|class| class.base);
+                            cur = match base.map(|b| self.kind(b)) {
+                                Some(TyKind::Adt(b, _)) => Some(b),
+                                _ => None,
+                            };
+                        }
+                    }
+                }
+                false
+            }
+        }
+    }
+
     /// The compiler's implementer table of a sealed interface (SPEC 4.4): `__Int`
     /// the ten integers, `__Float` `f32 f64`, `AtomicValue` `u8 u16 u32 usize i32
     /// bool` (S:1586), `AtomicBits` `u16 u32 usize i32` (S:1593), `VolatileValue`
     /// `u8 u16 u32 i8 i16 i32 usize isize bool`, raw pointers, and `u64 i64` on
-    /// `x86_64-*` (S:1226). A type parameter meets one it is bounded by.
+    /// a 64-bit target (S:1226). A type parameter meets one it is bounded by.
     pub fn sealed_implements(&self, item: LangItem, t: Ty) -> bool {
         use IntTy::*;
         match self.kind(t) {
@@ -491,7 +540,7 @@ impl Tcx {
                     TyKind::Int(U8 | U16 | U32 | I8 | I16 | I32 | Usize | Isize)
                     | TyKind::Bool
                     | TyKind::Raw(_) => true,
-                    TyKind::Int(U64 | I64) => self.target().name.starts_with("x86_64-"),
+                    TyKind::Int(U64 | I64) => self.target().layout.ptr_bytes == 8,
                     _ => false,
                 },
                 _ => false,

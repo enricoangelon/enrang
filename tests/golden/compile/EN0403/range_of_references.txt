@@ -1,0 +1,14 @@
+$ enrang check tests/compile/EN0403/range_of_references.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0403]: `..` needs integers, found `&int`
+ --> tests/compile/EN0403/range_of_references.fail.en:2:19
+  |
+2 |   for (const i of a..b) { //~ EN0403
+  |                   ^ this is `&int`
+  |
+help: read the number each points at, with `*`
+  = explain: run `enrang explain EN0403`
+
+error: aborting due to 1 previous error

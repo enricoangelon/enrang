@@ -1,0 +1,13 @@
+//! stdout: file
+const xs = [say(1), ...many(2), say(4), ...many(5)];
+console.log(xs);
+
+private function say(x: i64): i64 {
+  console.log("one", x);
+  return x;
+}
+
+private function many(x: i64): i64[] {
+  console.log("many", x);
+  return [x, x + 1];
+}

@@ -1,0 +1,10 @@
+//! stdout: file
+//! panic: "conversion out of range: 256 as u8" at 10:13
+// A float truncates toward zero, and only what is left must fit.
+const values: f64[] = [3.99, -3.99, -0.5, 255.9];
+console.log(values[0] as i32);
+console.log(values[1] as i32);
+console.log(values[2] as u8);
+console.log(values[3] as u8);
+console.log(256.0 as f64 as i32);
+console.log((values[3] + 0.1) as u8);

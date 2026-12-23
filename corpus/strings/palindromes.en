@@ -1,0 +1,11 @@
+//! stdout: true\nfalse\ntrue\ntrue
+for (const s of ["level", "abca", "", "àbà"]) {
+  console.log(isPalindrome(&s));
+}
+
+private function isPalindrome(s: &string): bool {
+  const letters = s.split("");
+  let back = letters.clone();
+  back.reverse();
+  return back.join("") == letters.join("");
+}

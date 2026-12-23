@@ -10,7 +10,7 @@ use enrang_diag::{DiagCtx, Diagnostic};
 use enrang_hir::{self as hir, ExprId, FactId, ParamEnv, PathStep, TopVar, Ty, TyKind};
 use enrang_mir::{
     Block, BlockId, Body, BodyNames, BodyOwner, Local, LocalDecl, LocalKind, MirFact, MirRecord,
-    Operand, Place, Point, Proj, RegionId, Rvalue, Statement, StatementKind, Terminator,
+    Operand, PhaseMeta, Place, Point, Proj, RegionId, Rvalue, Statement, StatementKind, Terminator,
     TerminatorKind, UnsafeKind, UnsafeRegion,
 };
 
@@ -37,6 +37,8 @@ pub struct Builder<'a> {
     pub hidden: BTreeMap<TopVar, Local>,
     /// The fact each narrowed case projection was made from (c.4, c.20).
     pub facts_of: BTreeMap<Place, FactId>,
+    /// The span of each `x!`, by the case place its tag check tests.
+    pub asserted: BTreeMap<Place, Span>,
     /// The points of hidden-argument records, by index in the HIR's records.
     pub record_points: BTreeMap<usize, Point>,
     /// The payload place of an optional call's base, already evaluated and
@@ -52,6 +54,18 @@ pub struct Builder<'a> {
     /// The temporaries that have had a value: a temporary is created when it first
     /// gets one, which is when its scope entry takes its place (S 5.7 D2).
     pub valued: std::collections::BTreeSet<Local>,
+    /// The number of `hir`'s first arrow among the body's: those of a class's
+    /// initialisers come after the ones its constructor writes.
+    pub arrows_from: u32,
+    /// The narrowing of the class's initialisers, by their own facts' numbers.
+    inits: PhaseMeta,
+}
+
+/// A body whose lowering waits while a class's initialisers are lowered into it.
+pub(crate) struct Waiting<'a> {
+    hir: &'a hir::Body,
+    locals: BTreeMap<hir::LocalId, Local>,
+    arrows_from: u32,
 }
 
 impl<'a> Builder<'a> {
@@ -80,11 +94,14 @@ impl<'a> Builder<'a> {
             },
             hidden: BTreeMap::new(),
             facts_of: BTreeMap::new(),
+            asserted: BTreeMap::new(),
             record_points: BTreeMap::new(),
             payloads: BTreeMap::new(),
             borrow_check: None,
             destructure: None,
             valued: std::collections::BTreeSet::new(),
+            arrows_from: 0,
+            inits: PhaseMeta::default(),
         };
         // The statements' `args` (SPEC 7) holds its value from the entry on, as
         // a parameter does: their one argument.
@@ -112,9 +129,7 @@ impl<'a> Builder<'a> {
             b.body.meta.defaults_count = Some(l);
         }
         b.body.arg_count = b.body.locals.len() as u32 - 1;
-        let unsafe_body =
-            def.is_some_and(|d| sig.is_some_and(|s| s.unsafety) || tcx.def(d).attrs.naked);
-        if unsafe_body {
+        if def.is_some_and(|d| tcx.is_unsafe_fn(d)) {
             b.region = Some(b.body.unsafe_regions.push(UnsafeRegion {
                 kind: UnsafeKind::WholeBody,
                 parent: None,
@@ -167,25 +182,40 @@ impl<'a> Builder<'a> {
         b.body
     }
 
-    /// Falling off the end: `Ok {}` in a `Result<void, E>` body (A:946), then the
-    /// exits of every scope and `return`.
+    /// Falling off the end: the value of [`Builder::void_ok`], then the exits of every
+    /// scope and `return`. A body that must give a value never does (EN0427), as after
+    /// a `while (true)`: its end is `unreachable`.
     fn fall_off_end(&mut self, end: Span) {
+        if self.no_end() {
+            return self.terminate(TerminatorKind::Unreachable, end);
+        }
         self.return_void_ok(end);
         self.exit(ExitTarget::Return, end);
     }
 
-    /// `_0 = Result::Ok {}` when the body returns `Result<void, E>` (A:946), as
-    /// falling off its end or `return;` makes it; nothing otherwise.
+    /// Whether the body must give a value, so that its end is never reached.
+    pub(crate) fn no_end(&self) -> bool {
+        self.body.ret_ty() != self.cx.tcx.common().void && self.void_ok().is_none()
+    }
+
+    /// Sets `_0` as falling off the body's end or `return;` does, when that makes a
+    /// value ([`Builder::void_ok`]).
     pub(crate) fn return_void_ok(&mut self, span: Span) {
         if let Some(ok) = self.void_ok() {
             self.assign(Place::local(Local::RETURN), ok, span);
         }
     }
 
-    /// `Result::Ok {}` when the body returns `Result<void, E>`.
+    /// What a body that ends with no value returns: `Result::Ok {}` when it returns
+    /// `Result<void, E>` (A:946), and the exit status 0 among a program's statements
+    /// (S:1160).
     pub(crate) fn void_ok(&self) -> Option<Rvalue> {
         let tcx = self.cx.tcx;
         let ret = self.body.ret_ty();
+        if let enrang_mir::BodyOwner::Statements(_) = self.body.owner {
+            let zero = Operand::constant(hir::ConstValue::Int(0, ret), ret);
+            return Some(Rvalue::Use(zero));
+        }
         let TyKind::Adt(adt, args) = tcx.kind(ret) else {
             return None;
         };
@@ -207,9 +237,62 @@ impl<'a> Builder<'a> {
         })
     }
 
+    /// The number arrow `a` of `hir` has in the body.
+    pub(crate) fn arrow_id(&self, a: hir::ArrowId) -> hir::ArrowId {
+        hir::ArrowId(self.arrows_from + a.0)
+    }
+
+    /// Turns to a class's initialisers `inits`, before any other expression of the
+    /// body; [`Builder::leave_inits`] turns back.
+    pub(crate) fn enter_inits(&mut self, inits: &'a hir::Body) -> Waiting<'a> {
+        let arrows_from = self.hir.arrows.len() as u32;
+        Waiting {
+            hir: std::mem::replace(&mut self.hir, inits),
+            locals: std::mem::take(&mut self.locals),
+            arrows_from: std::mem::replace(&mut self.arrows_from, arrows_from),
+        }
+    }
+
+    /// Ends the initialisers' lowering: what is known by a number or an expression of
+    /// theirs would be another's in the body.
+    pub(crate) fn leave_inits(&mut self, body: Waiting<'a>) {
+        self.narrowing();
+        self.inits = std::mem::take(&mut self.body.meta);
+        self.body.meta.defaults_count = self.inits.defaults_count;
+        self.expr_points.clear();
+        self.facts_of.clear();
+        self.record_points.clear();
+        self.hir = body.hir;
+        self.locals = body.locals;
+        self.arrows_from = body.arrows_from;
+    }
+
     /// The facts rooted at MIR locals, the records at their points (plan c.20), the
     /// names of the ADTs the body names.
     pub fn finish(&mut self) {
+        self.narrowing();
+        let inits = std::mem::take(&mut self.inits);
+        let meta = &mut self.body.meta;
+        let from = meta.facts.len() as u32;
+        let id = |f: FactId| FactId(from + f.0);
+        for fact in inits.facts {
+            meta.facts.push(fact);
+        }
+        let records = inits.records.into_iter();
+        (meta.records).extend(records.map(|r| MirRecord {
+            fact: id(r.fact),
+            ..r
+        }));
+        let uses = inits.narrowed_uses.into_iter();
+        meta.narrowed_uses.extend(uses.map(|(f, at)| (id(f), at)));
+        let tests = inits.fact_tests.into_iter();
+        meta.fact_tests.extend(tests.map(|(f, bb)| (id(f), bb)));
+        meta.assign_values.extend(inits.assign_values);
+        self.body.names = BodyNames::collect(self.cx.tcx, &self.body);
+    }
+
+    /// The narrowing of what `hir` holds.
+    fn narrowing(&mut self) {
         for f in self.hir.facts.iter() {
             let place = self.local_place(f.path.root);
             let mut steps: Vec<PathStep> = self
@@ -250,7 +333,6 @@ impl<'a> Builder<'a> {
                 span: r.span,
             });
         }
-        self.body.names = BodyNames::collect(self.cx.tcx, &self.body);
     }
 
     fn declare(&mut self, l: hir::LocalId, kind: LocalKind) -> Local {

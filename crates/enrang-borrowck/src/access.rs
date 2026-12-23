@@ -245,9 +245,14 @@ pub fn check(
     // One report per mistake (A:1270): a conflict of one loan inside the span of
     // another of the same loan and code is the same mistake, as an index's
     // bounds read `data[0]` inside the borrow `&data[0]`; the outer one stays.
+    // So is a read inside a second exclusive borrow, whatever its code, as the
+    // bounds read of `mem.swap(&xs[0], &xs[1])`'s second argument.
+    let same = |g: &BorrowConflict, f: &BorrowConflict| {
+        g.code == f.code || (g.access.kind == AccessKind::ExclusiveBorrow && f.code == Code::EN0708)
+    };
     let inner = |f: &(LoanId, Span, u8, BorrowConflict)| {
         found.iter().any(|g| {
-            g.0 == f.0 && g.3.code == f.3.code && g.1 != f.1 && g.1.lo <= f.1.lo && f.1.hi <= g.1.hi
+            g.0 == f.0 && same(&g.3, &f.3) && g.1 != f.1 && g.1.lo <= f.1.lo && f.1.hi <= g.1.hi
         })
     };
     let keep: Vec<bool> = found.iter().map(|f| !inner(f)).collect();
@@ -431,7 +436,7 @@ fn accesses(
                         Rvalue::Aggregate(_, ops) => {
                             out.extend(ops.iter().filter_map(|o| op_acc(o, span)))
                         }
-                        Rvalue::Ref { place, origin } => {
+                        Rvalue::Ref { place, origin, .. } => {
                             let own = cx.loans.at(at).find(|(_, l)| l.kind == LoanKind::Site);
                             let excl = own.is_some_and(|(id, _)| modes.exclusive(id));
                             let kind = match excl {
@@ -583,6 +588,7 @@ fn compound_target(cx: &BodyCx, op: &Operand) -> Option<(Place, Option<LoanId>)>
                     Rvalue::Ref {
                         place,
                         origin: BorrowOrigin::CompoundTarget,
+                        ..
                     },
             } = &st.kind
                 && *dest == Place::local(l)

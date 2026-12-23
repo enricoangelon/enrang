@@ -1,0 +1,23 @@
+$ enrang check tests/compile/EN0616/default_of_let_parameter.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0616]: cannot change a string literal
+ --> tests/compile/EN0616/default_of_let_parameter.fail.en:5:3
+  |
+5 |   *p += "!"; //~ EN0616
+  |   ^^^^^^^^^ written here
+  |
+help: copy it first: `.toString()`
+  = explain: run `enrang explain EN0616`
+
+error[EN0616]: `fixed` returns a string that may be a part, so it can't grow
+ --> tests/compile/EN0616/default_of_let_parameter.fail.en:9:3
+  |
+9 |   *p += "!"; //~ EN0616 "`fixed` returns a string that may be a part, so it can't grow"
+  |   ^^^^^^^^^ written here
+  |
+help: copy it first: `.toString()`
+  = explain: run `enrang explain EN0616`
+
+error: aborting due to 2 previous errors

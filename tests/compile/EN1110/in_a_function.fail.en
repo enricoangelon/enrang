@@ -1,0 +1,4 @@
+private function f(): void {
+  test("in", () => {}); //~ EN1110 "`test` inside a function"
+  describe("in", () => {}); //~ EN1110
+}

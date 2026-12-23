@@ -1,0 +1,18 @@
+fn compare(v0, v1, v2, v3) {
+  regs ggxxggggg
+b0:
+  br.l.d v0, v1 ? b1 : b5
+b1:
+  br.ae.q v0, 9 ? b2 : b5
+b2:
+  fbr.lt.d v2, v3 ? b3 : b5
+b3:
+  fbr.eq.s v2, v3 ? b5 : b4
+b4:
+  v8 = set.a.w v0, v1
+  guard.a.w v0, v1 !0
+  ret v8
+b5:
+  trap
+site 0: @s0()
+}

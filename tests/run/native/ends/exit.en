@@ -1,0 +1,4 @@
+import { os } from "os";
+
+console.log("leaving");
+os.exit(3);

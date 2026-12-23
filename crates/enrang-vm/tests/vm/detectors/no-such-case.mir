@@ -1,0 +1,14 @@
+//! vm: fault invalid value
+enum Color { Red, Green }
+fn main() -> int {
+  let _1: int temp;
+  let _2: *int temp;
+  let _3: *Color temp;
+  bb0: {
+    _1 = const 9: int;
+    _2 = addr_of _1;
+    _3 = cast(raw_to_raw, copy _2, *Color);
+    _0 = discriminant(*_3); //~
+    return;
+  }
+}

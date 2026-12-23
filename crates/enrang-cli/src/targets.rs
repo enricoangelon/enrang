@@ -1,13 +1,14 @@
 //! `enrang targets [--evidence]` (ARCHITECTURE 11).
 
-use enrang_diag::{CURRENT_MILESTONE, did_you_mean, shown};
+use enrang_diag::{did_you_mean, shown};
 use enrang_target::{
     Arch, CPU_ALIASES, CpuAlias, CpuLevel, FeatureSet, LongMode, OsLayer, OutputFormat, TargetOpts,
     TargetSpec, all_targets, resolve,
 };
 
-use crate::commands::{LATER, TARGETS};
+use crate::commands::TARGETS;
 use crate::evidence;
+use crate::native::arrives;
 use crate::outcome::Outcome;
 use crate::report::complaint;
 use crate::table::table;
@@ -46,16 +47,15 @@ fn listing() -> String {
     )
 }
 
-/// What the tables are worth today: nothing can be built for a target until `build`
-/// arrives.
+/// What can be built today, and when the rest can.
 fn closing() -> String {
-    match LATER.iter().find(|command| command.name == "build") {
-        Some(build) => format!(
-            "These are design tables. This is milestone {CURRENT_MILESTONE}, and `enrang build` arrives with milestone {},\nso nothing can be built for any target yet.\n",
-            build.since
-        ),
-        None => "These are design tables.\n".to_owned(),
-    }
+    let later: Vec<String> = (all_targets().iter())
+        .filter_map(|name| Some(format!("{name} with {}", arrives(name)?.0)))
+        .collect();
+    format!(
+        "`enrang build` makes programs for x86_64-linux today, and `enrang run --vm` has vm64 and vm32.\nTo come: {}.\n",
+        later.join(", ")
+    )
 }
 
 fn row(cells: &[&str]) -> Vec<String> {

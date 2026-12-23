@@ -654,6 +654,40 @@ pub(crate) fn rejects_body_type(sema: &mut Sema, ty: Ty, t: &ast::TypeExpr, form
     rejected
 }
 
+/// An array or object literal at `span` that made its own type `ty`: EN0701 for a
+/// reference or a borrowing value in it, EN1006 or EN0401 for an interface or a
+/// view by value. What an element holds deeper is reported where that was made.
+pub(crate) fn check_literal(sema: &mut Sema, ty: Ty, span: Span) {
+    let tcx = &*sema.tcx;
+    let (container, parts) = match tcx.kind(ty) {
+        TyKind::Array(e) => (Container::Array, vec![e]),
+        TyKind::Object(shape) => {
+            let shape = tcx.shape(shape);
+            let fields = shape.fields.iter().map(|&(_, f)| f);
+            (Container::Object, fields.collect())
+        }
+        _ => return,
+    };
+    for part in parts {
+        let tcx = &*sema.tcx;
+        let bare = match tcx.kind(part) {
+            TyKind::Nullable(inner) => inner,
+            _ => part,
+        };
+        let held = match tcx.kind(bare) {
+            TyKind::Ref(_) | TyKind::Slice(_) | TyKind::Closure(_) => true,
+            TyKind::Adt(..) | TyKind::Tuple(_) => {
+                tcx.is_borrowing(bare) || tcx.is_interface_ty(bare)
+            }
+            _ => tcx.is_interface_ty(bare),
+        };
+        if held && value_pos(sema, &container, part, None, span) {
+            sema.refused.extend([ty, part]);
+            return;
+        }
+    }
+}
+
 /// Whether `e` only carries a type written elsewhere, whose own position reports
 /// it: a local, a static, a field, a cast (through `&`, `*`, a narrowed payload),
 /// or a call whose declared result names no type parameter. A literal, a generic
@@ -761,7 +795,11 @@ fn two_word(sema: &mut Sema, ty: Ty, t: Option<&ast::TypeExpr>, span: Span, para
 /// a type holding one deeper is not checked here.
 fn inferred_local(sema: &mut Sema, ty: Ty, span: Span) {
     let tcx = &*sema.tcx;
-    if tcx.references_error(ty) || tcx.has_infer(ty) {
+    let refused = &sema.refused;
+    if tcx.references_error(ty)
+        || tcx.has_infer(ty)
+        || tcx.any_ty(ty, &mut |_, t| refused.contains(&t))
+    {
         return;
     }
     if iface_by_value(tcx, ty) {
@@ -774,13 +812,39 @@ fn inferred_local(sema: &mut Sema, ty: Ty, span: Span) {
     // type was made (a call or a `new`, which 4A records), so it is not one more
     // written argument here.
     let written = sema.views.written.len();
-    let reported = inner(sema, ty, None, span);
+    unwritten(sema, ty, span);
     sema.views.written.truncate(written);
-    if reported {
+}
+
+/// A type nothing wrote, at `span`: the value positions inside it, and no view at its
+/// top.
+fn unwritten(sema: &mut Sema, ty: Ty, span: Span) {
+    if !inner(sema, ty, None, span) && view_of(sema, ty).is_some() {
+        report_view(sema, ty, span);
+    }
+}
+
+/// A type in stored code (`passes/stored.rs`): what a local's must keep to, wherever
+/// in it an interface stands by value, and the interfaces a table can't serve.
+pub(crate) fn stored_type(sema: &mut Sema, ty: Ty, span: Span) {
+    if iface_by_value(sema.tcx, ty) {
+        return report_iface(sema, ty, span, Pos::Local.place(), None);
+    }
+    unwritten(sema, ty, span);
+    two_word(sema, ty, None, span, true);
+}
+
+/// The same of a type argument in stored code, which may be a view or, `iface` says, an
+/// interface: its parameter stands behind `&` or in a `Box`.
+pub(crate) fn stored_argument(sema: &mut Sema, ty: Ty, iface: bool, span: Span) {
+    if iface && sema.tcx.is_interface_ty(ty) {
         return;
     }
-    if view_of(sema, ty).is_some() {
-        report_view(sema, ty, span);
+    match view_of(sema, ty) {
+        Some(_) => {
+            inner(sema, ty, None, span);
+        }
+        None => stored_type(sema, ty, span),
     }
 }
 
@@ -989,6 +1053,8 @@ enum Offender {
     Ref,
     Class,
     Tuple,
+    /// A closure, which holds references to the variables it uses.
+    Closure,
     /// Something deeper inside `e` that no constructor of it holds directly.
     Deeper,
 }
@@ -1021,7 +1087,7 @@ fn value_pos(
     };
     let offender = match tcx.kind(bare) {
         TyKind::Ref(_) => Some(Offender::Ref),
-        TyKind::Closure(_) => return false,
+        TyKind::Closure(_) => Some(Offender::Closure),
         TyKind::Adt(..) if tcx.is_borrowing(bare) => Some(Offender::Class),
         TyKind::Tuple(_) if tcx.is_borrowing(bare) => Some(Offender::Tuple),
         _ => None,
@@ -1079,7 +1145,7 @@ fn report_held(
             "a tuple with a reference part".to_owned(),
             TUPLE_RULE,
         ),
-        Offender::Deeper => (
+        Offender::Closure | Offender::Deeper => (
             format!(
                 "{noun} can't hold {} `{shown}`, because `{shown}` holds a reference",
                 article(&shown)
@@ -1142,11 +1208,7 @@ fn own_help(sema: &Sema, ty: Ty) -> Option<String> {
         },
         _ => return None,
     };
-    let vis = match vis {
-        Vis::Public => "public",
-        Vis::Private => "private",
-        Vis::Protected => "protected",
-    };
+    let vis = vis.word();
     Some(format!(
         "own the data: `{vis} {name}: {};`",
         tcx.ty_string(owned)
@@ -1251,11 +1313,7 @@ fn top_field(sema: &mut Sema, ty: Ty, span: Span, pos: Pos) -> bool {
         && is_ref_field(sema, ty)
     {
         let readonly = if readonly { "readonly " } else { "" };
-        let vis = match vis {
-            Vis::Public => "public",
-            Vis::Protected => "protected",
-            Vis::Private => "private",
-        };
+        let vis = vis.word();
         let written = sema.tcx.map().text(span).to_owned();
         sema.emit(
             Diagnostic::new(

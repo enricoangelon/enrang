@@ -1,0 +1,8 @@
+//! stdout: file
+// Lines far longer than a pipe's buffer, and one print of many pieces.
+const block = "0123456789abcdef".repeat(4096);
+console.log(block);
+let xs: i32[] = [];
+for (let i = 0; i < 3000; i++) { xs.push(i * 7919 % 10007); }
+console.log(xs);
+console.log(block.length(), xs.length());

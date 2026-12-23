@@ -1,0 +1,15 @@
+[
+  {
+    "class": "C2",
+    "level": "x86-64",
+    "proof": "the corpus ran as it does in the VM, 2532 cases on 12th Gen Intel(R) Core(TM) i5-12400F",
+    "commit": "ae217221c9bfcaf8986e749942ef84d94814a3d1"
+  },
+  {
+    "class": "C4",
+    "level": "x86-64",
+    "family": "Newer",
+    "proof": "the same run, under Linux",
+    "commit": "ae217221c9bfcaf8986e749942ef84d94814a3d1"
+  }
+]

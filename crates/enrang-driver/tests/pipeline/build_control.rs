@@ -472,7 +472,7 @@ fn coalesce_chain(h: &mut Harness) {
                         unreachable!()
                     };
                     // The user of the payload's place emits its run (c.5).
-                    let at = lower_non_null(b, x);
+                    let at = lower_non_null(b, x, e.span);
                     b.guard(at, e.span);
                     b.assign(ret(), Rvalue::Use(Operand::Copy(at)), e.span);
                 },
@@ -624,8 +624,9 @@ fn for_of(h: &mut Harness) {
             let p = fun("", "xs: string[]): void", "  for (const x of xs) {}");
             let (body, text) = drive_for(&p, "f");
             has(&text, "#iter");
-            has(&text, "= move _2[_");
-            has(&text, "drop(_2);");
+            // An iterator holds what is left, so an early end drops each element once.
+            has(&text, "ArrayIntoIter<string>::from(move _2)");
+            has(&text, "drop(_3);");
             assert!(body.meta.loops.is_empty());
         },
     );
@@ -804,8 +805,8 @@ fn closures(h: &mut Harness) {
                 tcx: &p.tcx,
                 program: &p.program,
             };
-            let owner = p.body("f").owner;
-            let body = build_arrow_body(&cx, owner, hir::ArrowId(0));
+            let f = p.body("f");
+            let body = build_arrow_body(&cx, f.owner, &f, 0, hir::ArrowId(0));
             verify(&p.tcx, &body).expect("verified");
             let text = print_body(&p.tcx, &body);
             assert_eq!(body.arg_count, 2);

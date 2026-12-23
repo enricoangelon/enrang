@@ -1,0 +1,7 @@
+//! stdout: file
+console.log(pick<int>()(&3), pick<string>()(&"s"), pick<bool>()(&true));
+private function show<T extends Display>(x: &T): string { return `<${x}>`; }
+private function pick<T extends Display>(): fn(x: &T) => string {
+  const all: &Slice<fn(x: &T) => string> = &[show];
+  return all[0];
+}

@@ -1,0 +1,23 @@
+$ enrang check tests/compile/EN1110/in_a_function.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN1110]: `test` inside a function
+ --> tests/compile/EN1110/in_a_function.fail.en:2:3
+  |
+2 |   test("in", () => {}); //~ EN1110 "`test` inside a function"
+  |   ^^^^ a test is declared here
+  |
+help: declare it at the top level of the module's `*.test.en` file, or in a `describe`
+  = explain: run `enrang explain EN1110`
+
+error[EN1110]: `describe` inside a function
+ --> tests/compile/EN1110/in_a_function.fail.en:3:3
+  |
+3 |   describe("in", () => {}); //~ EN1110
+  |   ^^^^^^^^ a test is declared here
+  |
+help: declare it at the top level of the module's `*.test.en` file, or in a `describe`
+  = explain: run `enrang explain EN1110`
+
+error: aborting due to 2 previous errors

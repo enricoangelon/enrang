@@ -1,0 +1,14 @@
+$ enrang check tests/compile/EN0414/method.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0414]: `Chain.wrap` calls itself with ever larger types
+ --> tests/compile/EN0414/method.fail.en:8:5
+  |
+8 |     next.wrap(); //~ EN0414 "`Chain.wrap` calls itself with ever larger types"
+  |     ^^^^^^^^^^^ each call needs a new copy
+  |
+  = note: it is copied for `int`, then `int[]`, then `int[][]`, and so on: one copy for each set of type arguments, at most 64 deep
+  = explain: run `enrang explain EN0414`
+
+error: aborting due to 1 previous error

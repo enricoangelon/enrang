@@ -1,52 +1,72 @@
 // rpn.en: a reverse Polish calculator, using enums, `match`, `Result` and `?`.
-// Errors are ordinary values. `?` hands one to the caller, and drops still run on the way out.
+// Errors are ordinary values. `?` hands one to the caller, and destructors still run on the way out.
 // Run it with `enrang run rpn.en`.
 
-enum Op { Push(i64), Add, Sub, Mul, Div }
+private enum Op {
+  Push { n: i64 },
+  Add,
+  Sub,
+  Mul,
+  Div,
+}
 
-function parse(word: &string): Result<Op, string> {
+private function parse(word: &string): Result<Op> {
   if (word == "+") { return Ok(Op.Add); }
   if (word == "-") { return Ok(Op.Sub); }
   if (word == "*") { return Ok(Op.Mul); }
   if (word == "/") { return Ok(Op.Div); }
   const n = word.parseInt();
   if (n == null) { return Err(`unknown word: ${word}`); }
-  return Ok(Op.Push(n));                      // past the check, `n` is narrowed to i64
+  return Ok(Op.Push { n });  // past the check, `n` is an i64
 }
 
-function pop(stack: &mut i64[]): Result<i64, string> {
+private function pop(stack: &i64[]): Result<i64> {
   const top = stack.pop();
   if (top == null) { return Err("stack underflow"); }
   return Ok(top);
 }
 
-function calc(line: &string): Result<i64, string> {
+private function calc(line: &string): Result<i64> {
   let stack: i64[] = [];
-  for (const word of line.split(" ")) {       // `split` returns owned strings, and the loop takes them
-    match (parse(word)?) {
-      Op.Push(n) => stack.push(n),
-      Op.Add => { const b = pop(&mut stack)?; const a = pop(&mut stack)?; stack.push(a + b); },
-      Op.Sub => { const b = pop(&mut stack)?; const a = pop(&mut stack)?; stack.push(a - b); },
-      Op.Mul => { const b = pop(&mut stack)?; const a = pop(&mut stack)?; stack.push(a * b); },
+  for (const word of line.split(" ")) {  // `split` returns owned strings, and the loop takes them
+    const op = parse(&word)?;
+    match (op) {
+      Op.Push => stack.push(op.n),
+      Op.Add => {
+        const b = pop(&stack)?;
+        const a = pop(&stack)?;
+        stack.push(a + b);
+      },
+      Op.Sub => {
+        const b = pop(&stack)?;
+        const a = pop(&stack)?;
+        stack.push(a - b);
+      },
+      Op.Mul => {
+        const b = pop(&stack)?;
+        const a = pop(&stack)?;
+        stack.push(a * b);
+      },
       Op.Div => {
-        const b = pop(&mut stack)?;
-        const a = pop(&mut stack)?;
+        const b = pop(&stack)?;
+        const a = pop(&stack)?;
         if (b == 0) { return Err("division by zero"); }
         stack.push(a / b);
       },
     }
   }
-  const result = pop(&mut stack)?;
-  if (stack.length != 0) { return Err("too many values"); }
+  const result = pop(&stack)?;
+  if (stack.length() != 0) { return Err("too many values"); }
   return Ok(result);
 }
 
-function main(): void {
+private function main(): void {
   const lines = ["2 40 +", "3 4 * 2 -", "1 0 /", "1 +", "2 x *", "1 2"];
   for (const line of lines) {
-    match (calc(line)) {
-      Ok(v) => console.log(`${line} = ${v}`),
-      Err(e) => console.log(`${line}: ${e}`),
+    const result = calc(&line);
+    match (result) {
+      Ok => console.log(`${line} = ${result.value}`),
+      Err => console.log(`${line}: ${result.error}`),
     }
   }
 }

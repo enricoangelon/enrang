@@ -1,0 +1,13 @@
+//! vm: panic unexpected null
+// `x!` of a value that is there, then of one that is not.
+fn main() -> int {
+  let _1: int | null temp;
+  bb0: {
+    _1 = present(const 5: int);
+    check_tag(_1, Present);
+    _0 = copy (_1 as Present).0;
+    _1 = null;
+    check_tag(_1, Present); //~
+    return;
+  }
+}

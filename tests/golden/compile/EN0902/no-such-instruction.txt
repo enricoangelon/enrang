@@ -1,0 +1,41 @@
+$ enrang check tests/compile/EN0902/no-such-instruction.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0902]: unknown instruction `mvo`
+ --> tests/compile/EN0902/no-such-instruction.fail.en:2:8
+  |
+2 |   asm(`mvo eax, ecx`, { in: { ecx: x }, clobbers: ["eax"] }); //~ EN0902 "unknown instruction `mvo`"
+  |        ^^^ not one that an `asm` can have
+  |
+help: did you mean `mov`?
+  = explain: run `enrang explain EN0902`
+
+error[EN0902]: unknown instruction `SYSCAL`
+ --> tests/compile/EN0902/no-such-instruction.fail.en:3:13
+  |
+3 |   asm(`nop; SYSCAL`); //~ EN0902 "unknown instruction `SYSCAL`"
+  |             ^^^^^^ not one that an `asm` can have
+  |
+help: did you mean `syscall`?
+  = explain: run `enrang explain EN0902`
+
+error[EN0902]: unknown instruction `movl`
+ --> tests/compile/EN0902/no-such-instruction.fail.en:4:8
+  |
+4 |   asm(`movl eax, 1`, { clobbers: ["eax"] }); //~ EN0902
+  |        ^^^^ not one that an `asm` can have
+  |
+help: did you mean `cmovl`?
+  = explain: run `enrang explain EN0902`
+
+error[EN0902]: unknown instruction `ad`
+ --> tests/compile/EN0902/no-such-instruction.fail.en:5:13
+  |
+5 |   asm(`lock ad dword ptr [rcx], 1`, { in: { rcx: 0 } }); //~ EN0902
+  |             ^^ not one that an `asm` can have
+  |
+help: did you mean `aad`?
+  = explain: run `enrang explain EN0902`
+
+error: aborting due to 4 previous errors

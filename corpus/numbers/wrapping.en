@@ -1,0 +1,11 @@
+//! stdout: 4 254 238\n-128 -128 127\n2 -64\n254 18446744073709551614 -2
+const a: u8 = 250;
+const b: u8 = 3;
+console.log(a.wrappingAdd(10), b.wrappingSub(5), a.wrappingMul(b));
+const low = i8.MIN;
+console.log(low.wrappingNeg(), i8.MAX.wrappingAdd(1), low.wrappingSub(1));
+// A wrapping shift takes its count modulo the width.
+const one: u8 = 1;
+console.log(one.wrappingShl(9), low.wrappingShr(9));
+const x: i32 = -2;
+console.log(x.wrap<u8>(), x.wrap<u64>(), x.wrap<i64>());

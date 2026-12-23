@@ -1,0 +1,43 @@
+private class User {
+  public name: string;
+  public age: i64;
+  public tags: string[] = [];
+}
+
+private enum Shape {
+  Empty,
+  Circle { radius: f64 },
+}
+
+private class Celsius {
+  private degrees: i32;
+
+  public constructor(degrees: i32) { this.degrees = degrees; }
+
+  public fmt(f: &Formatter): void { f.write(&`${this.degrees}°C`); }
+}
+
+private function ada(): User { return new User { name: "Ada", age: 36, tags: ["math"] }; }
+
+test("a number", () => { expect(2 + 2).toBe(5); });
+
+test("a text shows its spaces", () => { expect("hi Ada ").toBe("hi Ada"); });
+
+test("a field deep inside", () => {
+  let users = [ada(), ada(), ada()];
+  users[1].tags.push("engines");
+  expect(users).toBe([ada(), ada(), ada()]);
+});
+
+test("a case", () => { expect(Shape.Circle { radius: 1.5 }).toBe(Shape.Empty); });
+
+test("null against a value", () => {
+  const xs: string[] = [];
+  expect(xs.last()).toBe("x");
+});
+
+test("a type that prints itself", () => { expect(new Celsius(20)).toBe(new Celsius(21)); });
+
+test("floats by their bits", () => { expect(0.0).toBe(-0.0); });
+
+test("not", () => { expect(ada()).not.toBe(ada()); });

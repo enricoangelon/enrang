@@ -1,0 +1,118 @@
+// SPEC 12.2, what a test tells its runner (TESTING 5): `core/test`. Only code the compiler writes calls it.
+import { __os_exit, __os_testFrame } from "./sys";
+
+// `1E 'E' 'N'`, the kind, the payload's length, and the two fields every payload starts with.
+private const HEAD: usize = 13;
+
+private const FRAME_BYTES: usize = 256;
+
+private const VALUE: u8 = 4;
+
+/// One message, in as many frames as it needs, from a buffer of its own, so that a test's allocations stay its own.
+@lang("show_writer") private final class ShowWriter {
+  private bytes: u8[256] = [0; 256];
+  private len: usize = HEAD;
+
+  /// `kind` is 2 for how a test went, 3 for a failure and 4 for a value; `what` is the outcome, the code or the role.
+  public static begin(kind: u8, what: u8, site: u32): ShowWriter {
+    let w = new ShowWriter {};
+    w.bytes[0] = 0x1E;
+    w.bytes[1] = 0x45;
+    w.bytes[2] = 0x4E;
+    w.bytes[3] = kind;
+    w.bytes[8] = what;
+    w.number(9, site);
+    return w;
+  }
+
+  private let number(at: isize, n: u32): void {
+    for (let i: isize = 0; i < 4; i++) { this.bytes[at + i] = (n >> (8 * i)).wrap<u8>(); }
+  }
+
+  private let byte(b: u8): void {
+    unsafe { this.add(&b as *u8, 1); }
+  }
+
+  public let word(n: u32): void {
+    for (let i: u32 = 0; i < 4; i++) { this.byte((n >> (8 * i)).wrap<u8>()); }
+  }
+
+  private let unsafe add(p: *u8, n: usize): void { __showAdd(this as *ShowWriter, p, n); }
+
+  /// Sends what is written so far.
+  public let end(): void {
+    unsafe { __showSend(this as *ShowWriter); }
+  }
+
+  /// `tag` alone: `N` for `null`, `V` for `void`, `C` where a record ends.
+  public let mark(tag: u8): void { this.byte(tag); }
+
+  /// A number's bytes as they lie in memory, `info` saying how to read them.
+  public let unsafe scalar(tag: u8, info: u8, p: *u8, n: usize): void {
+    this.byte(tag);
+    this.byte(info);
+    this.add(p, n);
+  }
+
+  public let text(const s: &string): void {
+    this.byte(83);
+    this.word(s.len as u32);
+    unsafe { this.add(s.ptr, s.len); }
+  }
+
+  /// Starts an object (`R`), an enum's case (`E`) or a list (`A`).
+  public let open(tag: u8, id: u32, n: u32): void {
+    this.byte(tag);
+    this.word(id);
+    this.word(n);
+  }
+
+  /// Prints into the message: a failure's text as it is, a value's (`T`) in pieces that each say their length.
+  public let formatter(): Formatter {
+    unsafe { return Formatter.fromFn(__showSink, this as *ShowWriter as *u8); }
+  }
+}
+
+// A reference made from a raw pointer is read-only (SPEC 4.11), so these write through the pointer.
+private unsafe function __showSend(w: *ShowWriter): void {
+  const n = ((*w).len - 8) as u32;
+  for (let i: isize = 0; i < 4; i++) { (*w).bytes[4 + i] = (n >> (8 * i)).wrap<u8>(); }
+  __os_testFrame((*w).bytes.asPtr(), (*w).len);
+  (*w).len = HEAD;
+}
+
+private unsafe function __showAdd(w: *ShowWriter, p: *u8, n: usize): void {
+  let from = p;
+  let left = n;
+  while (left > 0) {
+    if ((*w).len == FRAME_BYTES) { __showSend(w); }
+    const take = left.min(FRAME_BYTES - (*w).len);
+    mem.copy((*w).bytes.asPtr().add((*w).len as isize), from, take);
+    (*w).len += take;
+    from = from.add(take as isize);
+    left -= take;
+  }
+}
+
+private unsafe function __showSink(ctx: *u8, bytes: *u8, n: usize): void {
+  const w = ctx as *ShowWriter;
+  if (n == 0) { return; }
+  if ((*w).bytes[3] == VALUE) {
+    const size = n as u32;
+    __showAdd(w, &size as *u32 as *u8, 4);
+  }
+  __showAdd(w, bytes, n);
+}
+
+/// Sends the failure `w` holds, and ends the test.
+@lang("fail") private function __fail(let w: &ShowWriter): never {
+  w.end();
+  unsafe { __os_exit(1); }
+}
+
+/// Whether `a` and the value of the same type at `b` are the same all through: never by a written `equals`, with floats
+/// compared by their bits. The compiler writes the body for each `T`.
+@lang("test_eq") private function __eq<T>(a: &T, b: *u8): bool { unreachable(); }
+
+/// Sends `x`. The compiler writes the body for each `T`.
+@lang("test_show") private function __show<T>(x: &T, let w: &ShowWriter): void { unreachable(); }

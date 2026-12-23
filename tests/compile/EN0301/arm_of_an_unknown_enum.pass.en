@@ -1,0 +1,17 @@
+const e = Mode.Fast;
+const n = match (e) {
+  Mode.Slow => 1,
+  Mode.Fast => 2,
+};
+match (n) {
+  LIMIT => {},
+  default => {},
+}
+console.log(n);
+
+private const LIMIT = 2;
+
+private enum Mode {
+  Slow,
+  Fast,
+}

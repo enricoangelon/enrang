@@ -1,0 +1,2 @@
+// Nothing here runs, so no copy of `grow` is made.
+private function grow<T>(x: T): void { grow([x]); }

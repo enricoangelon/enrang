@@ -1,0 +1,2 @@
+import { twice } from "./b";
+public function four(x: int): int { return twice(twice(x)); }

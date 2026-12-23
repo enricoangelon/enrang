@@ -1,0 +1,7 @@
+private class User {
+  public constructor(public name: string, public tags: string[]) {}
+}
+
+test("a user", () => {
+  expect(new User("Ada", ["math", "poems"])).not.toMatchSnapshot();
+});

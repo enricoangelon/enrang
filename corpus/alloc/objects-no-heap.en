@@ -1,0 +1,10 @@
+//! stdout: Point { x: 1, y: 2 } Point { x: 4, y: 5 } 5
+//! allocs: 0
+const p = new Point(1, 2);
+const q = p.moved(3);
+console.log(p, q, p.x + q.x);
+
+private class Point {
+  public constructor(public x: i64, public y: i64) {}
+  public moved(by: i64): Point { return new Point(this.x + by, this.y + by); }
+}

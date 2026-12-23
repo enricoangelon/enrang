@@ -1,0 +1,28 @@
+private class Node {
+  public n: int;
+  public next: Box<Node> | null;
+}
+
+private function chain(n: int, last: int): Node {
+  if (n == 0) { return new Node { n: last, next: null }; }
+  return new Node { n, next: new Box(chain(n - 1, last)) };
+}
+
+test("differs far inside", () => { expect(chain(40, 1)).toBe(chain(40, 2)); });
+
+test("has many lines", () => {
+  let found: string[] = [];
+  let wanted: string[] = [];
+  for (let i = 0; i < 40; i++) {
+    found.push(`the line number ${i} of what was found`);
+    wanted.push(`the line number ${i} of what was wanted`);
+  }
+  expect({ all: found }).toBe({ all: wanted });
+});
+
+test("is another shape", () => {
+  let many: int[] = [];
+  for (let i = 0; i < 100; i++) { many.push(1_000_000_000 + i); }
+  const none: int[] = [];
+  expect(many).toBe(none);
+});

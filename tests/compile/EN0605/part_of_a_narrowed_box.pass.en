@@ -1,0 +1,14 @@
+let head: Box<Node> | null = new Box(new Node("a", new Box(new Node("b", null))));
+if (head != null) {
+  const rest = head.unbox().next;
+  console.log(rest);
+  head = rest;
+}
+if (head != null) {
+  const { v } = head.unbox();
+  console.log(v);
+}
+
+private class Node {
+  public constructor(public v: string, public next: Box<Node> | null) {}
+}

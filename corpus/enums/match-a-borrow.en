@@ -1,0 +1,27 @@
+//! stdout: 2\n3\nthree\n2\nfine
+// `match (&x)` looks at `x`, as `match (x)` does, and narrows it.
+let e: Shape | null = Shape.Circle { r: 2 };
+console.log(match (&e) { null => 0, Shape.Circle => e.r, Shape.Rect => e.w * e.h });
+grow(&e);
+console.log(match (&e) { null => 0, Shape.Circle => e.r, Shape.Rect => e.w * e.h });
+const n = 3;
+console.log(match (&n) { 1 => "one", 3 => "three", default => "many" });
+const names = ["a", "b"];
+console.log(match (&names[1]) { "a" => 1, "b" => 2, default => 3 });
+const r: Result<string> = Ok("fine");
+match (&r) {
+  Ok => console.log(r.value),
+  Err => console.log(r.error),
+}
+
+private function grow(s: &(Shape | null)): void {
+  match (&*s) {
+    Shape.Circle => { s.r += 1; },
+    default => {},
+  }
+}
+
+private enum Shape {
+  Circle { r: i64 },
+  Rect { w: i64, h: i64 },
+}

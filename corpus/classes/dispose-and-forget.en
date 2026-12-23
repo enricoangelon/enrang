@@ -1,0 +1,15 @@
+//! stdout: drop a\nend
+//! leaks: 1
+const a = new Loud("a");
+const b = new Loud("b".toString() + "b");
+dispose(a);
+mem.forget(b);
+console.log("end");
+
+public class Loud {
+  public constructor(private name: string) {}
+
+  public destructor() {
+    console.log(`drop ${this.name}`);
+  }
+}

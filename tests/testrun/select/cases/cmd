@@ -1,0 +1,9 @@
+enrang test --ci => 1
+enrang test --ci -t 'doubles[1]' => 1
+enrang test --ci -t 'doubles*2]' => 0
+enrang test --ci -t '[1' => 1
+enrang test --ci -t 'doubles*7]' => 2
+enrang test --ci -t 'no cases' => 0
+enrang test --ci -t 'no cases[0]' => 2
+enrang test --ci -t 'that panics[3]' => 1
+enrang test --only-failed => 1

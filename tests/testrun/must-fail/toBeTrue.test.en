@@ -1,0 +1,3 @@
+test("toBeTrue", () => { expect(1 > 2).toBeTrue(); });
+
+test("not", () => { expect(2 > 1).not.toBeTrue(); });

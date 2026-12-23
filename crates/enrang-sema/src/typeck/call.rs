@@ -35,8 +35,8 @@ use enrang_base::{Span, Symbol};
 use enrang_diag::{Code, Diagnostic, Edit, Help};
 use enrang_hir::{
     self as hir, Adjust, Callee, DefId, DefKind, ExprKind, FnRef, FormKind, FormName, FoundMethod,
-    Implicit, IntrinsicKind, IntrinsicName, LocalKind, MemberKind, OptChain, OptMember, Receiver,
-    RecordKind, Res, Ty, TyKind, Vis,
+    Implicit, LocalKind, MemberKind, OptChain, OptMember, Receiver, RecordKind, Res, Ty, TyKind,
+    Vis,
 };
 use enrang_syntax::ast::{self, Ident};
 use enrang_target::Feature;
@@ -210,7 +210,7 @@ impl FnCtxt<'_, '_> {
         let tcx = &*self.sema.tcx;
         let adt = match tcx.def(def).kind {
             DefKind::Adt(adt) => Some(adt),
-            DefKind::TypeAlias => tcx.alias(def).and_then(|a| match tcx.kind(a.ty) {
+            DefKind::TypeAlias => tcx.alias(def).and_then(|a| match self.kind(a.ty) {
                 TyKind::Adt(adt, _) => Some(adt),
                 _ => None,
             }),
@@ -229,7 +229,7 @@ impl FnCtxt<'_, '_> {
             if steps > tcx.adts().count() {
                 break;
             }
-            cur = class_def.base.and_then(|b| match tcx.kind(b) {
+            cur = class_def.base.and_then(|b| match self.kind(b) {
                 TyKind::Adt(b, _) => Some(b),
                 _ => None,
             });
@@ -440,14 +440,23 @@ impl FnCtxt<'_, '_> {
             return Callee::HostCall(id);
         }
         if let Some(name) = data.attrs.intrinsic
-            && let Some(kind) = intrinsic_kind(name, tcx.list(args).first().copied())
+            && let Some(kind) = name.kind(data.name(), tcx.list(args).first().copied())
         {
             return Callee::Intrinsic(kind, args);
         }
-        if data.kind == DefKind::DeclareFn && data.attrs.intrinsic.is_none() {
+        let attrs = &data.attrs;
+        if data.kind == DefKind::DeclareFn && attrs.intrinsic.is_none() && attrs.lang.is_none() {
             return Callee::Foreign(def);
         }
         Callee::Fn(FnRef { def, args })
+    }
+
+    /// Whether `def` is a member of an `extend` block: one function for every type the
+    /// block fits, a type parameter included, and no member of a bound.
+    pub(crate) fn in_extend(&self, def: DefId) -> bool {
+        let tcx = &*self.sema.tcx;
+        let parent = tcx.def(def).parent;
+        parent.is_some_and(|p| tcx.def(p).kind == DefKind::Extend)
     }
 
     /// EN0428 at `span`: the callee is no function.
@@ -471,7 +480,7 @@ impl FnCtxt<'_, '_> {
                 prescanned = true;
                 self.prescan_kill(Prescan::Arrows(site.args));
             }
-            let _ = self.check_expr(arg, Expect::None);
+            let _ = self.check_expr(arg, self.after_error());
         }
         self.error_expr(site.expr.span)
     }
@@ -481,17 +490,25 @@ impl FnCtxt<'_, '_> {
 
     /// A call through a value: an `fn` value (`Callee::FnPtr`) or a closure
     /// (`Callee::Closure` for a local); a nullable one only where its facts make it
-    /// non-null, else EN0428 (S:827, T:916); anything else EN0428.
+    /// non-null, else EN0428 (S:827, T:916), and an `fn` value also behind a
+    /// reference; anything else EN0428.
     fn call_value(&mut self, f: hir::Expr, site: CallSite) -> hir::Expr {
         let callee_span = site.callee().map_or(f.span, |c| c.span);
         let written = self.source(callee_span);
-        let f = self.narrowed(f);
+        let mut f = self.narrowed(f);
         // A local whose type a later assignment decided is called at that type.
-        let fty = self.resolve(f.ty);
+        let mut fty = self.resolve(f.ty);
         let tcx = &*self.sema.tcx;
-        match tcx.kind(fty) {
+        // An `fn` value behind a reference is read through it, as any Copy value (C05).
+        if let TyKind::Ref(inner) = self.kind(fty)
+            && matches!(self.kind(inner), TyKind::FnPtr(..))
+        {
+            f.adjust.push(hir::Adjust::ReadThrough);
+            fty = inner;
+        }
+        match self.kind(fty) {
             TyKind::FnPtr(_, sig) | TyKind::Closure(sig) => {
-                let closure = matches!(tcx.kind(fty), TyKind::Closure(_));
+                let closure = matches!(self.kind(fty), TyKind::Closure(_));
                 let sig = tcx.fn_sig(sig);
                 let params: Vec<ParamAt> = sig
                     .params
@@ -518,7 +535,7 @@ impl FnCtxt<'_, '_> {
                 )
             }
             TyKind::Nullable(inner)
-                if matches!(tcx.kind(inner), TyKind::FnPtr(..) | TyKind::Closure(_)) =>
+                if matches!(self.kind(inner), TyKind::FnPtr(..) | TyKind::Closure(_)) =>
             {
                 self.sema.emit(
                     Diagnostic::new(
@@ -568,9 +585,8 @@ impl FnCtxt<'_, '_> {
             return self.static_call(path, base.span, name, site, ex);
         }
         let raw = self.check_operand(base, optional);
-        if !optional
-            && name.name.as_str() == "toString"
-            && let Some(form) = self.to_string_form(&raw, name, site.args, site.expr)
+        if name.name.as_str() == "toString"
+            && let Some(form) = self.to_string_form(&raw, name, optional, site.args, site.expr)
         {
             return form;
         }
@@ -588,10 +604,7 @@ impl FnCtxt<'_, '_> {
     ) -> hir::Expr {
         let narrowed = self.narrowed(raw);
         let member = self.lookup_with(narrowed.clone(), name, optional, true);
-        let nullable_base = matches!(
-            self.sema.tcx.kind(self.shallow(member.receiver.ty)),
-            TyKind::Nullable(_)
-        );
+        let nullable_base = matches!(self.kind(member.receiver.ty), TyKind::Nullable(_));
         let field = match (&member.object_field, member.found.as_ref().map(|f| &f.kind)) {
             (Some((field, ty)), _) => Some((*field, *ty)),
             (None, Some(MemberKind::Field { adt, field })) => {
@@ -623,7 +636,7 @@ impl FnCtxt<'_, '_> {
             .filter(|m| self.receiver_kind(m.def) != Some(Receiver::Static))
             .collect();
         if instance.is_empty() {
-            let shown = self.sema.tcx.ty_string(member.at);
+            let shown = self.ty_str(member.at);
             self.sema.emit(
                 Diagnostic::new(
                     Code::EN0303,
@@ -653,8 +666,8 @@ impl FnCtxt<'_, '_> {
         let args = self.check_args(&params, &site, name.name.as_str(), Some(method.def));
         self.check_call_bounds(method.def, &owner_args, site.expr);
         self.commit_receiver(&narrowed);
-        let callee = match self.sema.tcx.kind(member.at) {
-            TyKind::Param(param) => Callee::BoundMember {
+        let callee = match self.kind(member.at) {
+            TyKind::Param(param) if !self.in_extend(method.def) => Callee::BoundMember {
                 param,
                 member: name.name,
                 found: method.def,
@@ -672,7 +685,7 @@ impl FnCtxt<'_, '_> {
         };
         if optional && nullable_base {
             let tcx = &*self.sema.tcx;
-            let (ty, void_result) = match tcx.kind(ret) {
+            let (ty, void_result) = match self.kind(ret) {
                 TyKind::Void => (ret, true),
                 TyKind::Nullable(_) | TyKind::Error => (ret, false),
                 _ => (tcx.mk_nullable(ret), false),
@@ -706,7 +719,7 @@ impl FnCtxt<'_, '_> {
     fn check_dispatched_two_word(&mut self, at: Ty, def: DefId, args: &[ast::Expr]) {
         let tcx = &*self.sema.tcx;
         let at = self.shallow(at);
-        let runtime = match tcx.kind(at) {
+        let runtime = match self.kind(at) {
             TyKind::Adt(adt, _) => match &tcx.adt(adt).kind {
                 hir::AdtKind::Interface(_) => true,
                 hir::AdtKind::Class(class) => {
@@ -733,14 +746,14 @@ impl FnCtxt<'_, '_> {
             .map_or_else(String::new, |n| n.to_string());
         for (param, arg) in sig.params.iter().zip(args) {
             let tcx = &*self.sema.tcx;
-            let inner = match tcx.kind(param.ty) {
+            let inner = match self.kind(param.ty) {
                 TyKind::Nullable(n) => n,
                 _ => param.ty,
             };
-            let TyKind::Ref(r) = tcx.kind(inner) else {
+            let TyKind::Ref(r) = self.kind(inner) else {
                 continue;
             };
-            let adt = match tcx.kind(r) {
+            let adt = match self.kind(r) {
                 TyKind::Param(q) => match tcx.param(q).implicit {
                     Some(Implicit::Interface(adt)) => adt,
                     _ => continue,
@@ -873,10 +886,8 @@ impl FnCtxt<'_, '_> {
             None | Some(Receiver::Static) => return None,
             Some(Receiver::Move) => member.receiver.clone(),
             Some(Receiver::Ref(_)) => {
-                let through_ref = matches!(
-                    self.sema.tcx.kind(self.shallow(narrowed.ty)),
-                    TyKind::Ref(_)
-                ) && member.receiver.adjust.is_empty();
+                let through_ref = matches!(self.kind(narrowed.ty), TyKind::Ref(_))
+                    && member.receiver.adjust.is_empty();
                 match through_ref {
                     true => narrowed.clone(),
                     false => {
@@ -907,7 +918,7 @@ impl FnCtxt<'_, '_> {
             return;
         }
         let tcx = &*self.sema.tcx;
-        let TyKind::Adt(class, args) = tcx.kind(self.shallow(at)) else {
+        let TyKind::Adt(class, args) = self.kind(at) else {
             return;
         };
         let declaring = tcx.def(def).parent.and_then(|p| tcx.adt_of(p));
@@ -1017,7 +1028,7 @@ impl FnCtxt<'_, '_> {
         }
         let callee_span = site.callee().map_or(name.span, |c| c.span);
         // The case named, if any, and whether it has fields.
-        let case = match (tb.infer, self.sema.tcx.kind(ty)) {
+        let case = match (tb.infer, self.kind(ty)) {
             (Some(adt), _) | (None, TyKind::Adt(adt, _)) => {
                 self.sema.tcx.adt(adt).as_enum().and_then(|e| {
                     e.variant_named(name.name)
@@ -1065,6 +1076,7 @@ impl FnCtxt<'_, '_> {
         if site.args.len() != 1 {
             self.arity_error("mem.forget", 1, 1, site.args.len(), site.expr.span, None);
         }
+        self.sema.decls.forgets.insert(self.owner);
         let args = site
             .args
             .iter()
@@ -1180,7 +1192,7 @@ impl FnCtxt<'_, '_> {
         let Some((_, base)) = self.super_target(span, "super") else {
             return self.untyped_call(&site);
         };
-        let TyKind::Adt(adt, base_args) = self.sema.tcx.kind(base) else {
+        let TyKind::Adt(adt, base_args) = self.kind(base) else {
             return self.untyped_call(&site);
         };
         self.check_super_ctor(adt, base_args, site)
@@ -1259,38 +1271,4 @@ fn local_of(e: &hir::Expr) -> Option<hir::LocalId> {
         ExprKind::NarrowedPayload(inner, _, _) => local_of(inner),
         _ => None,
     }
-}
-
-/// The intrinsic kind `@intrinsic(name)` makes at a call whose first type argument
-/// is `first`: the payload-free kinds, and the kinds whose payload is that type;
-/// `None` for the kinds whose payload no declaration's name decides (plan doc gap
-/// G13), which stay calls of their definition.
-fn intrinsic_kind(name: IntrinsicName, first: Option<Ty>) -> Option<IntrinsicKind> {
-    use IntrinsicName as N;
-    Some(match name {
-        N::VolatileRead => IntrinsicKind::VolatileRead,
-        N::VolatileWrite => IntrinsicKind::VolatileWrite,
-        N::ReadUnaligned => IntrinsicKind::ReadUnaligned,
-        N::WriteUnaligned => IntrinsicKind::WriteUnaligned,
-        N::MemCopy => IntrinsicKind::MemCopy,
-        N::MemCopyOverlap => IntrinsicKind::MemCopyOverlap,
-        N::MemSet => IntrinsicKind::MemSet,
-        N::AtomicLoad => IntrinsicKind::AtomicLoad,
-        N::AtomicStore => IntrinsicKind::AtomicStore,
-        N::AtomicExchange => IntrinsicKind::AtomicExchange,
-        N::AtomicFence => IntrinsicKind::AtomicFence,
-        N::AtomicCompareExchange => IntrinsicKind::AtomicCompareExchange,
-        N::AtomicFetchAdd => IntrinsicKind::AtomicFetchAdd,
-        N::MulWideU32 => IntrinsicKind::MulWideU32,
-        N::DivWideU32 => IntrinsicKind::DivWideU32,
-        N::ToBitsCanon => IntrinsicKind::ToBitsCanon,
-        N::FromBits => IntrinsicKind::FromBits,
-        N::SizeOf => IntrinsicKind::SizeOf(first?),
-        N::AlignOf => IntrinsicKind::AlignOf(first?),
-        N::AllocArray => IntrinsicKind::AllocArray(first?),
-        N::SliceFromRaw => IntrinsicKind::SliceFromRaw(first?),
-        N::AtomicAlu | N::AtomicIncDecTest | N::AtomicBitTest | N::CpuHas | N::OffsetOf => {
-            return None;
-        }
-    })
 }

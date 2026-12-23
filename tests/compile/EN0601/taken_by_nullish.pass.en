@@ -1,0 +1,6 @@
+const user = new User();
+console.log(user.nick.clone() ?? "?");
+console.log(user.nick);
+private class User {
+  public nick: string | null = null;
+}

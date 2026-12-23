@@ -1,0 +1,7 @@
+//! stdout: 63\n127
+//! panic: "division by zero" at 5:15
+let d: i8 = 2;
+while (true) {
+  console.log(i8.MAX / d);
+  d -= 1;
+}

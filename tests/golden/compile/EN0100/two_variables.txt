@@ -1,0 +1,50 @@
+$ enrang check tests/compile/EN0100/two_variables.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0100]: expected `;`, found `,`
+ --> tests/compile/EN0100/two_variables.fail.en:1:10
+  |
+1 | let i = 0, j = 1; //~ EN0100
+  |          ^ one `let` declares one variable
+  |
+help: give each variable a declaration of its own
+  |
+1 | let i = 0; let j = 1; //~ EN0100
+  |          ~~~~~
+  = explain: run `enrang explain EN0100`
+
+error[EN0100]: expected `;`, found `,`
+ --> tests/compile/EN0100/two_variables.fail.en:4:12
+  |
+4 | const a = 1, [b, c]: [int, int] = [2, 3]; //~ EN0100
+  |            ^ one `const` declares one variable
+  |
+help: give each variable a declaration of its own
+  |
+4 | const a = 1; const [b, c]: [int, int] = [2, 3]; //~ EN0100
+  |            ~~~~~~~
+  = explain: run `enrang explain EN0100`
+
+error[EN0100]: expected `;`, found `,`
+ --> tests/compile/EN0100/two_variables.fail.en:6:15
+  |
+6 | for (let x = 0, y = 2; x < y; x++) { //~ EN0100
+  |               ^ one `let` declares one variable
+  |
+help: declare `y` before the loop
+  = explain: run `enrang explain EN0100`
+
+error[EN0100]: expected `;`, found `,`
+  --> tests/compile/EN0100/two_variables.fail.en:10:12
+   |
+10 |   let p = n, q = n; //~ EN0100
+   |            ^ one `let` declares one variable
+   |
+help: give each variable a declaration of its own
+   |
+10 |   let p = n; let q = n; //~ EN0100
+   |            ~~~~~
+   = explain: run `enrang explain EN0100`
+
+error: aborting due to 4 previous errors

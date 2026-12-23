@@ -1,0 +1,6 @@
+//! target: i386-linux, cpu: i486
+import { Atomic, Atomic64 } from "core/atomic";
+
+const small = new Atomic<u32>(0);
+console.log(small.fetchAdd(1));
+const wide = new Atomic64(0); //~ EN0910 "`Atomic64` needs CPU feature `cmpxchg8b`"

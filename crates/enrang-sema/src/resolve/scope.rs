@@ -12,13 +12,16 @@
 //! local shadows it. A `.test.en` part sees no local function (S:1720), and nothing
 //! else sees a top-level variable (EN0313, `suggest.rs`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use enrang_base::{Span, Symbol};
-use enrang_hir::{DefKind, FormName, LocalId, LoopId, PrimTy, Res, Vis};
+use enrang_base::{Span, Symbol, intern};
+use enrang_hir::{
+    DefId, DefKind, FormName, Imported, LocalId, LoopId, ModuleId, Named, PrimTy, Res, Vis,
+};
 use enrang_syntax::ast::{self, Ident};
 
 use crate::cx::Sema;
+use crate::load::ImportTarget;
 use crate::resolve::suggest::NameKind;
 use crate::resolve::{ScopeAt, prelude, res_of, toplevel};
 
@@ -160,6 +163,76 @@ pub(crate) fn reexports(sema: &Sema, index: usize, name: Symbol) -> bool {
                 ast::ImportKind::Namespace(alias) => alias.name == name,
             }
     })
+}
+
+/// What the imports of `module` bind ([`Imported`]).
+pub(crate) fn imported(sema: &Sema, module: ModuleId) -> Imported {
+    let mut walk = ImportedNames {
+        sema,
+        out: Imported::default(),
+        namespaces: Vec::new(),
+    };
+    let loaded = &sema.program.modules[sema.res.index(module)];
+    for (import, edge) in loaded.ast.imports.iter().zip(&loaded.imports) {
+        match (&edge.target, &import.kind) {
+            (Some(ImportTarget::Module(m)), ast::ImportKind::Named(names)) => {
+                for name in names {
+                    walk.name(*m, name.name.name, true);
+                }
+            }
+            (Some(ImportTarget::Module(m)), ast::ImportKind::Namespace(_)) => {
+                walk.namespaces.push(*m);
+            }
+            (Some(ImportTarget::Folder(_)), _) => walk.namespaces.extend(&edge.children),
+            (None, _) => {}
+        }
+    }
+    let mut seen = BTreeSet::new();
+    while let Some(m) = walk.namespaces.pop() {
+        if seen.insert(m) {
+            let own = sema.res.scopes[m].names.keys();
+            let names = own.chain(sema.res.imports[m].keys()).copied();
+            let files = sema.program.inside(sema.program.modules[m].path);
+            for name in names.chain(files.map(|(name, _)| intern(name))) {
+                walk.name(m, name, false);
+            }
+        }
+    }
+    walk.out
+}
+
+struct ImportedNames<'a, 's> {
+    sema: &'a Sema<'s>,
+    out: Imported,
+    /// The modules whose every name is one of the importer's, by load index.
+    namespaces: Vec<usize>,
+}
+
+impl ImportedNames<'_, '_> {
+    /// Adds what the module at `index` shows as `name`: with every function when an
+    /// import names it.
+    fn name(&mut self, index: usize, name: Symbol, written: bool) {
+        let tcx = &*self.sema.tcx;
+        if self.sema.program.modules[index].library {
+            return;
+        }
+        let from = self.sema.module_id(index);
+        let defs = match public_member(self.sema, index, name) {
+            Some(Res::Def(d)) => vec![d],
+            Some(Res::Fns(fns)) => fns.to_vec(),
+            Some(Res::Namespace(m)) => {
+                self.namespaces.push(self.sema.res.index(m));
+                self.out.names.insert((from, name), Named::Module(m));
+                return;
+            }
+            _ => return,
+        };
+        let is_fn = |d: &DefId| matches!(tcx.def(*d).kind, DefKind::Fn | DefKind::DeclareFn);
+        (self.out.items).extend(defs.iter().filter(|d| written || !is_fn(d)));
+        if defs.iter().any(|&d| tcx.def(d).module != from) {
+            self.out.names.insert((from, name), Named::Items(defs));
+        }
+    }
 }
 
 /// The loaded child module `p/name` of the module at `index`.

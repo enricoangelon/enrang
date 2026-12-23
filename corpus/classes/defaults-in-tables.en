@@ -1,0 +1,31 @@
+//! stdout: file
+// Texts given to a method that is called through its class's table: the caller says how
+// many it gave, and a method may keep one, so that it takes each in another form.
+let plain: Box<Voice> = new Box(new Voice());
+let other: Box<Voice> = new Box(new Loud());
+let quiet: Box<Voice> = new Box(new Quiet());
+say(&plain);
+say(&other);
+say(&quiet);
+let loud: Box<Loud> = new Box(new Loud());
+console.log(loud.say("p"), loud.say("p", "q"));
+
+private function say(v: &Voice): void {
+  console.log(v.say("x"), v.say("x", "y"), v.say("x", "y", "z".toString()), v.say("x", "y", null));
+}
+
+private class Voice {
+  protected kept: string = "";
+  public let say(a: &string, b: &string = "bb", c?: string): string {
+    return `[${a} ${b} ${c ?? "none"}]`;
+  }
+}
+
+private class Loud extends Voice {
+  public override let say(a: &string, b: &string = a, c: string | null = `${a}!`): string {
+    this.kept += b;
+    return `[${a} ${b} ${c ?? "NONE"} ${this.kept}]`;
+  }
+}
+
+private class Quiet extends Voice {}

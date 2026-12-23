@@ -1,0 +1,15 @@
+//! stdout: a01234a0 a a01234a0a 8\na01234a0!?
+let s = "a".toString();
+const copy = s.clone();
+for (let i = 0; i < 5; i++) {
+  s += `${i}`;
+}
+s += s.slice(0, 2).toString();
+console.log(s, copy, s + copy, s.length());
+add(&s);
+console.log(s);
+
+private function add(t: &string): void {
+  *t += "!";
+  t.pushByte(63);
+}

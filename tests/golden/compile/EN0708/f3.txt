@@ -14,7 +14,10 @@ error[EN0708]: `h` can't be read while `w1` may write into it
   |  -- the write
   |
   = rule: a value has many shared borrows or one exclusive borrow, never both.
+  = note: `Holder` counts as writing through `slot`, because `take` returns a part of it as a writable reference
 help: read `h` before line 3 or after line 6
+help: if `Holder` only reads `slot`, declare `private slot: readonly &Box<i64>;`
+help: or, if callers only read what `take` returns, write `public take(): readonly &Box<i64>`
   = explain: run `enrang explain EN0708`
 
 error[EN0707]: cannot borrow `k` as exclusive twice at the same time
@@ -29,6 +32,9 @@ error[EN0707]: cannot borrow `k` as exclusive twice at the same time
    |  -- `v1` is used again here
    |
    = rule: a value has many shared borrows or one exclusive borrow, never both.
+   = note: `Holder` counts as writing through `slot`, because `take` returns a part of it as a writable reference
+help: if `Holder` only reads `slot`, declare `private slot: readonly &Box<i64>;`
+help: or, if callers only read what `take` returns, write `public take(): readonly &Box<i64>`
    = explain: run `enrang explain EN0707`
 
 error: aborting due to 2 previous errors

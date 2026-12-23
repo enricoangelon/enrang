@@ -38,7 +38,7 @@ use crate::resolve::scope;
 use crate::typeck::call::CallSite;
 use crate::typeck::generic::{Target, args_span};
 use crate::typeck::infer::VarKind;
-use crate::typeck::{Expect, FnCtxt, Site};
+use crate::typeck::{Deferred, Expect, FnCtxt, Site};
 
 impl FnCtxt<'_, '_> {
     /// `New`, `ObjectLit` or `CaseLit`.
@@ -113,7 +113,7 @@ impl FnCtxt<'_, '_> {
         }
         let t = self.lower_ty_unchecked(ty);
         let tcx = &*self.sema.tcx;
-        match tcx.kind(t) {
+        match self.kind(t) {
             TyKind::Error => None,
             TyKind::Adt(adt, args) => {
                 let args = tcx.list(args).to_vec();
@@ -183,12 +183,12 @@ impl FnCtxt<'_, '_> {
         match init {
             ast::NewInit::Args(args) => {
                 for a in args {
-                    let _ = self.check_expr(a, Expect::None);
+                    let _ = self.check_expr(a, self.after_error());
                 }
             }
             ast::NewInit::Fields(fields) => {
                 for f in fields {
-                    let _ = self.field_value(f, Expect::None);
+                    let _ = self.field_value(f, self.after_error());
                 }
             }
         }
@@ -261,7 +261,7 @@ impl FnCtxt<'_, '_> {
             if let Some(span) = args_span(args) {
                 self.no_ctor(adt, span);
                 for a in args {
-                    let _ = self.check_expr(a, Expect::None);
+                    let _ = self.check_expr(a, self.after_error());
                 }
                 return self.all_defaults(e, adt, class_args, ex, false);
             }
@@ -287,7 +287,7 @@ impl FnCtxt<'_, '_> {
         self.check_ctor_visible(ctor, name_span);
         let mut target =
             self.make_target(ctor, Some(&level_args), None, &[], name.as_str(), e.span);
-        target.result = self.class_ty(adt, class_args);
+        target.result = self.sema.tcx.class_ty(adt, class_args);
         let typed = self.infer_call(&target, args, ex, e.span);
         self.check_call_type_args(&target, args, e.span);
         self.check_instance(adt, class_args, e.span);
@@ -331,7 +331,7 @@ impl FnCtxt<'_, '_> {
         ex: Expect,
         report: bool,
     ) -> hir::Expr {
-        let ty = self.class_ty(adt, class_args);
+        let ty = self.sema.tcx.class_ty(adt, class_args);
         self.hint_instance(ty, ex);
         let args = self.sema.tcx.intern_list(class_args);
         let fields = self.class_fields(adt, args);
@@ -408,7 +408,7 @@ impl FnCtxt<'_, '_> {
         };
         let hint = self.shallow(hint);
         if !self.unify(ty, hint)
-            && let TyKind::Nullable(payload) = self.sema.tcx.kind(hint)
+            && let TyKind::Nullable(payload) = self.kind(hint)
         {
             let _ = self.unify(ty, payload);
         }
@@ -467,7 +467,7 @@ impl FnCtxt<'_, '_> {
             }
             return self.error_expr(e.span);
         }
-        let ty = self.class_ty(adt, class_args);
+        let ty = self.sema.tcx.class_ty(adt, class_args);
         self.hint_instance(ty, ex);
         let mut given: Vec<(FieldIdx, hir::Expr)> = Vec::new();
         for f in fields {
@@ -477,7 +477,7 @@ impl FnCtxt<'_, '_> {
                     f.name.span,
                     name,
                 );
-                let _ = self.field_value(f, Expect::None);
+                let _ = self.field_value(f, self.after_error());
                 continue;
             };
             let found = MemberRef {
@@ -572,19 +572,20 @@ impl FnCtxt<'_, '_> {
     fn object_lit(&mut self, e: &ast::Expr, fields: &[ast::FieldInit], ex: Expect) -> hir::Expr {
         let expected = ex.ty().map(|t| {
             let t = self.shallow(t);
-            match self.sema.tcx.kind(t) {
+            match self.kind(t) {
                 TyKind::Nullable(inner) => self.shallow(inner),
                 _ => t,
             }
         });
         let tcx = &*self.sema.tcx;
-        match expected.map(|t| tcx.kind(t)) {
+        match expected.map(|t| self.kind(t)) {
             Some(TyKind::Adt(adt, args)) if tcx.adt(adt).is_class() => {
                 let args = tcx.list(args).to_vec();
                 self.named_form(e, adt, &args, fields, ex)
             }
             Some(TyKind::Object(shape)) => self.shaped_object(e, shape, fields),
-            _ => self.anonymous_object(e, fields),
+            Some(TyKind::Error) => self.anonymous_object(e, fields, self.after_error()),
+            _ => self.anonymous_object(e, fields, Expect::None),
         }
     }
 
@@ -609,7 +610,7 @@ impl FnCtxt<'_, '_> {
                     eval.push(i as u32);
                 }
                 Some(_) => {
-                    let _ = self.field_value(f, Expect::None);
+                    let _ = self.field_value(f, self.after_error());
                 }
                 None => {
                     let message = match self.literal_arg_of(e.span) {
@@ -625,7 +626,7 @@ impl FnCtxt<'_, '_> {
                         f.name.span,
                         format!("not a field of `{shown}`"),
                     ));
-                    let _ = self.field_value(f, Expect::None);
+                    let _ = self.field_value(f, self.after_error());
                 }
             }
         }
@@ -660,11 +661,11 @@ impl FnCtxt<'_, '_> {
     /// path asks this before its mismatch (plan d.16).
     pub(crate) fn report_missing_optional(&mut self, e: &hir::Expr, from: Ty, target: Ty) -> bool {
         let tcx = &*self.sema.tcx;
-        let (from_v, target_v) = match (tcx.kind(from), tcx.kind(target)) {
+        let (from_v, target_v) = match (self.kind(from), self.kind(target)) {
             (TyKind::Ref(f), TyKind::Ref(t)) => (self.shallow(f), self.shallow(t)),
             _ => (from, target),
         };
-        let (TyKind::Object(have), TyKind::Object(want)) = (tcx.kind(from_v), tcx.kind(target_v))
+        let (TyKind::Object(have), TyKind::Object(want)) = (self.kind(from_v), self.kind(target_v))
         else {
             return false;
         };
@@ -718,11 +719,18 @@ impl FnCtxt<'_, '_> {
             .then_some(callee)
     }
 
-    /// An object literal with no expected class or object type (S:600).
-    fn anonymous_object(&mut self, e: &ast::Expr, fields: &[ast::FieldInit]) -> hir::Expr {
+    /// An object literal with no expected class or object type (S:600), each value
+    /// checked against `each`.
+    fn anonymous_object(
+        &mut self,
+        e: &ast::Expr,
+        fields: &[ast::FieldInit],
+        each: Expect,
+    ) -> hir::Expr {
         let mut named: Vec<(Symbol, hir::Expr)> = Vec::new();
         for f in fields {
-            let value = self.field_value(f, Expect::None);
+            let mut value = self.field_value(f, each);
+            self.refuse_closure(&mut value);
             if named.iter().all(|(n, _)| *n != f.name.name) {
                 named.push((f.name.name, value));
             }
@@ -732,6 +740,7 @@ impl FnCtxt<'_, '_> {
         let tcx = &*self.sema.tcx;
         let id = tcx.intern_shape(shape);
         let ty = tcx.intern_ty(TyKind::Object(id));
+        self.deferred.push(Deferred::Made { span: e.span, ty });
         // The values evaluate as written (O6), each at its shape position.
         let eval = (named.iter())
             .filter_map(|(n, _)| order.iter().position(|m| m == n).map(|i| i as u32))
@@ -770,7 +779,7 @@ impl FnCtxt<'_, '_> {
         };
         let Some((adt, given)) = self.case_enum(enum_path, args, *case) else {
             for f in fields {
-                let _ = self.field_value(f, Expect::None);
+                let _ = self.field_value(f, self.after_error());
             }
             return self.error_expr(e.span);
         };
@@ -804,7 +813,7 @@ impl FnCtxt<'_, '_> {
             }
             self.sema.emit(diag);
             for f in fields {
-                let _ = self.field_value(f, Expect::None);
+                let _ = self.field_value(f, self.after_error());
             }
             return self.error_expr(e.span);
         };
@@ -829,7 +838,7 @@ impl FnCtxt<'_, '_> {
                     eval.push(i as u32);
                 }
                 Some(_) => {
-                    let _ = self.field_value(f, Expect::None);
+                    let _ = self.field_value(f, self.after_error());
                 }
                 None => {
                     self.sema.emit(Diagnostic::new(
@@ -838,7 +847,7 @@ impl FnCtxt<'_, '_> {
                         f.name.span,
                         format!("not a field of `{written}`"),
                     ));
-                    let _ = self.field_value(f, Expect::None);
+                    let _ = self.field_value(f, self.after_error());
                 }
             }
         }
@@ -926,7 +935,7 @@ impl FnCtxt<'_, '_> {
         };
         let t = self.lower_ty_unchecked(&written);
         let tcx = &*self.sema.tcx;
-        match tcx.kind(t) {
+        match self.kind(t) {
             TyKind::Error => None,
             TyKind::Adt(adt, list) if tcx.adt(adt).is_enum() => {
                 Some((adt, Some(tcx.list(list).to_vec())))
@@ -948,10 +957,10 @@ impl FnCtxt<'_, '_> {
     // Defaults.
 
     /// Whether a field of type `t` with no initialiser starts at its type's
-    /// default: the one table EN0448 reads too (`classes::sig::has_type_default`).
+    /// default: the one table EN0448 reads too (`Tcx::has_type_default`).
     pub(crate) fn type_has_default(&self, t: Ty) -> bool {
         let t = self.resolve(t);
-        crate::classes::sig::has_type_default(self.sema.tcx, t)
+        self.sema.tcx.has_type_default(t)
     }
 
     /// The default value of type `t`, for a case literal's left-out field; `None`
@@ -959,7 +968,7 @@ impl FnCtxt<'_, '_> {
     fn default_value(&mut self, t: Ty, span: Span) -> Option<hir::Expr> {
         let tcx = &*self.sema.tcx;
         let t = self.resolve(t);
-        let kind = match tcx.kind(t) {
+        let kind = match self.kind(t) {
             TyKind::Int(_) => ExprKind::Const(ConstValue::Int(0, t)),
             TyKind::Float(_) => ExprKind::Const(ConstValue::Float(0, t)),
             TyKind::Bool => ExprKind::Const(ConstValue::Bool(false)),

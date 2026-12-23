@@ -1,0 +1,20 @@
+//! stdout: 8 9 1 true false
+const a = Id.next(7);
+const b = Id.next(a.value);
+console.log(a.value, b.value, Id.first().value, Id.same(&a, &a), Id.same(&a, &b));
+
+public final class Id {
+  private constructor(public value: i64) {}
+
+  public static first(): Id {
+    return new Id(1);
+  }
+
+  public static next(after: i64): Id {
+    return new Id(after + 1);
+  }
+
+  public static same(a: &Id, b: &Id): bool {
+    return a.value == b.value;
+  }
+}

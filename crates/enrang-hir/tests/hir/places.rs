@@ -51,7 +51,7 @@ pub fn register(h: &mut Harness) {
                 ),
             ];
             for place in &yes {
-                assert!(is_path_place(t, place), "{:?}", place.kind);
+                assert!(is_path_place(&|ty| t.kind(ty), place), "{:?}", place.kind);
             }
             let call = e(
                 i64,
@@ -80,7 +80,7 @@ pub fn register(h: &mut Harness) {
                 ),
             ];
             for place in &no {
-                assert!(!is_path_place(t, place), "{:?}", place.kind);
+                assert!(!is_path_place(&|ty| t.kind(ty), place), "{:?}", place.kind);
             }
         },
     );

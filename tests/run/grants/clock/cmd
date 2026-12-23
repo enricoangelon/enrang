@@ -1,0 +1,2 @@
+enrang run --vm a.en => 0
+enrang run --vm --allow-clock --deny-clock a.en => 0

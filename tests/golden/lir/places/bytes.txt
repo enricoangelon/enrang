@@ -1,0 +1,5 @@
+v0: r8
+v1: r9
+v2: rbx
+v3: rsi
+saved: rbx

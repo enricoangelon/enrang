@@ -1,0 +1,10 @@
+//! stdout: 6
+//! panic: "index 2 is out of bounds for length 2" at 10:66
+let grid: i32[3][2] = [
+  [1, 2, 3],
+  [4, 5, 6],
+];
+console.log(at(&grid, 1, 2));
+console.log(at(&grid, 2, 0));
+
+private function at(g: &i32[3][2], r: i32, c: i32): i32 { return g[r][c]; }

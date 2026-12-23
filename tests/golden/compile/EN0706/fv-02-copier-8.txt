@@ -3,12 +3,12 @@ $ enrang check tests/compile/EN0706/fv-02-copier-8.fail.en
 [stdout]
 [stderr]
 error[EN0706]: `*s` cannot change while `this` still points into it
-  --> tests/compile/EN0706/fv-02-copier-8.fail.en:18:5
+  --> tests/compile/EN0706/fv-02-copier-8.fail.en:18:16
    |
 17 |     this.src = s;
-   |     ------------ shared borrow of `s` starts here, held by `this`
+   |                - shared borrow of `s` starts here, held by `this`
 18 |     this.dst = s; //~ EN0706
-   |     ^^^^^^^^^^^^ `*s` changes here
+   |                ^ `*s` changes here
    |     ---- `this` is used again here
    |
    = rule: a value has many shared borrows or one exclusive borrow, never both.

@@ -1,0 +1,11 @@
+//! stdout: file
+const edges: i32[] = [-2147483648, -2147483647, -1, 0, 1, 2, 2147483646, 2147483647];
+for (const a of &edges) {
+  let line = `${a}:`;
+  for (const b of &edges) { line += ` ${sum(*a, *b)}/${difference(*a, *b)}/${product(*a, *b)}`; }
+  console.log(line);
+}
+
+private function sum(a: i32, b: i32): i32 | null { return a.checkedAdd(b); }
+private function difference(a: i32, b: i32): i32 | null { return a.checkedSub(b); }
+private function product(a: i32, b: i32): i32 | null { return a.checkedMul(b); }

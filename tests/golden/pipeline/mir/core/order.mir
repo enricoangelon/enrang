@@ -3,14 +3,14 @@
   private len: usize;
   private cap: usize;
 }
-fn "alloc/array"::Array<T>::length(_1: &Array<T>) -> isize;
-@lang("array_push") fn "alloc/array"::Array<T>::push(let _1: &Array<T>, _2: T) -> void;
+@mustUse fn "alloc/array"::Array<T>::length(_1: &T[]) -> isize;
+@lang("array_push") fn "alloc/array"::Array<T>::push(let _1: &T[], _2: T) -> void;
 @lang("string") @final class "core/string"::string {
   private ptr: *u8;
   private len: usize;
   private cap: usize;
 }
-fn "core/string"::string::length(_1: &string) -> isize;
+@mustUse fn "core/string"::string::length(_1: &string) -> isize;
 
 statements (_1: string[]) -> int {
   let _1: string[]; // args
@@ -103,6 +103,7 @@ statements (_1: string[]) -> int {
     storage_dead(_3);
     drop(_2);
     storage_dead(_2);
+    _0 = const 0: int;
     drop(_1);
     return;
   }

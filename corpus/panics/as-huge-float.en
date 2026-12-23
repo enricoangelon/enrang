@@ -1,0 +1,3 @@
+//! panic: "conversion out of range: 1e+300 as i64" at 3:13
+const x = 1e300;
+console.log(x as i64);

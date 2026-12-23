@@ -1,0 +1,33 @@
+//! stdout: -33 340 35742 -982
+console.log(left(3, 4), left(-100, 57), right(1, 2), right(-2, 3));
+
+// The left operand is nested each time, then the right one, which must wait in turn.
+private function left(x: i64, y: i64): i64 {
+  return ((y ^
+    (23 -
+      ((x * 3 -
+        ((y ^
+          (18 -
+            ((x * 3 -
+              ((y ^
+                (13 -
+                  ((x * 3 - ((y ^ (8 - ((x * 3 - ((y ^ (3 - (x + 1))) % 1009)) + 6))) % 1009)) +
+                    11))) %
+                1009)) +
+              16))) %
+          1009)) +
+        21))) %
+    1009);
+}
+
+private function right(x: i64, y: i64): i64 {
+  return (x + 1) *
+    (1 -
+      (y - 2) +
+      (2 +
+        (x + 3) *
+          (3 -
+            (y - 4) +
+            (4 +
+              (x + 5) * (5 - (y - 6) + (6 + (x + 7) * (7 - (y - 8) + (8 + (x + 9) * (9 - y)))))))));
+}

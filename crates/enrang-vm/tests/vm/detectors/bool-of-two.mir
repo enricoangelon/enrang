@@ -1,0 +1,15 @@
+//! vm: fault invalid value
+fn main() -> int {
+  let _1: u8 temp;
+  let _2: *u8 temp;
+  let _3: *bool temp;
+  let _4: bool temp;
+  bb0: {
+    _1 = const 2: u8;
+    _2 = addr_of _1;
+    _3 = cast(raw_to_raw, copy _2, *bool);
+    _4 = copy *_3; //~
+    _0 = const 0: int;
+    return;
+  }
+}

@@ -1,0 +1,85 @@
+$ enrang test --ci T0002.test.en
+[exit 1]
+[stdout]
+FAIL T0002.test.en
+  a panic, and how it got there  FAILED
+  an overflow  FAILED
+  panic  FAILED
+  a memory fault  FAILED
+  the end of the program  FAILED
+
+fail[T0002]: the test panicked: index 2 is out of bounds for length 2
+ --> T0002.test.en:3:50
+  |
+3 | private function third(xs: &i32[]): i32 { return xs[2]; }
+  |                                                  ^^^^^ panicked here
+  |
+  = note: stack:
+          third (T0002.test.en:3:50)
+          sum (T0002.test.en:5:48)
+          <test> (T0002.test.en:9:10)
+  = note: it printed:
+          before the panic
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test T0002.test.en -t "a panic, and how it got there"
+  = explain: run `enrang explain T0002`
+
+fail[T0002]: the test panicked: integer overflow: 255 + 1
+  --> T0002.test.en:14:34
+   |
+14 |   for (let i = 0; i < 10; i++) { n += 1; }
+   |                                  ^^^^^^ panicked here
+   |
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test T0002.test.en -t "an overflow"
+   = explain: run `enrang explain T0002`
+
+fail[T0002]: the test panicked: no such luck
+  --> T0002.test.en:17:23
+   |
+17 | test("panic", () => { panic("no such luck"); });
+   |                       ^^^^^^^^^^^^^^^^^^^^^ panicked here
+   |
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test T0002.test.en -t "panic"
+   = explain: run `enrang explain T0002`
+
+fail[T0002]: the test failed a memory check: use after free: read of 4 bytes at 0xN
+  --> T0002.test.en:24:5
+   |
+20 |   let xs = [1, 2, 3];
+   |            --------- allocated here
+21 |   unsafe {
+22 |     const p = xs.asPtr();
+23 |     xs = [];
+   |     ------- freed here
+24 |     console.log(*p);
+   |     ^^^^^^^^^^^^^^^ found here
+   |
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test T0002.test.en -t "a memory fault"
+   = explain: run `enrang explain T0002`
+
+fail[T0002]: the test ended the program, with status 0
+  --> T0002.test.en:28:40
+   |
+28 | test("the end of the program", () => { os.exit(0); });
+   |                                        ^^^^^^^^^^ it ended here
+   |
+   = note: a test ends by returning
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test T0002.test.en -t "the end of the program"
+   = explain: run `enrang explain T0002`
+
+Tests  5 failed, 0 passed, 5 total
+[stderr]

@@ -1,0 +1,17 @@
+$ enrang run --vm a.en
+[exit 0]
+[stdout]
+[]
+[stderr]
+$ enrang run --vm a.en -- one 'two words' --vm
+[exit 0]
+[stdout]
+['one', 'two words', '--vm']
+[stderr]
+$ enrang run --vm a.en one
+[exit 2]
+[stdout]
+[stderr]
+error: `enrang run` takes one file
+help: the program's own arguments go after `--`
+usage: enrang run [file] [flags] [-- args]

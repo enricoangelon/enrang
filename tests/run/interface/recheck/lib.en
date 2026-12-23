@@ -1,0 +1,26 @@
+public function touch(xs: &i64[]): void { console.log(xs.length()); }
+
+public class Slot {
+  public name: string | null = null;
+}
+
+public function look(slot: &Slot): void { console.log(slot.name); }
+
+public final class Lexer {
+  private src: &string;
+
+  public constructor(src: &string) { this.src = src; }
+
+  public peek(): &string { return this.src.slice(0, 1); }
+}
+
+public class Keeper {
+  private s: &string;
+  private kept: &Lexer | null = null;
+
+  public constructor(s: &string) { this.s = s; }
+
+  public take(o: &Lexer): void { this.kept = o; }
+
+  public show(): void { console.log(this.s); }
+}

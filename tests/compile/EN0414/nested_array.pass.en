@@ -1,0 +1,5 @@
+grow(1, 40);
+
+private function grow<T>(x: T, left: int): void {
+  if (left > 0) { grow(x, left - 1); }
+}

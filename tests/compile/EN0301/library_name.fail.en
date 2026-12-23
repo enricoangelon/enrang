@@ -1,0 +1,6 @@
+let xs = [1, 2];
+let ys = [3];
+swap(&xs, &ys); //~ EN0301
+console.log(xs, fs.readFile("a.txt").isOk()); //~ EN0301
+os.exit(1); //~ EN0301
+exit(1); //~ EN0301

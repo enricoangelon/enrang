@@ -1,0 +1,13 @@
+//! vm: fault out of bounds
+fn main() -> int {
+  let _1: int[2] temp;
+  let _2: *int temp;
+  bb0: {
+    _1 = repeat(const 3: int; 2);
+    _2 = addr_of _1[0];
+    _2 = intrinsic PtrAdd(copy _2, const -1: isize);
+    *_2 = const 1: int; //~
+    _0 = const 0: int;
+    return;
+  }
+}

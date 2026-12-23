@@ -1,2 +1,4 @@
+//! stdout: 224
+//! panic: "byte index 5 is not a char boundary" at 4:13
 console.log("città".codePointAt(4));
 console.log("città".codePointAt(5));

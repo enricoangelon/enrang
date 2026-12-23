@@ -1,0 +1,4 @@
+enrang test --ci => 1
+enrang test --ci --allow-read=notes.txt => 1
+enrang test --ci --allow-read --allow-write => 0
+cat new.txt

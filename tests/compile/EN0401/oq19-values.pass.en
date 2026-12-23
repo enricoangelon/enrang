@@ -1,3 +1,4 @@
+//! stdout: 5\nUser { name: 'Ada', age: 36 }\nSlot { v: null }\n[1, 5]\nSquare { color: 'red', side: 2 }\nSquare { color: 'red', side: 2 }\nUser { name: 'Ada', age: 36 }\nUser { name: 'Ada', age: 36 }
 console.log(new Box(5));
 const u = new User { name: "Ada", age: 36 };
 console.log(u);

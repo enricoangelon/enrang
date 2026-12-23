@@ -1,0 +1,4 @@
+//! stdout: [2, 4]
+let nums = [1, 2];
+for (const n of &nums) { *n *= 2; }
+console.log(nums);

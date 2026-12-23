@@ -1,3 +1,4 @@
+//! stdout: ab\nab\nnull
 const text: string = "ab";
 let lx = new Lexer(&text);
 let sub = lx.rest();

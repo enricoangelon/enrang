@@ -1,0 +1,51 @@
+//! stdout: file
+// A call through a method table passes `this` first, which moves every argument along.
+const shapes: Box<Mixer>[] = [new Box(new Plus { n: 1 }), new Box(new Times { by: 3, x: 0.5 })];
+for (const s of &shapes) {
+  console.log(s.mix(1, 2.5, 3, 4, 5, 6, 7, 0.25, 8));
+  console.log(s.join("ab", [1, 2, 3], new Pair { a: 7, b: -1.5 }, true));
+}
+let owned = shapes;
+owned[0].bump(5, 6, 7, 8, 9, 10);
+owned[1].bump(1, 1, 1, 1, 1, 1);
+console.log(owned);
+
+private interface Mixer {
+  mix(a: i64, x: f64, b: i64, c: i64, d: i64, e: i64, f: i64, y: f64, g: i64): f64;
+  join(s: &string, xs: i64[3], p: Pair, up: bool): { text: string, p: Pair };
+  let bump(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64): void;
+}
+
+private final class Pair implements Copy {
+  public a: i64;
+  public b: f64;
+}
+
+private final class Plus {
+  public n: i64;
+  public mix(a: i64, x: f64, b: i64, c: i64, d: i64, e: i64, f: i64, y: f64, g: i64): f64 {
+    return (this.n + a + b * 2 + c * 3 + d * 4 + e * 5 + f * 6 + g * 7) as f64 + x - y;
+  }
+  public join(s: &string, xs: i64[3], p: Pair, up: bool): { text: string, p: Pair } {
+    return { text: `${s}${xs}${up}`, p: new Pair { a: p.a + this.n, b: p.b } };
+  }
+  public bump(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64): void {
+    this.n = a * 100000 + b * 10000 + c * 1000 + d * 100 + e * 10 + f;
+  }
+}
+
+private final class Times {
+  public by: i64;
+  public x: f64;
+  public mix(a: i64, x: f64, b: i64, c: i64, d: i64, e: i64, f: i64, y: f64, g: i64): f64 {
+    return x * y * this.x + (g - f - e - d - c - b - a) as f64 * this.by as f64;
+  }
+  public join(s: &string, let xs: i64[3], p: Pair, up: bool): { text: string, p: Pair } {
+    xs[1] *= this.by;
+    return { text: xs.join(s), p: new Pair { a: up ? 0 : p.a, b: p.b * this.x } };
+  }
+  public bump(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64): void {
+    this.by += a + b + c + d + e + f;
+    this.x = -this.x;
+  }
+}

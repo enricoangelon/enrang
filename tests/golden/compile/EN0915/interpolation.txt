@@ -1,0 +1,14 @@
+$ enrang check tests/compile/EN0915/interpolation.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0915]: an `asm` can't have values inside its text
+ --> tests/compile/EN0915/interpolation.fail.en:2:14
+  |
+2 |   asm(`mov ${register}, 1`, { clobbers: ["eax"] }); //~ EN0915
+  |              ^^^^^^^^ the instructions are read when the program is compiled
+  |
+help: bind the value to a register: `{ in: { eax: value } }`
+  = explain: run `enrang explain EN0915`
+
+error: aborting due to 1 previous error

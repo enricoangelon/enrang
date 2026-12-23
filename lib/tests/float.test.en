@@ -1,0 +1,157 @@
+// `f32` and `f64` (SPEC 8.2, 9.3).
+
+describe("whole numbers", () => {
+  test("floor, ceil and trunc", () => {
+    expect(2.7.floor()).toBe(2.0);
+    expect((-2.1).floor()).toBe(-3.0);
+    expect(2.1.ceil()).toBe(3.0);
+    expect((-2.7).ceil()).toBe(-2.0);
+    expect((-0.5).ceil()).toBe(-0.0);
+    expect(2.7.trunc()).toBe(2.0);
+    expect((-2.7).trunc()).toBe(-2.0);
+    expect(1e300.floor()).toBe(1e300);
+    expect((2.5 as f32).floor()).toBe(2.0);
+  });
+  test("round goes up halfway", () => {
+    expect(2.5.round()).toBe(3.0);
+    expect((-2.5).round()).toBe(-2.0);
+    expect(2.4999999999999996.round()).toBe(2.0);
+    expect(0.49999999999999994.round()).toBe(0.0);
+    expect((-0.4).round()).toBe(-0.0);
+  });
+});
+
+describe("signs and order", () => {
+  test("abs and sign", () => {
+    expect((-2.5).abs()).toBe(2.5);
+    expect((-0.0).abs()).toBe(0.0);
+    expect((-3.0).sign()).toBe(-1.0);
+    expect(3.0.sign()).toBe(1.0);
+    expect((-0.0).sign()).toBe(-0.0);
+    expect(f64.NAN.sign()).toBeNaN();
+  });
+  test("min and max tell the zeros apart and keep a NaN", () => {
+    expect(1.0.min(2.0)).toBe(1.0);
+    expect(1.0.max(2.0)).toBe(2.0);
+    expect(0.0.min(-0.0)).toBe(-0.0);
+    expect((-0.0).max(0.0)).toBe(0.0);
+    expect(f64.NAN.min(1.0)).toBeNaN();
+    expect(1.0.max(f64.NAN)).toBeNaN();
+  });
+  test("compare puts NaN last", () => {
+    expect(1.0.compare(&2.0)).toBeLessThan(0);
+    expect(2.0.compare(&1.0)).toBeGreaterThan(0);
+    expect(0.0.compare(&-0.0)).toBe(0);
+    expect(f64.NAN.compare(&f64.INFINITY)).toBeGreaterThan(0);
+    expect(f64.NAN.compare(&f64.NAN)).toBe(0);
+    let xs = [2.0, f64.NAN, -1.0, 0.5];
+    xs.sort();
+    expect(xs).toBe([-1.0, 0.5, 2.0, f64.NAN]);
+  });
+  test("equals is `==`", () => {
+    expect(0.0.equals(&-0.0)).toBeTrue();
+    expect(f64.NAN.equals(&f64.NAN)).toBeFalse();
+  });
+  test("what kind of number", () => {
+    expect(f64.NAN.isNaN()).toBeTrue();
+    expect(1.0.isNaN()).toBeFalse();
+    expect(f64.INFINITY.isFinite()).toBeFalse();
+    expect(f64.NAN.isFinite()).toBeFalse();
+    expect(1e308.isFinite()).toBeTrue();
+    expect((-f64.INFINITY).isInfinite()).toBeTrue();
+    expect(f64.NAN.isInfinite()).toBeFalse();
+  });
+});
+
+describe("functions", () => {
+  test("sqrt is the nearest float", () => {
+    expect(2.0.sqrt()).toBe(1.4142135623730951);
+    expect(144.0.sqrt()).toBe(12.0);
+    expect((2.0 as f32).sqrt()).toHaveBits(0x3FB504F3);
+    expect(5e-324.sqrt()).toBe(2.2227587494850775e-162);
+    expect((-1.0).sqrt()).toBeNaN();
+    expect((-0.0).sqrt()).toBe(-0.0);
+    expect(f64.INFINITY.sqrt()).toBe(f64.INFINITY);
+  });
+  test("circles", () => {
+    expect(0.0.sin()).toBe(0.0);
+    expect(1.0.sin()).toBeCloseTo(0.8414709848078965, 1e-15);
+    expect(1.0.cos()).toBeCloseTo(0.5403023058681398, 1e-15);
+    expect(1.0.tan()).toBeCloseTo(1.5574077246549023, 1e-15);
+    // Far from zero the turns are taken off with all their digits.
+    expect(1e22.sin()).toBeCloseTo(-0.8522008497671888, 1e-15);
+    expect(1e300.cos()).toBeCloseTo(-0.5753861119575491, 1e-15);
+    expect(3.0.cos()).toBeCloseTo(-0.9899924966004454, 1e-15);
+    expect(f64.INFINITY.sin()).toBeNaN();
+  });
+  test("angles", () => {
+    expect(1.0.atan()).toBeCloseTo(0.7853981633974483, 1e-15);
+    expect((-1e9).atan()).toBeCloseTo(-1.5707963257948967, 1e-15);
+    expect(0.3.atan()).toBeCloseTo(0.2914567944778671, 1e-15);
+    expect(1.0.atan2(-1.0)).toBeCloseTo(2.356194490192345, 1e-15);
+    expect((-1.0).atan2(-1.0)).toBeCloseTo(-2.356194490192345, 1e-15);
+    expect(0.0.atan2(-1.0)).toBeCloseTo(3.141592653589793, 1e-15);
+    expect((-1.0).atan2(0.0)).toBeCloseTo(-1.5707963267948966, 1e-15);
+    expect(0.0.atan2(1.0)).toBe(0.0);
+  });
+  test("powers and logarithms", () => {
+    expect(0.0.exp()).toBe(1.0);
+    expect(1.0.exp()).toBe(2.718281828459045);
+    expect((-745.0).exp()).toBe(5e-324);
+    expect(710.0.exp()).toBe(f64.INFINITY);
+    expect(1.0.log()).toBe(0.0);
+    expect(10.0.log()).toBeCloseTo(2.302585092994046, 1e-15);
+    expect(0.0.log()).toBe(-f64.INFINITY);
+    expect((-1.0).log()).toBeNaN();
+    expect(8.0.log2()).toBe(3.0);
+    expect(5e-324.log2()).toBe(-1074.0);
+    expect(2.0.pow(10.0)).toBe(1024.0);
+    expect(2.0.pow(0.5)).toBeCloseTo(1.4142135623730951, 1e-15);
+    expect((-2.0).pow(3.0)).toBe(-8.0);
+    expect((-2.0).pow(0.5)).toBeNaN();
+    expect(10.0.pow(-2.0)).toBeCloseTo(0.01, 1e-17);
+    expect(f64.NAN.pow(0.0)).toBe(1.0);
+    // Next to one, where the logarithm needs more than a float's digits.
+    expect(0.9999998178068961.pow(3690388949.9842596)).toBe(9.914055174961174e-293);
+    expect(1.0000000000000002.pow(4503599627370496.0)).toBeCloseTo(f64.E, 1e-14);
+  });
+});
+
+describe("bits", () => {
+  test("there and back", () => {
+    expect(1.0.toBits()).toBe(0x3FF0_0000_0000_0000);
+    expect(f64.fromBits(0x4000_0000_0000_0000)).toBe(2.0);
+    expect((1.0 as f32).toBits()).toBe(0x3F80_0000);
+    expect(f32.fromBits(0xC000_0000)).toBe(-2.0);
+    // One NaN for all.
+    expect(f64.fromBits(0xFFF8_0000_0000_0001).toBits()).toBe(0x7FF8_0000_0000_0000);
+  });
+});
+
+describe("text", () => {
+  test.each(
+    "prints as JavaScript does",
+    () => [
+      new Printed { x: 0.1 + 0.2, want: "0.30000000000000004" },
+      new Printed { x: -0.0, want: "-0" },
+      new Printed { x: 1e21, want: "1e+21" },
+      new Printed { x: 123456789012345680000.0, want: "123456789012345680000" },
+      new Printed { x: 1e-7, want: "1e-7" },
+      new Printed { x: 0.000001, want: "0.000001" },
+      new Printed { x: 5e-324, want: "5e-324" },
+      new Printed { x: 1.7976931348623157e308, want: "1.7976931348623157e+308" },
+      new Printed { x: f64.NAN, want: "NaN" },
+      new Printed { x: -f64.INFINITY, want: "-Infinity" },
+    ],
+    (c: &Printed) => {
+      expect(`${c.x}`).toBe(c.want);
+      expect(c.want.parseFloat()).toBe(c.x);
+    },
+  );
+  test("an f32 has fewer digits", () => { expect(`${0.1 as f32}`).toBe("0.1"); });
+});
+
+private class Printed {
+  public x: f64;
+  public want: string;
+}

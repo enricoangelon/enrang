@@ -1,0 +1,5 @@
+//! stdout: ['hi', '', '', 'a b']\nHELLO, WORLD 42 hello, world 42\nCITTà Àb
+console.log([" hi \t\n".trim(), "".trim(), "  ".trim(), "a b".trim()]);
+console.log("Hello, World 42".toUpperCase(), "Hello, World 42".toLowerCase());
+// Only the letters of ASCII change case.
+console.log("Città".toUpperCase(), "ÀB".toLowerCase());

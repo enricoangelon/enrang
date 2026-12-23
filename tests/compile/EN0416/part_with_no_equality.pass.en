@@ -1,0 +1,9 @@
+const h = new Holder { nothing: void 0, maybe: null, pair: [void 0, 1], at: 0x10 as *u8 };
+console.log(h == h);
+
+private class Holder implements Eq {
+  public nothing: void;
+  public maybe: void | null;
+  public pair: [void, i64];
+  public at: *u8;
+}

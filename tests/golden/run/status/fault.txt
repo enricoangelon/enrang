@@ -1,0 +1,10 @@
+$ enrang run --vm a.en
+[exit 101]
+[stdout]
+[stderr]
+fault: use after free: read of 4 bytes at 0xN
+  --> a.en:5:3
+   = note: allocated here: a.en:1:10
+   = note: freed here: a.en:4:3
+stack:
+  <top level> (a.en:5:3)

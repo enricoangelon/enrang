@@ -1,0 +1,38 @@
+//! stdout: 220 after 4 changes of [10, 20, 30, 40] [30, 40]\n340 after 8 changes of [35, 65, 95, 125]
+let b = new Basket();
+b.fill(4);
+console.log(b.report(100), b.heavy(25));
+b.scale(3);
+console.log(b.report(0));
+
+private class Basket {
+  private weights: i64[] = [];
+  private bonus: i64 = 5;
+  private changes: i32 = 0;
+
+  public fill(n: i64): void {
+    const add = (x: i64): void => {
+      this.weights.push(x * 10);
+      this.changes += 1;
+    };
+    for (const i of 0..n) { add(i + 1); }
+  }
+  public scale(by: i64): void {
+    const bonus = this.bonus;
+    let changes = 0;
+    each(&this.weights, (let w: &i64) => {
+      *w = *w * by + bonus;
+      changes += 1;
+    });
+    this.changes += changes;
+  }
+  public report(extra: i64): string {
+    const total = this.weights.reduce(extra, (sum: i64, w) => sum + *w + this.bonus);
+    return `${total} after ${this.changes} changes of ${this.weights}`;
+  }
+  public heavy(limit: i64): i64[] { return this.weights.filter(w => *w + this.bonus > limit); }
+}
+
+private function each(xs: &Slice<i64>, f: (let x: &i64) => void): void {
+  for (const x of xs) { f(x); }
+}

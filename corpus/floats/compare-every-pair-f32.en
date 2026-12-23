@@ -1,0 +1,14 @@
+//! stdout: file
+// The six comparisons of each value with each: < <= > >= == !=
+const zero: f32 = 0.0;
+const values: f32[] = [zero / zero, -1.0 / zero, -1.5, -zero, zero, 1e-45, 1.5, 1.0 / zero];
+for (const a of &values) {
+  let line = `${a}:`;
+  for (const b of &values) {
+    line += " ";
+    for (const holds of [*a < *b, *a <= *b, *a > *b, *a >= *b, *a == *b, *a != *b]) {
+      line += holds ? "1" : "0";
+    }
+  }
+  console.log(line);
+}

@@ -1,0 +1,11 @@
+public enum Status {
+  Ok = 200,
+  Created, // 201
+  Fine = 200, //~ EN0456 "`Fine` has the value 200, which `Ok` has too"
+  Also,
+  Missing = 404,
+  Lost = 405,
+  Gone = -1,
+  Next, // 0
+  Later = 0, //~ EN0456 "`Later` has the value 0, which `Next` has too"
+}

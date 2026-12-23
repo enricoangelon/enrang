@@ -1,0 +1,5 @@
+//! stdout: 1 -1 0 -1\ntrue true true false\ntrue false
+const s = "banana";
+console.log(s.indexOf("ana"), s.indexOf("x"), s.indexOf(""), s.indexOf("bananas"));
+console.log(s.includes("nan"), s.startsWith("ban"), s.endsWith("ana"), s.endsWith("ban"));
+console.log(s.startsWith(""), "".endsWith("a"));

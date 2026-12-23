@@ -1,0 +1,23 @@
+$ enrang check tests/compile/EN1108/unknown_matcher.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN1101]: `expect` outside a test
+ --> tests/compile/EN1108/unknown_matcher.fail.en:1:1
+  |
+1 | expect(1).unknownMatcher(); //~ EN1101 //~ EN1108
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^ only a `*.test.en` file has tests
+  |
+help: move it into a `test("name", () => { ... });` of the module's `*.test.en` file
+  = explain: run `enrang explain EN1101`
+
+error[EN1108]: there is no matcher `unknownMatcher`
+ --> tests/compile/EN1108/unknown_matcher.fail.en:1:11
+  |
+1 | expect(1).unknownMatcher(); //~ EN1101 //~ EN1108
+  |           ^^^^^^^^^^^^^^ unknown matcher
+  |
+help: the matchers are toBe, toBeTrue, toBeFalse, toBeNull, toBeOk, toBeErr, toMatchPattern, toBeGreaterThan, toBeGreaterThanOrEqual, toBeLessThan, toBeLessThanOrEqual, toBeCloseTo, toBeNaN, toHaveBits, toHaveLength, toContain, toStartWith, toEndWith, toMatchSnapshot, toMatchInlineSnapshot
+  = explain: run `enrang explain EN1108`
+
+error: aborting due to 2 previous errors

@@ -1,0 +1,2 @@
+test.only("twice", () => { expect(twice(2)).toBe(5); });
+test("other", () => { const broken: int = "x"; });

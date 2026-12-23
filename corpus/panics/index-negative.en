@@ -1,0 +1,8 @@
+//! stdout: 3\n2\n1
+//! panic: "index -1 is out of bounds for length 3" at 6:15
+const xs = [1, 2, 3];
+let i = 2;
+while (true) {
+  console.log(xs[i]);
+  i--;
+}

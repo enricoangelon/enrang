@@ -1,0 +1,19 @@
+//! stdout: a circle of 2\na big circle\nhut at 1,2\nnothing
+for (const s of [Shape.Circle { radius: 2 }, Shape.Circle { radius: 20 }, Shape.Named { name: "hut", at: [1, 2] }, Shape.Empty]) {
+  console.log(describe(&s));
+}
+
+private function describe(s: &Shape): string {
+  return match (s) {
+    Shape.Circle if s.radius > 10 => "a big circle",
+    Shape.Circle => `a circle of ${s.radius}`,
+    Shape.Named => `${s.name} at ${s.at[0]},${s.at[1]}`,
+    Shape.Empty => "nothing",
+  };
+}
+
+public enum Shape {
+  Circle { radius: i64 },
+  Named { name: string, at: [i64, i64] },
+  Empty,
+}

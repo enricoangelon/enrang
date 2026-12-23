@@ -1,0 +1,5 @@
+import { reset } from "./lib";
+
+let count = 3;
+reset(&count);
+console.log(count);

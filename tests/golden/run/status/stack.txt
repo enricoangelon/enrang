@@ -1,0 +1,96 @@
+$ enrang run --vm --max-stack=64K a.en
+[exit 101]
+[stdout]
+[stderr]
+panic: stack overflow
+  --> a.en:4:10
+stack:
+  depth (a.en:4:10)
+  depth (a.en:4:10)
+  depth (a.en:4:10)
+  depth (a.en:4:10)
+  depth (a.en:4:10)
+  depth (a.en:4:10)
+  depth (a.en:4:10)
+  depth (a.en:4:10)
+  depth (a.en:4:10)
+  depth (a.en:4:10)
+  depth (a.en:4:10)
+  depth (a.en:4:10)
+  depth (a.en:4:10)
+  depth (a.en:4:10)
+  depth (a.en:4:10)
+  depth (a.en:4:10)
+  depth (a.en:4:10)
+  depth (a.en:4:10)
+  depth (a.en:4:10)
+  depth (a.en:4:10)
+  ... 1327 more
+  depth (a.en:4:10)
+  depth (a.en:4:10)
+  depth (a.en:4:10)
+  <top level> (a.en:1:13)
+$ enrang run --vm b.en -- 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23
+[exit 101]
+[stdout]
+[stderr]
+panic: the bottom
+  --> b.en:4:17
+stack:
+  down (b.en:4:17)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  <top level> (b.en:1:1)
+$ enrang run --vm b.en -- 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24
+[exit 101]
+[stdout]
+[stderr]
+panic: the bottom
+  --> b.en:4:17
+stack:
+  down (b.en:4:17)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  ... 2 more
+  down (b.en:5:3)
+  down (b.en:5:3)
+  down (b.en:5:3)
+  <top level> (b.en:1:1)

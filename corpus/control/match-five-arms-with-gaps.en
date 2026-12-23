@@ -1,0 +1,17 @@
+//! stdout: 1 4 5 -1 2 3 -1 -1
+// The low halves of the two large values must not match anything.
+const probes: i64[] = [3, 4, -4, 5, -9000000000, 9000000000, 410065408, -410065408];
+let line = "";
+for (const p of &probes) { line += `${pick(*p)} `; }
+console.log(line.trim());
+
+private function pick(x: i64): i64 {
+  return match (x) {
+    3 => 1,
+    -9000000000 => 2,
+    9000000000 => 3,
+    4 => 4,
+    -4 => 5,
+    default => -1,
+  };
+}

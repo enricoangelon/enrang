@@ -1,0 +1,2 @@
+enrang run --vm --allow-read a.en => 1
+enrang run --vm a.en => 1

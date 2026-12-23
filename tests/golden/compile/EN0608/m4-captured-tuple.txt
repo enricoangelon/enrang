@@ -1,0 +1,77 @@
+$ enrang check tests/compile/EN0608/m4-captured-tuple.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0608]: cannot mutate immutable data
+ --> tests/compile/EN0608/m4-captured-tuple.fail.en:3:17
+  |
+3 | let f = () => { t[0].push(3); }; //~ EN0608 "cannot mutate immutable data"
+  |                 ^^^^ `t` points at `xs`, which is `const`
+  |
+help: declare it `let xs`
+  |
+1 | let xs: i64[] = [1, 2];
+  | ~~~
+  = explain: run `enrang explain EN0608`
+
+error[EN0608]: cannot mutate immutable data
+ --> tests/compile/EN0608/m4-captured-tuple.fail.en:5:27
+  |
+5 | let g = () => { const r = t[0]; r.push(4); }; //~ EN0608 "cannot mutate immutable data"
+  |                           ^^^^ `t` points at `xs`, which is `const`
+  |
+help: declare it `let xs`
+  |
+1 | let xs: i64[] = [1, 2];
+  | ~~~
+  = explain: run `enrang explain EN0608`
+
+error[EN0608]: cannot mutate immutable data
+ --> tests/compile/EN0608/m4-captured-tuple.fail.en:7:22
+  |
+7 | let h = () => { poke(&t); }; //~ EN0608 "cannot mutate immutable data"
+  |                      ^^ `t` points at `xs`, which is `const`
+  |
+help: declare it `let xs`
+  |
+1 | let xs: i64[] = [1, 2];
+  | ~~~
+  = explain: run `enrang explain EN0608`
+
+error[EN0608]: `poke` can change `t`, but `xs` is `const`
+ --> tests/compile/EN0608/m4-captured-tuple.fail.en:9:6
+  |
+9 | poke(&t); //~ EN0608 "`poke` can change `t`, but `xs` is `const`"
+  |      ^^ `poke` writes through it
+  |
+help: declare it `let xs`
+  |
+1 | let xs: i64[] = [1, 2];
+  | ~~~
+  = explain: run `enrang explain EN0608`
+
+error[EN0608]: `same` hands out a writable reference, but `xs` is `const`
+  --> tests/compile/EN0608/m4-captured-tuple.fail.en:10:11
+   |
+10 | const r = same(&t); //~ EN0608 "`same` hands out a writable reference, but `xs` is `const`"
+   |           ^^^^^^^^ `same` hands out a writable reference to it
+   |
+help: declare it `let xs`
+   |
+ 1 | let xs: i64[] = [1, 2];
+   | ~~~
+   = explain: run `enrang explain EN0608`
+
+error[EN0608]: `poke` can change `t`, but `xs` is `const`
+  --> tests/compile/EN0608/m4-captured-tuple.fail.en:14:6
+   |
+14 | poke(&u[0]); //~ EN0608 "`poke` can change `t`, but `xs` is `const`"
+   |      ^^^^^ `poke` writes through it
+   |
+help: declare it `let xs`
+   |
+ 1 | let xs: i64[] = [1, 2];
+   | ~~~
+   = explain: run `enrang explain EN0608`
+
+error: aborting due to 6 previous errors

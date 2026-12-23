@@ -1,0 +1,19 @@
+// a store into what an arrow captures is one mistake, whatever is stored
+let a = "hello".toUpperCase();
+let b = "x".toUpperCase();
+const k = "y".toUpperCase();
+{
+  let t: [&string, i64] = [&a, 1];
+  let part = () => { t[0] = b.slice(0, 1); }; //~ EN0616 "cannot store a reference into captured `t`"
+  part();
+}
+{
+  let t: [&string, i64] = [&a, 1];
+  let own = () => { t[0] = &k; }; //~ EN0616 "cannot store a reference into captured `t`"
+  own();
+}
+let t: [&string, i64] = [&a, 1];
+set(&t);
+private function set(t: &[&string, i64]): void {
+  t[0] = "part"; //~ EN0616 "`t[0]` may be written through"
+}

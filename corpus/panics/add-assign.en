@@ -1,0 +1,7 @@
+//! stdout: 250
+//! panic: "integer overflow: 250 + 10" at 5:3
+let x: u8 = 240;
+while (true) {
+  x += 10;
+  console.log(x);
+}

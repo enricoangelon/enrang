@@ -1,0 +1,13 @@
+//! stdout: called\ncalled
+each([said], &said);
+
+private unsafe function said(): void {
+  console.log("called");
+}
+
+public function each(fs: (unsafe fn() => void)[], f: &(unsafe fn() => void)): void {
+  unsafe {
+    f();
+    fs.forEach(g => g());
+  }
+}

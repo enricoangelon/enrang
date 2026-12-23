@@ -1,0 +1,7 @@
+factorial: 3628800 []
+squares: 506 [121 100 81 64 49 36 25 16 9 4 1 0]
+divide: Fault.DivideByZero { at: 4 } []
+address: Fault.BadAddress { at: 3, address: 40 } [40]
+negative: Fault.BadAddress { at: 2, address: -128 } []
+unknown: Fault.BadOp { at: 2, op: 15 } []
+forever: out of fuel []

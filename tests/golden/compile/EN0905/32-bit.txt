@@ -1,0 +1,14 @@
+$ enrang check --target=i386-none tests/compile/EN0905/32-bit.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0905]: `esp` can't be bound
+ --> tests/compile/EN0905/32-bit.fail.en:3:32
+  |
+3 |   asm(`mov eax, esp`, { out: { esp: x } }); //~ EN0905 "`esp` can't be bound"
+  |                                ^^^ the compiler finds the stack with it
+  |
+help: to read it, copy it inside the `asm`: `mov eax, esp`
+  = explain: run `enrang explain EN0905`
+
+error: aborting due to 1 previous error

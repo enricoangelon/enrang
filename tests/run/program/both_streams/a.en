@@ -1,0 +1,3 @@
+console.log("out", 1);
+console.error("err", 2);
+console.log("out again");

@@ -1,0 +1,6 @@
+down(args.length());
+
+private function down(n: isize): void {
+  if (n == 0) { panic("the bottom"); }
+  down(n - 1);
+}

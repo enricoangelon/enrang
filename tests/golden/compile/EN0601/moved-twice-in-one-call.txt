@@ -23,7 +23,7 @@ error[EN0601]: `h` was moved into `run`
   |
 5 |   run(h, h); //~ EN0601 "`h` was moved into `run`"
   |          ^ used here, after the move
-  |       - `h` moves here, because `run` takes `(() => void) | null`, not `&(() => void) | null`
+  |       - `h` moves here, because `run` takes `(() => void) | null`, not `&((() => void) | null)`
   |
   = from TypeScript: both names would share one object. In Enrang a value has one owner, so passing `h` hands it over.
   = explain: run `enrang explain EN0601`
@@ -37,6 +37,10 @@ error[EN0601]: `t` was moved
    |                    ^ used here, after the move
    |                 - `t` moves here
    |
+help: to keep your own, take a copy: `t.clone()`
+   |
+10 |   const pair = [t.clone(), t]; //~ EN0601 "`t` was moved"
+   |                  ++++++++
    = explain: run `enrang explain EN0601`
 
 error[EN0601]: `p` was moved into `takeBoth`

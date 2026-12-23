@@ -1,0 +1,29 @@
+//! stdout: file
+// A signed division by a power of two is no plain shift when the dividend is negative.
+const xs: i32[] = [
+  -2147483648,
+  -2147483647,
+  -100,
+  -17,
+  -16,
+  -15,
+  -8,
+  -7,
+  -1,
+  0,
+  1,
+  7,
+  8,
+  15,
+  16,
+  17,
+  100,
+  2147483647,
+];
+for (const x of &xs) { console.log(row(*x)); }
+
+private function row(x: i32): string {
+  return `${x / 2}:${x % 2} ${x / 8}:${x % 8} ${x / 16}:${x % 16} ${x / -4}:${x % -4} ` +
+    `${x / 3}:${x % 3} ${x / 7}:${x % 7} ${x / 10}:${x % 10} ${x / 1000}:${x % 1000} ` +
+    `${x / -10}:${x % -10}`;
+}

@@ -169,7 +169,7 @@ fn would_change(text: &str) -> Result<bool, String> {
 fn tree(text: &str) -> Result<File, String> {
     let mut session = Session::new();
     let id = session.add_source("f.en".into(), text.as_bytes());
-    let tree = session.parse(id, ParseMode::Test);
+    let tree = session.parse(id, ParseMode::Check);
     let rendered = session.render(&RenderOpts { color: false });
     if rendered.is_empty() {
         Ok(erase(&tree))

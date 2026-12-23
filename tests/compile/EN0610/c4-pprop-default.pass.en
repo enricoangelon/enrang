@@ -1,3 +1,4 @@
+//! stdout: anon null\nRex null
 const a = new Animal();
 console.log(a.name, a.nick);
 const b = new Animal("Rex");

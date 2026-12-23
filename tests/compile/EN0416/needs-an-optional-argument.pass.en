@@ -1,0 +1,8 @@
+//! stdout: 10
+count(new Tens {});
+
+private interface Counter { count(p?: int): int; }
+private class Tens implements Counter {
+  public count(p?: int): int { return (p ?? 1) * 10; }
+}
+private function count(c: Counter): void { console.log(c.count()); }

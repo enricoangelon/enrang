@@ -1,0 +1,8 @@
+// `Counter.count()` may be called with no argument, so `Tens.count` needs a default.
+count(new Tens {});
+
+private interface Counter { count(p?: int): int; }
+private class Tens implements Counter { //~ EN0416 "`Tens` does not satisfy `Counter`: `count` needs an argument that may be left out"
+  public count(p: int | null): int { return (p ?? 1) * 10; }
+}
+private function count(c: Counter): void { console.log(c.count()); }

@@ -1,0 +1,14 @@
+$ enrang check tests/compile/EN0806/at-with-a-value.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0806]: an `@at` static can't have a first value
+ --> tests/compile/EN0806/at-with-a-value.fail.en:1:47
+  |
+1 | @at(0xB8000) private unsafe let cursor: u16 = 5; //~ EN0806 "an `@at` static can't have a first value"
+  |                                               ^ nothing would write it: that address is outside the program
+  |
+help: write it in the code that runs first
+  = explain: run `enrang explain EN0806`
+
+error: aborting due to 1 previous error

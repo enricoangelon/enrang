@@ -1,0 +1,11 @@
+//! stdout: 8
+let c = new Counter();
+c.add(c.n);
+c.twice();
+console.log(c.n);
+
+private class Counter {
+  public n: i64 = 2;
+  public add(by: i64): void { this.n += by; }
+  public twice(): void { this.add(this.n); }
+}

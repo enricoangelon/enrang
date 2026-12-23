@@ -163,6 +163,46 @@ public final class Header {
 public type Compare = @abi("C") unsafe fn(a: *u8, b: *u8) => i32;
 --- fixed
 public type Compare = @abi("sysv") unsafe fn(a: *u8, b: *u8) => i32;
+=== EN0821
+--- rule
+A program has one global allocator, which gives memory to every `string`, `T[]` and `Box`. The `unsafe let` that carries `@globalAllocator` takes that place, and a second one, in any file of the program, is EN0821, with a note at the first. Keep one; code that needs a memory region of its own can hold a second heap without the decorator and call its methods.
+--- failing
+@globalAllocator private unsafe let heap: FreeListHeap;
+@globalAllocator private unsafe let spare: FreeListHeap;
+--- fixed
+@globalAllocator private unsafe let heap: FreeListHeap;
+
+private unsafe let spare: FreeListHeap;
+=== EN0822
+--- rule
+The type of a `@globalAllocator` must satisfy `GlobalAllocator`: two public methods, `unsafe alloc(size: usize, align: usize): *u8`, whose pointer is null when there is no room, and `unsafe dealloc(p: *u8, size: usize, align: usize): void`. Every `string`, `T[]` and `Box` of the program gets its memory through them, so a type that lacks one, or has it with another signature, is EN0822, and the message says which. The type doesn't need to write `implements GlobalAllocator`. `FreeListHeap` from `alloc` is one that is ready to use.
+--- failing
+@globalAllocator private unsafe let heap: Bump;
+
+private final class Bump {
+  private next: usize = 0x100000;
+}
+--- fixed
+@globalAllocator private unsafe let heap: Bump;
+
+private final class Bump {
+  private next: usize = 0x100000;
+
+  public unsafe alloc(size: usize, align: usize): *u8 {
+    const at = (this.next + align - 1) / align * align;
+    this.next = at + size;
+    return at as *u8;
+  }
+
+  public unsafe dealloc(p: *u8, size: usize, align: usize): void {}
+}
+=== EN0825
+--- rule
+`@globalAllocator` marks the one value that hands out the program's memory, and that value must exist before any code runs and be reachable from everywhere, so it is written on an `unsafe let`. On a function, a class or a `const` it is EN0825. Declare the class without the decorator, then an `unsafe let` of that class with it.
+--- failing
+@globalAllocator private const heap: FreeListHeap = new FreeListHeap {};
+--- fixed
+@globalAllocator private unsafe let heap: FreeListHeap;
 === EN0826
 --- rule
 A field of a `@packed` class may sit at any byte offset, so its type must be Copy and not generic: then no destructor ever runs on it, and its alignment is known when the class is checked. A field whose type is not Copy, such as `string`, `T[]` or a class with a destructor, or whose type is a type parameter, is EN0826. Keep such data outside the packed class, or store a fixed-size copy of it, such as a `u8[N]` of bytes.

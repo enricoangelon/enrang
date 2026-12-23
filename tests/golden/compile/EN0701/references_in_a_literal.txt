@@ -1,0 +1,60 @@
+$ enrang check tests/compile/EN0701/references_in_a_literal.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0701]: an object type can't hold a `&int`, because `&int` is a reference
+ --> tests/compile/EN0701/references_in_a_literal.fail.en:3:19
+  |
+3 | const { first } = { first: &totals[0] }; //~ EN0701 "an object type can't hold a `&int`, because `&int` is a reference"
+  |                   ^^^^^^^^^^^^^^^^^^^^^ a reference
+  |
+  = rule: a reference lives only in locals, parameters, return values, tuple parts and `private` fields of a class that holds references.
+  = explain: run `enrang explain EN0701`
+
+error[EN0701]: an array can't hold a `&int`, because `&int` is a reference
+ --> tests/compile/EN0701/references_in_a_literal.fail.en:4:16
+  |
+4 | const second = [&totals[1]][0]; //~ EN0701 "an array can't hold a `&int`, because `&int` is a reference"
+  |                ^^^^^^^^^^^^ a reference
+  |
+  = rule: a reference lives only in locals, parameters, return values, tuple parts and `private` fields of a class that holds references.
+  = explain: run `enrang explain EN0701`
+
+error[EN0701]: an array can't hold a `&int`, because `&int` is a reference
+ --> tests/compile/EN0701/references_in_a_literal.fail.en:5:17
+  |
+5 | for (const t of [&totals[0], &totals[1]]) { console.log(t); } //~ EN0701 "an array can't hold a `&int`"
+  |                 ^^^^^^^^^^^^^^^^^^^^^^^^ a reference
+  |
+  = rule: a reference lives only in locals, parameters, return values, tuple parts and `private` fields of a class that holds references.
+  = explain: run `enrang explain EN0701`
+
+error[EN0701]: an object type can't hold a `Line`, because `Line` holds a reference
+ --> tests/compile/EN0701/references_in_a_literal.fail.en:6:17
+  |
+6 | const [pair] = [{ line: new Line(&totals) }]; //~ EN0701 "an object type can't hold a `Line`, because `Line` holds a reference"
+  |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Line` borrows through its field `totals`
+  |
+  = rule: a class that holds a reference lives only where a reference can: in locals, parameters, return values and fields of another such class.
+help: own the data: `private totals: int[];`
+  = explain: run `enrang explain EN0701`
+
+error[EN0701]: an array can't hold a `[&int, int]`, because `[&int, int]` holds a reference
+ --> tests/compile/EN0701/references_in_a_literal.fail.en:8:15
+  |
+8 | const rows = [[both]]; //~ EN0701 "an array can't hold a `[&int, int]`"
+  |               ^^^^^^ a tuple with a reference part
+  |
+  = rule: a tuple that holds a reference lives only where a reference can: in locals, parameters, return values and `private` fields of a class that holds references.
+  = explain: run `enrang explain EN0701`
+
+error[EN0701]: an object type can't hold a `&int`, because `&int` is a reference
+ --> tests/compile/EN0701/references_in_a_literal.fail.en:9:21
+  |
+9 | const pick = () => ({ total: &totals[0] }); //~ EN0701 "an object type can't hold a `&int`"
+  |                     ^^^^^^^^^^^^^^^^^^^^^ a reference
+  |
+  = rule: a reference lives only in locals, parameters, return values, tuple parts and `private` fields of a class that holds references.
+  = explain: run `enrang explain EN0701`
+
+error: aborting due to 6 previous errors

@@ -1,0 +1,1 @@
+const hits = new Atomic<u32>(0); //~ EN0302

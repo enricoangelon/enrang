@@ -1,24 +1,154 @@
-// SPEC 8.2, `string`: `core/string`. Signatures with explicit marks; bodies arrive at M4 (ARCHITECTURE 10).
+// SPEC 8.2, `string`: `core/string`.
 // Read-only members, which need no heap; the growing ones are in `alloc/string`.
+import { __parseFloat } from "./dragon4";
+import { __indexPanic } from "./panic";
+import { Slice, __clampIndex } from "./slice";
+
 @lang("string") public final class string {
   private ptr: *u8;
   private len: usize;
   private cap: usize;
-  public length(): isize;
-  public charCount(): isize;
-  public isEmpty(): bool;
-  public byteAt(i: isize): u8;
-  public codePointAt(i: isize): u32;
-  @mustUse public slice(a: isize, b?: isize): readonly &string;
-  public splitAt(i: isize): readonly [&string, &string];
-  public startsWith(s: &string): bool;
-  public endsWith(s: &string): bool;
-  public indexOf(s: &string): isize;
-  public includes(s: &string): bool;
-  public equals(other: &string): bool;
-  public compare(other: &string): i32;
-  public parseInt(): i64 | null;
-  public parseFloat(): f64 | null;
-  public asPtr(): *u8;
-  public fmt(let f: &Formatter): void;
+
+  @mustUse public length(): isize { return this.len as isize; }
+
+  @mustUse public charCount(): isize {
+    let n: isize = 0;
+    for (let i: isize = 0; i < this.length(); i++) {
+      if (!this.splits(i)) { n++; }
+    }
+    return n;
+  }
+
+  @mustUse public isEmpty(): bool { return this.len == 0; }
+
+  @mustUse public const byteAt(i: isize): u8 {
+    if (i < 0 || i >= this.length()) { __indexPanic(i.wrap<u64>(), true, this.length()); }
+    unsafe { return *this.ptr.add(i); }
+  }
+
+  @mustUse public codePointAt(i: isize): u32 {
+    const first = this.byteAt(i) as u32;
+    if (this.splits(i)) { panic(`byte index ${i} is not a char boundary`); }
+    if (first < 0x80) { return first; }
+    const n = __utf8At(this.bytes(), i);
+    if (n < 0) { return 0xFFFD; }
+    let c = first & 0x7F >> n;
+    for (let k = i + 1; k < i + n; k++) { c = c << 6 | this.byteAt(k) as u32 & 0x3F; }
+    return c;
+  }
+
+  private const bytes(): &Slice<u8> {
+    unsafe { return Slice<u8>.fromRaw(this.ptr, this.length()); }
+  }
+
+  /// Whether byte `i` goes on a character that an earlier one starts.
+  private splits(i: isize): bool { return (this.byteAt(i) & 0xC0) == 0x80; }
+
+  /// Index `i` by `slice`'s rule: from the end when negative, inside the string, where a character starts.
+  private bound(i: isize): isize {
+    let at = __clampIndex(i, this.length());
+    while (at > 0 && at < this.length() && this.splits(at)) { at--; }
+    return at;
+  }
+
+  @mustUse public const slice(a: isize, b?: isize): readonly &string {
+    const start = this.bound(a);
+    const end = b == null ? this.length() : this.bound(b);
+    unsafe { return __part(this.ptr.add(start), (end > start ? end - start : 0) as usize); }
+  }
+
+  @mustUse public splitAt(i: isize): readonly [&string, &string] {
+    return [this.slice(0, i), this.slice(i)];
+  }
+
+  /// Whether `s` stands at byte `at`.
+  private const holds(const s: &string, at: isize): bool {
+    if (at < 0 || s.length() > this.length() - at) { return false; }
+    for (let i: isize = 0; i < s.length(); i++) {
+      unsafe {
+        if (*this.ptr.add(at + i) != *s.ptr.add(i)) { return false; }
+      }
+    }
+    return true;
+  }
+
+  @mustUse public startsWith(s: &string): bool { return this.holds(s, 0); }
+
+  @mustUse public endsWith(s: &string): bool { return this.holds(s, this.length() - s.length()); }
+
+  @mustUse public indexOf(s: &string): isize { return this.__indexFrom(s, 0); }
+
+  /// The first place at or after byte `from` where `s` stands, or -1.
+  private __indexFrom(s: &string, from: isize): isize {
+    for (let at = from; at <= this.length() - s.length(); at++) {
+      if (this.holds(s, at)) { return at; }
+    }
+    return -1;
+  }
+
+  @mustUse public includes(s: &string): bool { return this.indexOf(s) >= 0; }
+
+  @mustUse public equals(other: &string): bool {
+    return this.len == other.len && this.holds(other, 0);
+  }
+
+  @mustUse public compare(other: &string): i32 {
+    for (let i: isize = 0; i < this.length() && i < other.length(); i++) {
+      const a = this.byteAt(i);
+      const b = other.byteAt(i);
+      if (a != b) { return a < b ? -1 : 1; }
+    }
+    return this.len == other.len ? 0 : this.len < other.len ? -1 : 1;
+  }
+
+  /// The whole string as a decimal integer, with an optional sign.
+  @mustUse public parseInt(): i64 | null {
+    let i: isize = 0;
+    let minus = false;
+    if (this.startsWith("-") || this.startsWith("+")) {
+      minus = this.byteAt(0) == 45;
+      i = 1;
+    }
+    if (i == this.length()) { return null; }
+    // Counted down, since `i64.MIN` has no positive.
+    let n: i64 = 0;
+    for (; i < this.length(); i++) {
+      const b = this.byteAt(i);
+      if (b < 48 || b > 57) { return null; }
+      const tens = n.checkedMul(10);
+      const next = tens?.checkedSub((b - 48) as i64);
+      if (next == null) { return null; }
+      n = next;
+    }
+    return minus ? n : n.checkedNeg();
+  }
+
+  /// The float nearest to the number the whole string writes in decimal, with an optional sign and power of
+  /// ten; also `Infinity` and `NaN`, as they print.
+  @mustUse public parseFloat(): f64 | null { return __parseFloat(this); }
+
+  public asPtr(): *u8 { return this.ptr; }
+
+  public fmt(let f: &Formatter): void { f.write(this); }
 }
+
+/// How many bytes the character at byte `i` of `b` has. When none is spelled there, how many bytes start one that
+/// does not go on, or 1, below zero.
+private function __utf8At(b: &Slice<u8>, i: isize): isize {
+  const first = b[i];
+  if (first < 0x80) { return 1; }
+  if (first < 0xC2 || first > 0xF4) { return -1; }
+  const n: isize = first >= 0xF0 ? 4 : first >= 0xE0 ? 3 : 2;
+  // The second byte rules out the longer spellings, the surrogates and what is past the last character.
+  let low: u8 = first == 0xE0 ? 0xA0 : first == 0xF0 ? 0x90 : 0x80;
+  let high: u8 = first == 0xED ? 0x9F : first == 0xF4 ? 0x8F : 0xBF;
+  for (let k: isize = 1; k < n; k++) {
+    if (i + k == b.length() || b[i + k] < low || b[i + k] > high) { return -k; }
+    low = 0x80;
+    high = 0xBF;
+  }
+  return n;
+}
+
+/// The `n` bytes at `p` as a part of a string.
+@intrinsic("StrFromRaw") private declare function __part(p: *u8, n: usize): &string;

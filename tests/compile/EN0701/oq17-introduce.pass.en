@@ -1,3 +1,4 @@
+//! stdout: woof\nbeep\nwoof
 const all: Box<Speaker>[] = [new Box(new Dog {}), new Box(new Robot {})];
 for (const s of &all) {
   introduce(s);

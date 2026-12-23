@@ -1,0 +1,32 @@
+$ enrang check tests/compile/EN0616/m4-store-into-captured.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0616]: cannot store a reference into captured `t`
+ --> tests/compile/EN0616/m4-store-into-captured.fail.en:7:22
+  |
+7 |   let part = () => { t[0] = b.slice(0, 1); }; //~ EN0616 "cannot store a reference into captured `t`"
+  |                      ^^^^^^^^^^^^^^^^^^^^ stored here
+  |
+  = note: what an arrow captures lives outside it, so a reference stored there could outlive what it points at
+  = explain: run `enrang explain EN0616`
+
+error[EN0616]: cannot store a reference into captured `t`
+  --> tests/compile/EN0616/m4-store-into-captured.fail.en:12:21
+   |
+12 |   let own = () => { t[0] = &k; }; //~ EN0616 "cannot store a reference into captured `t`"
+   |                     ^^^^^^^^^ stored here
+   |
+   = note: what an arrow captures lives outside it, so a reference stored there could outlive what it points at
+   = explain: run `enrang explain EN0616`
+
+error[EN0616]: `t[0]` may be written through, so it can't take a read-only reference
+  --> tests/compile/EN0616/m4-store-into-captured.fail.en:18:3
+   |
+18 |   t[0] = "part"; //~ EN0616 "`t[0]` may be written through"
+   |   ^^^^^^^^^^^^^ stored here
+   |
+   = note: it points at a string literal
+   = explain: run `enrang explain EN0616`
+
+error: aborting due to 3 previous errors

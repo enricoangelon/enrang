@@ -1,0 +1,15 @@
+//! stdout: 522812 5000
+// 20,000 frames, each with values that must survive the call below it.
+console.log(down(20000, 1, 0.5), depth(5000));
+
+private function down(n: i64, x: i64, f: f64): i64 {
+  if (n == 0) { return x + f as i64; }
+  const y = (x * 31 + n) % 1000003;
+  const below = down(n - 1, y, f + 0.25);
+  return (below + y - n) % 1000003;
+}
+
+private function depth(n: i32): i32 {
+  const marks: i32[8] = [n; 8];
+  return n == 0 ? 0 : depth(n - 1) + marks[(n % 8) as isize] - n + 1;
+}

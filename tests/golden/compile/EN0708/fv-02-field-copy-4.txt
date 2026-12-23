@@ -3,12 +3,12 @@ $ enrang check tests/compile/EN0708/fv-02-field-copy-4.fail.en
 [stdout]
 [stderr]
 error[EN0708]: `o` can't be read while `this` may write into it
-  --> tests/compile/EN0708/fv-02-field-copy-4.fail.en:20:5
+  --> tests/compile/EN0708/fv-02-field-copy-4.fail.en:20:16
    |
 19 |     this.dst = o.dst;
-   |     ---------------- borrowed for writing here, because `this` writes on line 20
+   |                ----- borrowed for writing here, because `this` writes on line 20
 20 |     this.src = o.dst; //~ EN0708
-   |     ^^^^^^^^^^^^^^^^ read here
+   |                ^^^^^ read here
    |     ---- the write
    |
    = rule: a value has many shared borrows or one exclusive borrow, never both.

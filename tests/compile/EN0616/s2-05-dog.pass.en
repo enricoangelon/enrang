@@ -1,3 +1,4 @@
+//! stdout: Rex\nRex!
 let rex = new Dog("Rex");
 show(&rex);
 shout(&rex);

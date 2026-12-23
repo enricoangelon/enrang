@@ -68,9 +68,7 @@ pub(crate) fn check(sema: &mut Sema, b: &Body) {
         BodyOwner::Fn(def) => Some(def),
         _ => None,
     };
-    let unsafe_fn = fn_def.is_some_and(|def| {
-        tcx.sig_opt(def).is_some_and(|s| s.unsafety) || tcx.def(def).attrs.naked
-    });
+    let unsafe_fn = fn_def.is_some_and(|def| tcx.is_unsafe_fn(def));
     let raw_params: BTreeSet<LocalId> = match fn_def {
         Some(def) if !unsafe_fn && !exempt_from_en0828(tcx, def) => b
             .params
@@ -217,11 +215,13 @@ impl Power {
 }
 
 /// The innermost statement around the walk: its span, and whether it declares a
-/// local that an `unsafe` block around it would hide.
+/// local that an `unsafe` block around it would hide, and whether it is the body of
+/// an `if` with no braces.
 #[derive(Copy, Clone)]
 struct StmtAt {
     span: Span,
     declares: bool,
+    bare: bool,
 }
 
 struct Walker<'t> {
@@ -238,15 +238,17 @@ struct Walker<'t> {
 impl Walker<'_> {
     fn block(&mut self, b: &Block) {
         for s in &b.stmts {
-            self.stmt(s);
+            // Braces would make the block's span the wider one.
+            self.stmt(s, s.span == b.span);
         }
     }
 
-    fn stmt(&mut self, s: &Stmt) {
+    fn stmt(&mut self, s: &Stmt, bare: bool) {
         let saved = self.stmt;
         self.stmt = Some(StmtAt {
             span: s.span,
             declares: matches!(s.kind, StmtKind::Let { .. } | StmtKind::Destructure { .. }),
+            bare,
         });
         match &s.kind {
             StmtKind::Let { init, .. } => {
@@ -274,13 +276,13 @@ impl Walker<'_> {
                 ..
             } => {
                 if let Some(s) = init {
-                    self.stmt(s);
+                    self.stmt(s, false);
                 }
                 if let Some(c) = cond {
                     self.expr(c, Use::Read);
                 }
                 if let Some(s) = step {
-                    self.stmt(s);
+                    self.stmt(s, false);
                 }
                 self.block(body);
             }
@@ -313,8 +315,8 @@ impl Walker<'_> {
                 for arg in &x.args {
                     match arg {
                         ExpectArg::Expr(e) => self.expr(e, Use::Read),
-                        ExpectArg::Arm(ArmValue::Cond(e)) => self.expr(e, Use::Read),
-                        ExpectArg::Arm(_) => {}
+                        ExpectArg::Arm(ArmValue::Cond(e), _) => self.expr(e, Use::Read),
+                        ExpectArg::Arm(..) => {}
                     }
                 }
             }
@@ -568,13 +570,14 @@ impl Walker<'_> {
                 callee: Callee::Fn(f),
                 receiver: Some(r),
                 ..
-            } if matches!(
-                self.tcx.def(f.def).name().map(|n| n.as_str()),
-                Some("add" | "sub")
-            ) =>
-            {
+            } if matches!(self.tcx.def(f.def).name().map(|n| n.as_str()), Some("sub")) => {
                 self.raw_param(r)
             }
+            ExprKind::Call {
+                callee: Callee::Intrinsic(IntrinsicKind::PtrAdd, _),
+                receiver: Some(r),
+                ..
+            } => self.raw_param(r),
             _ => None,
         }
     }
@@ -704,7 +707,7 @@ impl Walker<'_> {
 
     /// A call through an `fn` value: `unsafe fn` values and `@abi` pointers.
     fn call_pointer(&mut self, f: &Expr, span: Span) {
-        let TyKind::FnPtr(abi, sig) = self.tcx.kind(f.ty) else {
+        let TyKind::FnPtr(abi, sig) = self.tcx.kind(f.callee_ty(self.tcx)) else {
             return;
         };
         let unsafety = self.tcx.fn_sig(sig).unsafety;
@@ -744,13 +747,15 @@ impl Walker<'_> {
             Some(StmtAt {
                 span,
                 declares: false,
-            }) => diag.with_help(Help::suggest(
-                power.help(),
-                vec![
-                    Edit::insert(span.lo, "unsafe { "),
-                    Edit::insert(span.hi, " }"),
-                ],
-            )),
+                bare,
+            }) => {
+                let (open, close) = match bare {
+                    true => ("{ unsafe { ", " } }"),
+                    false => ("unsafe { ", " }"),
+                };
+                let edits = vec![Edit::insert(span.lo, open), Edit::insert(span.hi, close)];
+                diag.with_help(Help::suggest(power.help(), edits))
+            }
             _ => diag.with_help(Help::text(format!(
                 "{}, in an `unsafe {{ }}` block",
                 power.help()

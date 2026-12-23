@@ -1,0 +1,4 @@
+let xs = i64[].withCapacity(8);
+xs.push(1);
+const s = string.withCapacity(8);
+console.log(xs.length(), s.length(), (2.5).floor());

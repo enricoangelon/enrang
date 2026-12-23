@@ -1,0 +1,180 @@
+$ enrang build
+[exit 2]
+[stdout]
+[stderr]
+error[EN1305]: file not found: `enrang.json`
+help: give `enrang build` a file, or run `enrang init` to create a project
+  = explain: run `enrang explain EN1305`
+
+error: aborting due to 1 previous error
+$ enrang build missing.en
+[exit 2]
+[stdout]
+[stderr]
+error[EN1305]: file not found: `missing.en`
+  = explain: run `enrang explain EN1305`
+
+error: aborting due to 1 previous error
+$ enrang build a.en b.en
+[exit 2]
+[stdout]
+[stderr]
+error: `enrang build` takes one file
+usage: enrang build [file] [flags]
+$ enrang build --vm a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `--vm` is not a flag of `enrang build`
+usage: enrang build [file] [flags]
+$ enrang build --symbol a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `--symbol` is not a flag of `enrang build`
+help: did you mean `--symbols`?
+usage: enrang build [file] [flags]
+$ enrang build -o
+[exit 2]
+[stdout]
+[stderr]
+error: `-o` needs a value
+help: write it as `-o <path>`
+usage: enrang build [file] [flags]
+$ enrang build -o a -o b a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `-o` is given twice
+usage: enrang build [file] [flags]
+$ enrang build --format=zip a.en
+[exit 2]
+[stdout]
+[stderr]
+error[EN1304]: `--format=zip` is not an output format
+  = note: the values of `--format` are `elf`, `pe`, `flat` and `efi`
+  = explain: run `enrang explain EN1304`
+
+error: aborting due to 1 previous error
+$ enrang build --format=pe a.en
+[exit 2]
+[stdout]
+[stderr]
+error[EN1304]: `--format=pe` does not fit target `x86_64-linux`
+  = note: target `x86_64-linux` builds `elf`
+  = explain: run `enrang explain EN1304`
+
+error: aborting due to 1 previous error
+$ enrang build --opt=2 a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `--opt=2` is not a value of `--opt`
+help: did you mean `--opt=0`?
+note: the values of `--opt` are `0` and `1`
+usage: enrang build [file] [flags]
+$ enrang build --regalloc=fast a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `--regalloc=fast` is not `linear`, `none`, or `chaos:<seed>` with a whole number
+usage: enrang build [file] [flags]
+$ enrang build --trace=some a.en
+[exit 2]
+[stdout]
+[stderr]
+error[EN1304]: `--trace=some` is not a trace level
+  = note: the values of `--trace` are `full`, `fn` and `none`
+  = explain: run `enrang explain EN1304`
+
+error: aborting due to 1 previous error
+$ enrang build --emit=ast a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `--emit=ast` is not a value `enrang build` takes
+help: did you mean `--emit=asm`?
+note: `enrang build` emits `mir`, `summary`, `mono`, `lir` and `asm`
+usage: enrang build [file] [flags]
+$ enrang build --cpu=i686 a.en
+[exit 2]
+[stdout]
+[stderr]
+error[EN0912]: level `i686` does not apply to target `x86_64-linux`
+  = note: level `x86-64` is the only level on `x86_64-*`
+help: `--cpu=x86-64`; `--target=i386-linux` builds 32-bit output
+  = explain: run `enrang explain EN0912`
+
+error: aborting due to 1 previous error
+$ enrang build --float=x87 a.en
+[exit 2]
+[stdout]
+[stderr]
+error[EN0911]: `--float=x87` does not apply to target `x86_64-linux`
+  = note: every x86-64 CPU has SSE2, so `sse2` is the only float strategy on `x86_64-*`
+  = explain: run `enrang explain EN0911`
+
+error: aborting due to 1 previous error
+$ enrang build --target=x86_64-windows a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `enrang build --target=x86_64-windows` arrives with milestone M7
+note: M7 builds for Windows
+note: this is milestone M5, so nothing was done
+$ enrang build --target=i386-none a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `enrang build --target=i386-none` arrives with milestone M9
+note: M9 builds kernels, and what they start from
+note: this is milestone M5, so nothing was done
+$ enrang build --target=x86_64-none a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `enrang build --target=x86_64-none` arrives with milestone M10
+note: M10 builds 64-bit kernels
+note: this is milestone M5, so nothing was done
+$ enrang build --color=never --error-format=json --cpu=native a.en
+[exit 2]
+[stdout]
+[stderr]
+{"version":1,"severity":"error","code":"EN0909","message":"`--cpu=native` is rejected","primary":{"text":"","span":null},"secondary":[],"entries":[{"kind":"note","text":"the host is never the target: output runs on the chips it was built for, not on the machine building it"}],"helps":[{"message":"name a level or a chip; `enrang targets` lists them","applicability":"maybe-incorrect","edits":[],"commands":[]}],"explain":"enrang explain EN0909"}
+$ enrang build --target=i386-linux --cpu=i686 a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `enrang build --target=i386-linux` arrives with milestone M8
+note: M8 builds 32-bit code, from the 80386 on
+note: this is milestone M5, so nothing was done
+$ enrang build --image=floppy a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `enrang build --image` arrives with milestone M9
+note: M9 builds what runs with no system below it
+note: this is milestone M5, so nothing was done
+$ enrang build --base=0x7C00 a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `enrang build --base` arrives with milestone M9
+note: M9 builds what runs with no system below it
+note: this is milestone M5, so nothing was done
+$ enrang build --stack-size=64K a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `enrang build --stack-size` arrives with milestone M9
+note: M9 builds what runs with no system below it
+note: this is milestone M5, so nothing was done
+$ enrang build --no-stack-limit a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `enrang build --no-stack-limit` arrives with milestone M9
+note: M9 builds what runs with no system below it
+note: this is milestone M5, so nothing was done
+$ ls .
+a.en

@@ -1,0 +1,4 @@
+//! target: i386-none
+public unsafe function f(let x: u32): void {
+  asm(`mov eax, esp`, { out: { esp: x } }); //~ EN0905 "`esp` can't be bound"
+}

@@ -212,6 +212,59 @@ impl EnumDef {
             .find(|(_, v)| v.name == name)
             .map(|(i, v)| (VariantIdx(i as u32), v))
     }
+
+    /// The width, in bytes, of this enum's tag: 1 for `@repr(u8)`, 2 for
+    /// `@repr(u16)`, 4 otherwise (S:591, A:225 "the tag width").
+    pub fn tag_width(&self) -> u8 {
+        if self.is_payload_free() {
+            match self.repr {
+                Some(Repr::U8) => 1,
+                Some(Repr::U16) => 2,
+                _ => 4,
+            }
+        } else {
+            4
+        }
+    }
+
+    /// The written integer of case `v`, else the previous case's value plus 1 from
+    /// 0, for a payload-free enum whose cases do not carry texts; `None` for a
+    /// payload or text enum (S:591).
+    pub fn discriminant(&self, v: VariantIdx) -> Option<i128> {
+        if !self.is_payload_free() || self.values == EnumValues::Texts {
+            return None;
+        }
+        let mut next: i128 = 0;
+        for (i, variant) in self.variants.iter().enumerate() {
+            let idx = VariantIdx(i as u32);
+            if idx == v {
+                return Some(match variant.value {
+                    Some(VariantValue::Int(value)) => value,
+                    _ => next,
+                });
+            }
+            next = match variant.value {
+                Some(VariantValue::Int(value)) => value.wrapping_add(1),
+                _ => next.wrapping_add(1),
+            };
+        }
+        None
+    }
+
+    /// The value the tag stores for case `v`: the discriminant truncated to the
+    /// tag width for a payload-free integer enum, the case index otherwise
+    /// (S:591). Mirrors `layout` and `tag_value` so a `Switch` arm, the layout's
+    /// tag table and sema's `as` fold all agree.
+    pub fn tag(&self, v: VariantIdx) -> u64 {
+        let width = self.tag_width() as u32;
+        let mask = u64::MAX >> (64 - 8 * width);
+        if self.is_payload_free() && self.values == EnumValues::Ints {
+            self.discriminant(v)
+                .map_or(v.0 as u64, |d| (d as u64) & mask)
+        } else {
+            v.0 as u64
+        }
+    }
 }
 
 /// Which explicit values an enum's cases carry: none, integers, or texts; a mix is

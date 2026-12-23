@@ -1,0 +1,22 @@
+enrang-interface 2
+compiler ...
+target x86_64-linux
+content ...
+
+[declarations 1]
+public function reset(x: &i64): void {}
+
+[contracts 1]
+::reset perms(read) sources() result none
+
+[bodies 7]
+fn ::reset {
+  let _1: &i64; // x
+  bb0: {
+    *_1 = const 0: i64;
+    return;
+  }
+}
+
+[places 1]
+1:1-49 1:1-49 1:23-24 1:40-46 1:48-49

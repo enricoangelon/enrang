@@ -1,0 +1,12 @@
+//! stdout: Steps { xs: [4, 6] }
+let s = new Steps();
+const c: &Cells = &s;
+*c.at(0) = 4;
+*c.at(1) += 4;
+console.log(s);
+
+private interface Cells { let at(i: isize): &i64; }
+private class Steps implements Cells {
+  public xs: i64[] = [1, 2];
+  public at(i: isize): &i64 { return &this.xs[i]; }
+}

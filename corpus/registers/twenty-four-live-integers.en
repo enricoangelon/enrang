@@ -1,0 +1,32 @@
+//! stdout: 272 -8285298710 11150
+// Each is used once more in the last statement, so all 24 are live before it.
+console.log(mix(1, 2), mix(-1000000007, 12345678901), mix(77, -3));
+
+private function mix(x: i64, y: i64): i64 {
+  const a = x * 3 + y;
+  const b = a - x + 1;
+  const c = a ^ b;
+  const d = x * 6 + y;
+  const e = d - x + 4;
+  const f = d ^ e;
+  const g = x * 9 + y;
+  const h = g - x + 7;
+  const i = g ^ h;
+  const j = x * 12 + y;
+  const k = j - x + 10;
+  const l = j ^ k;
+  const m = x * 15 + y;
+  const n = m - x + 13;
+  const o = m ^ n;
+  const p = x * 18 + y;
+  const q = p - x + 16;
+  const r = p ^ q;
+  const s = x * 21 + y;
+  const t = s - x + 19;
+  const u = s ^ t;
+  const v = x * 24 + y;
+  const w = v - x + 22;
+  const z = v ^ w;
+  const first = a - b + c * 2 - d + e - f * 3 + g - h + i - j + k * 5 - l;
+  return first + m - n + o - p + q * 7 - r + s - t + u - v + w - z;
+}

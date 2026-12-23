@@ -1,4 +1,5 @@
 //! covers: H34
+//! stdout: 3
 function relen(s: &string, t: &string): isize {
   let lx = new Lexer(s);
   lx.setSrc(t);

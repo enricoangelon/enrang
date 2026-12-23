@@ -1,0 +1,24 @@
+//! stdout: file
+let total = 0;
+for (let j = 0; j < 12; j++) {
+  let line = "";
+  for (let i = 0; i < 32; i++) {
+    const n = steps(-2.2 + i as f64 * 0.1, -1.2 + j as f64 * 0.2);
+    total += n;
+    line += n == 50 ? "#" : n > 9 ? "+" : n > 4 ? "-" : ".";
+  }
+  console.log(line);
+}
+console.log(total);
+
+private function steps(cx: f64, cy: f64): i32 {
+  let x = 0.0;
+  let y = 0.0;
+  for (let i = 0; i < 50; i++) {
+    if (x * x + y * y > 4.0) { return i; }
+    const next = x * x - y * y + cx;
+    y = 2.0 * x * y + cy;
+    x = next;
+  }
+  return 50;
+}

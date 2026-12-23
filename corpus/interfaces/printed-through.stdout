@@ -1,0 +1,42 @@
+5
+5|5
+1.5
+1.5|1.5
+true
+true|true
+[1, 2]
+[1, 2]|[1, 2]
+[3, null]
+[3, null]|[3, null]
+[1, 'one']
+[1, 'one']|[1, 'one']
+Ok { value: 7 }
+Ok { value: 7 }|Ok { value: 7 }
+Err { error: 'late' }
+Err { error: 'late' }|Err { error: 'late' }
+Colour.Red
+Colour.Red|Colour.Red
+Shape.Circle { radius: 2.5 }
+Shape.Circle { radius: 2.5 }|Shape.Circle { radius: 2.5 }
+Plain { id: 4, tags: ['t'] }
+Plain { id: 4, tags: ['t'] }|Plain { id: 4, tags: ['t'] }
+own #9
+own #9|own #9
+
+|
+0x10
+0x10|0x10
+5
+ab
+[1, 2]
+null
+s
+[1, 'one']
+Colour.Red
+Shape.Circle { radius: 2.5 }
+Plain { id: 4, tags: ['t'] }
+own #9
+
+0x10
+5
+[5, 'ab', [1, 2], null, 's', [1, 'one'], Colour.Red, Shape.Circle { radius: 2.5 }, Plain { id: 4, tags: ['t'] }, own #9, , 0x10, 5]

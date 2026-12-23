@@ -16,7 +16,7 @@ use enrang_testkit::{Harness, extract_cases};
 use enrang_sema::LibSource;
 
 use crate::paths::{diags, main_en, main_lib, ty};
-use crate::support::{Run, run_with};
+use crate::support::{NEAR_MISSES, Run, run_with};
 
 pub fn register(h: &mut Harness) {
     visibility(h);
@@ -884,17 +884,22 @@ fn inits<'r>(r: &'r Run, name: &str) -> &'r enrang_hir::FieldInits {
         .unwrap_or_else(|| panic!("no initialisers for {name}"))
 }
 
+/// The value of `fi`'s initialiser `i`.
+fn nth(fi: &enrang_hir::FieldInits, i: usize) -> &enrang_hir::Expr {
+    fi.values().nth(i).expect("an initialiser").1
+}
+
 fn field_inits(h: &mut Harness) {
     h.case("classes/field initialisers: each typed at its field's type (D6)", || {
         let r = main_lib("public class C {\n  public n: i64 = 3;\n  public s: string = \"a\";\n  public t?: string;\n  public u: u8 = 7;\n}\n");
         r.clean();
         let fi = inits(&r, "main::C");
-        let fields: Vec<FieldIdx> = fi.inits.iter().map(|(f, _)| *f).collect();
+        let fields: Vec<FieldIdx> = fi.values().map(|(f, _)| f).collect();
         assert_eq!(fields, [FieldIdx(0), FieldIdx(1), FieldIdx(3)], "no entry for `t?`");
-        let tys: Vec<String> = fi.inits.iter().map(|(_, e)| ty(&r, e.ty)).collect();
+        let tys: Vec<String> = fi.values().map(|(_, e)| ty(&r, e.ty)).collect();
         assert_eq!(tys, ["i64", "string", "u8"]);
-        assert!(matches!(fi.inits[0].1.kind, ExprKind::Const(ConstValue::Int(3, _))), "{:?}", fi.inits[0].1);
-        let ids: std::collections::BTreeSet<_> = fi.inits.iter().map(|(_, e)| e.id).collect();
+        assert!(matches!(nth(fi, 0).kind, ExprKind::Const(ConstValue::Int(3, _))), "{:?}", nth(fi, 0));
+        let ids: std::collections::BTreeSet<_> = fi.values().map(|(_, e)| e.id).collect();
         assert_eq!(ids.len(), 3, "ids are unique within the class");
         // A class with no initialiser has no entry.
         let r = main_lib("public class D {\n  public n: i64;\n}\n");
@@ -923,7 +928,7 @@ fn field_inits(h: &mut Harness) {
         ));
         r.clean();
         let fi = inits(&r, "main::Dog");
-        let fields: Vec<FieldIdx> = fi.inits.iter().map(|(f, _)| *f).collect();
+        let fields: Vec<FieldIdx> = fi.values().map(|(f, _)| f).collect();
         assert_eq!(fields, [FieldIdx(0), FieldIdx(1)]);
         // A mismatched override is typed at its own type: EN0443 alone.
         let r = main_lib(&animal_and(
@@ -935,12 +940,12 @@ fn field_inits(h: &mut Harness) {
         let r = main_lib("private const K: i64 = 4;\npublic function f(): i64 { return 2; }\npublic class Stack<T> {\n  public items: T[] = [];\n  public k: i64 = K;\n  public j: i64 = f();\n  public w: i64 = this.k;\n}\n");
         r.clean();
         let fi = inits(&r, "main::Stack");
-        assert_eq!(ty(&r, fi.inits[0].1.ty), "T[]");
-        assert!(matches!(fi.inits[2].1.kind, ExprKind::Call { .. }));
+        assert_eq!(ty(&r, nth(fi, 0).ty), "T[]");
+        assert!(matches!(nth(fi, 2).kind, ExprKind::Call { .. }));
         // Parameter properties come between fields in member order.
         let r = main_lib("public class C {\n  public a: i64 = 1;\n  public constructor(public p: i64) {}\n  public b: i64 = 2;\n}\n");
         r.clean();
-        let fields: Vec<FieldIdx> = inits(&r, "main::C").inits.iter().map(|(f, _)| *f).collect();
+        let fields: Vec<FieldIdx> = inits(&r, "main::C").values().map(|(f, _)| f).collect();
         assert_eq!(fields, [FieldIdx(0), FieldIdx(2)]);
     });
     h.case("classes/field initialisers: the passes of finished bodies run on them", || {
@@ -980,11 +985,6 @@ const CLASS_CODES: &[&str] = &[
     "EN0416", "EN0418", "EN0442", "EN0443", "EN0444", "EN0446", "EN0448", "EN0457", "EN0458",
     "EN0459", "EN0460",
 ];
-
-/// M1's near-misses that a rule of 4D refuses, each with that code: `View` has a
-/// `private` reference field with no default and no constructor (EN0448, S:582).
-/// The request of stage 4D gives it a constructor.
-const AWAITING: &[(&str, &str)] = &[("EN0214/readonly_reference_field.pass.en", "EN0448")];
 
 fn sweeps(h: &mut Harness) {
     h.case(
@@ -1033,39 +1033,10 @@ fn sweeps(h: &mut Harness) {
     h.case(
         "classes/M1's near-misses report none of 4D's codes (plan 0.3)",
         || {
-            let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/compile");
-            let mut files: Vec<std::path::PathBuf> = Vec::new();
-            for dir in std::fs::read_dir(root).expect("tests/compile") {
-                let dir = dir.expect("an entry").path();
-                for f in std::fs::read_dir(&dir).expect("a code's directory") {
-                    let f = f.expect("an entry").path();
-                    if f.to_string_lossy().ends_with(".pass.en") {
-                        files.push(f);
-                    }
-                }
-            }
-            files.sort();
-            assert!(files.len() >= 60, "{}", files.len());
-            let mut bad = Vec::new();
-            for f in &files {
-                let text = std::fs::read_to_string(f).expect("a near-miss");
-                let r = run_with(&[("main.en", &text)], LibSource::Embedded, "x86_64-linux");
-                let ours: Vec<String> = r
-                    .diags
-                    .iter()
-                    .map(|d| d.code.name().to_owned())
-                    .filter(|c| CLASS_CODES.contains(&c.as_str()))
-                    .collect();
-                // A near-miss that breaks a rule of 4D is fixed by the request of
-                // stage 4D; until the merge applies it, it reports that code alone.
-                let awaiting = AWAITING
-                    .iter()
-                    .find(|(name, _)| f.ends_with(name))
-                    .is_some_and(|&(_, code)| ours == [code]);
-                if !ours.is_empty() && !awaiting {
-                    bad.push(format!("{}: {}", f.display(), r.rendered()));
-                }
-            }
+            let bad: Vec<String> = (NEAR_MISSES.iter())
+                .filter(|near| near.codes.iter().any(|c| CLASS_CODES.contains(&c.as_str())))
+                .map(|near| format!("{}: {}", near.path.display(), near.rendered))
+                .collect();
             assert!(bad.is_empty(), "{}", bad.join("\n"));
         },
     );

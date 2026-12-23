@@ -1,0 +1,9 @@
+import { mem } from "core";
+
+private function lose(text: string): void { mem.forget(text); }
+
+test("a leak", () => {
+  const kept = `text ${1}`;
+  lose(`lost ${2}`);
+  lose(`and lost ${kept}`);
+});

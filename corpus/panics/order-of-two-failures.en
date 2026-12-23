@@ -1,0 +1,7 @@
+//! stdout: 2147483647
+//! panic: "integer overflow: 2147483647 + 1" at 7:14
+// The left operand fails first, though both would.
+const zero = [1, 2].length() as i32 - 2;
+const big: i32 = 2147483647;
+console.log(big / 1 + zero);
+console.log((big + 1 - zero) * (1 / zero));

@@ -1,0 +1,25 @@
+//! stdout: file
+// No flush to zero: the values below the smallest normal number stay exact.
+const least = 5e-324;
+const normal = 2.2250738585072014e-308;
+console.log(least / 2.0, least * 0.6, least + least, least * 3.0 / 2.0, -least / 2.0);
+console.log(normal / 2.0, normal - least, (normal - least) * 1.0, normal / 4503599627370496.0);
+console.log(least > 0.0, normal - least < normal, normal / 3.0 * 3.0 == normal);
+let x = 1.0;
+let halvings = 0;
+while (x > 0.0) {
+  x /= 2.0;
+  halvings += 1;
+}
+console.log(halvings);
+const small: f32 = 1e-45;
+const top: f32 = 1.17549435e-38;
+console.log(small / 2.0, small * 1.5, top / 2.0, top - small, (top - small) as f64, small as f64);
+console.log(1e-46 as f32, 7.1e-46 as f32, least as f32, (small as f64) / 2.0);
+let y: f32 = 1.0;
+halvings = 0;
+while (y > 0.0) {
+  y /= 2.0;
+  halvings += 1;
+}
+console.log(halvings);

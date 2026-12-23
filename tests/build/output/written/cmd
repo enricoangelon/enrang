@@ -1,0 +1,9 @@
+enrang build a.en -o it => 0
+./it => 0
+enrang build b.en -o it => 0
+./it => 0
+enrang build wrong.en -o it => 1
+./it => 0
+enrang build a.en -o it --emit=mir => 0
+./it => 0
+ls .

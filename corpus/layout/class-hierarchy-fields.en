@@ -1,0 +1,30 @@
+//! stdout: file
+// A subclass's fields start after its base's whole size, its padding included.
+const c = new C { a: 1, b: 2, c: 3, d: 4.5, e: 5 };
+console.log(c, c.sum(), offsetOf<C>("c") > offsetOf<C>("b"));
+const base: &A = &c;
+console.log(base.sum(), base.a, base.b);
+let boxed: Box<A>[] = [
+  new Box(new A { a: 9, b: 8 }),
+  new Box(c),
+  new Box(new B { a: 5, b: 6, c: 7 }),
+];
+for (const x of &boxed) {
+  x.a += 1;
+  console.log(x, x.sum());
+}
+
+private class A {
+  public a: i32;
+  public b: u8;
+  public sum(): i32 { return this.a + this.b as i32; }
+}
+private class B extends A {
+  public c: u8;
+  public override sum(): i32 { return super.sum() * 10 + this.c as i32; }
+}
+private final class C extends B {
+  public d: f64;
+  public e: u16;
+  public override sum(): i32 { return super.sum() * 10 + this.d as i32 + this.e as i32; }
+}

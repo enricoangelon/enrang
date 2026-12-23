@@ -1,0 +1,19 @@
+let words = new Words("one two");
+pair(&words);
+
+private function pair(t: &TokenReader): void {
+  const a = t.next();
+  const b = t.next(); //~ EN0707
+  console.log(a, b);
+}
+
+private interface TokenReader { let next(): readonly &string | null; }
+private class Words {
+  private words: string[];
+  private at: int = 0;
+  public constructor(line: &string) { this.words = line.split(" "); }
+  public next(): readonly &string | null {
+    if (this.at >= this.words.length()) { return null; }
+    return &this.words[this.at++];
+  }
+}

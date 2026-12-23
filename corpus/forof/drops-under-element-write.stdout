@@ -1,0 +1,7 @@
+drop 1
+wrote 10
+drop 2
+wrote 20
+end
+drop 20
+drop 10

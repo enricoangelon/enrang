@@ -158,6 +158,7 @@ impl Builder<'_> {
         let rv = Rvalue::Ref {
             place,
             origin: BorrowOrigin::Reborrow,
+            excl: false,
         };
         self.assign(t.into(), rv, span);
         Some(Operand::Move(t.into()))
@@ -180,7 +181,7 @@ impl Builder<'_> {
     pub(crate) fn through(&self, p: Place) -> Option<ClassHolder> {
         let tcx = self.cx.tcx;
         let projs = self.body.projs(p);
-        if projs.last() != Some(&Proj::Deref) || !self.extensible(self.place_ty(p)) {
+        if projs.last() != Some(&Proj::Deref) || !self.cx.tcx.may_be_subclass(self.place_ty(p)) {
             return None;
         }
         let mut pt = enrang_mir::PlaceTy::of(self.body.locals[p.local].ty);
@@ -191,19 +192,6 @@ impl Builder<'_> {
             TyKind::Ref(_) => Some(ClassHolder::Ref),
             TyKind::Boxed(_) => Some(ClassHolder::Box),
             _ => None,
-        }
-    }
-
-    /// A class that can be extended, or a type parameter (A:943).
-    pub(crate) fn extensible(&self, t: Ty) -> bool {
-        let tcx = self.cx.tcx;
-        match tcx.kind(t) {
-            TyKind::Param(_) => true,
-            TyKind::Adt(adt, _) => tcx
-                .adt(adt)
-                .as_class()
-                .is_some_and(|c| c.modifier != hir::ClassModifier::Final),
-            _ => false,
         }
     }
 
@@ -224,7 +212,7 @@ impl Builder<'_> {
             | K::Index(..)
             | K::NarrowedPayload(..)
             | K::Static(_) => Val::Place(self.place_of(e)),
-            K::NonNull(x) => Val::Place(crate::lower_non_null(self, x)),
+            K::NonNull(x) => Val::Place(crate::lower_non_null(self, x, e.span)),
             K::Assign { .. } | K::IncDec { .. } => self.lower_assign(e, true),
             K::Const(c) => Val::Op(Operand::constant(*c, e.ty)),
             K::NullLit => Val::Rv(Rvalue::Aggregate(AggregateKind::Null, Vec::new())),
@@ -317,7 +305,11 @@ impl Builder<'_> {
             K::Borrow(x) => {
                 let (p, origin) = self.borrowed(x);
                 self.borrow_class_check(e.id, p, e.span);
-                Val::Rv(Rvalue::Ref { place: p, origin })
+                Val::Rv(Rvalue::Ref {
+                    place: p,
+                    origin,
+                    excl: false,
+                })
             }
             K::AddrOf(x) => {
                 let p = self.adjusted_place(x);
@@ -387,6 +379,8 @@ impl Builder<'_> {
             }
             K::VoidOp(x) => {
                 self.discard(x);
+                let void = Operand::constant(ConstValue::Void, self.cx.tcx.common().void);
+                self.assign(dest, Rvalue::Use(void), span);
             }
             K::Never => self.terminate(TerminatorKind::Unreachable, span),
             _ => return false,
@@ -401,11 +395,20 @@ impl Builder<'_> {
         self.lower_into(e, t.into());
     }
 
-    /// The operands of `es`, left to right (O6): a place read later stays a place
-    /// only while every later operand is free of effects.
     pub(crate) fn operands<'e>(
         &mut self,
         es: impl IntoIterator<Item = (&'e hir::Expr, Option<Ty>)>,
+    ) -> Vec<Operand> {
+        self.operands_before(es, None)
+    }
+
+    /// The operands of `es`, left to right, before the borrow of `receiver` (O6): a
+    /// place read later stays a place only while every later operand is free of effects
+    /// and no later borrow may be of it.
+    pub(crate) fn operands_before<'e>(
+        &mut self,
+        es: impl IntoIterator<Item = (&'e hir::Expr, Option<Ty>)>,
+        receiver: Option<&hir::Expr>,
     ) -> Vec<Operand> {
         let es: Vec<(&hir::Expr, Option<Ty>)> = es.into_iter().collect();
         let mut out = Vec::with_capacity(es.len());
@@ -418,6 +421,18 @@ impl Builder<'_> {
                     self.materialize(op, ty, e.span)
                 }
                 v => self.use_val(v, ty, e.span),
+            };
+            let op = match op {
+                Operand::Copy(p) => {
+                    let refers = |x: &&hir::Expr| !self.cx.tcx.is_value_type(x.ty);
+                    let later = es[i + 1..].iter().map(|(x, _)| *x).filter(refers);
+                    let of_it = |x: &hir::Expr| !p.is_local() || root(x) == root(e);
+                    match later.chain(receiver).any(of_it) {
+                        true => self.materialize(op, ty, e.span),
+                        false => op,
+                    }
+                }
+                op => op,
             };
             if let Operand::Move(p) = op
                 && self.is_temp(p)
@@ -575,11 +590,12 @@ impl Builder<'_> {
             ConstValue::Int(0, tcx.common().int(s_ty)),
             tcx.common().int(s_ty),
         );
-        self.assign(
-            neg.into(),
-            Rvalue::Binary(BinOp::Lt, signed.clone(), zero),
-            e.span,
-        );
+        // The comparison itself reads it again.
+        let read = match signed {
+            Operand::Move(p) => Operand::Copy(*p),
+            other => other.clone(),
+        };
+        self.assign(neg.into(), Rvalue::Binary(BinOp::Lt, read, zero), e.span);
         let d = self.new_temp(bool_ty, e.span);
         let (yes, no, join) = (self.new_block(), self.new_block(), self.new_block());
         self.switch_bool(Operand::Move(neg.into()), yes, no, e.span);
@@ -633,8 +649,10 @@ impl Builder<'_> {
         let args = vec![self.shared_arg(a), self.shared_arg(b)];
         let d = self.new_temp(bool_ty, e.span);
         let name = enrang_base::intern("equals");
+        // Through a reference, its pointee is compared.
+        let ty = pointee(tcx, a.ty);
         let found = tcx
-            .member(a.ty, name, self.module())
+            .member(ty, name, self.module())
             .and_then(|m| match m.kind {
                 hir::MemberKind::Methods(ms) => ms.first().map(|f| hir::FnRef {
                     def: f.def,
@@ -647,7 +665,7 @@ impl Builder<'_> {
             let def = *tcx.adt(adt).as_interface()?.methods.first()?;
             Some(hir::FnRef {
                 def,
-                args: tcx.intern_list(&[a.ty]),
+                args: tcx.intern_list(&[ty]),
             })
         };
         let Some(f) = found.or_else(eq_member) else {
@@ -738,7 +756,15 @@ impl Builder<'_> {
             v => (self.temp_of(v, ty, e.span), BorrowOrigin::TempArg),
         };
         let t = self.new_temp(self.cx.tcx.mk_ref(ty), e.span);
-        self.assign(t.into(), Rvalue::Ref { place, origin }, e.span);
+        self.assign(
+            t.into(),
+            Rvalue::Ref {
+                place,
+                origin,
+                excl: false,
+            },
+            e.span,
+        );
         Operand::Move(t.into())
     }
 
@@ -758,12 +784,12 @@ impl Builder<'_> {
 
     /// An `asm` statement in an `Asm` region nested in the current one (c.5).
     fn asm(&mut self, a: &hir::HirAsm) {
-        let ins: Vec<(enrang_base::Symbol, Operand)> = a
+        let ins: Vec<(hir::AsmText, Operand)> = a
             .ins
             .iter()
             .map(|(n, e)| (*n, self.operand_of(e)))
             .collect();
-        let outs: Vec<(enrang_base::Symbol, Option<Place>)> = a
+        let outs: Vec<(hir::AsmText, Option<Place>)> = a
             .outs
             .iter()
             .map(|(n, e)| (*n, e.as_ref().map(|e| self.adjusted_place(e))))
@@ -800,6 +826,16 @@ pub(crate) fn pure(e: &hir::Expr) -> bool {
         }
         K::Unary(_, b) => pure(b),
         _ => false,
+    }
+}
+
+/// The variable a place is of, if it is one.
+fn root(e: &hir::Expr) -> Option<hir::LocalId> {
+    match &e.kind {
+        K::Local(l) => Some(*l),
+        K::Field(b, _) | K::Deref(b) | K::NarrowedPayload(b, ..) | K::Borrow(b) => root(b),
+        K::Index(b, _) => root(b),
+        _ => None,
     }
 }
 

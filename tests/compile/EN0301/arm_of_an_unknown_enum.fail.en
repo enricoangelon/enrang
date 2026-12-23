@@ -1,0 +1,12 @@
+const e = Mode.Fast;
+const n = match (e) {
+  Mode.Slow => 1,
+  Mood.Fast => 2, //~ EN0301 "cannot find `Mood` in this scope"
+};
+match (e) {
+  Mood.Slow, Mode.Fast => {}, //~ EN0301
+  default => {},
+}
+console.log(n);
+
+private enum Mode { Slow, Fast }

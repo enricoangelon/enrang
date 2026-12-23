@@ -1,0 +1,7 @@
+//! stdout: 4
+//! panic: "shift count 4294967297 out of range for 32 bits" at 7:54
+// The low bits of the count alone would be a shift by 1.
+console.log(shift(8, 1));
+console.log(shift(8, 4294967297));
+
+private function shift(x: i32, n: i64): i32 { return x >> n; }

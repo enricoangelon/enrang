@@ -1,0 +1,11 @@
+//! vm: fault uninitialised read
+fn main() -> int {
+  let _1: int[2] temp;
+  let _2: int[2] temp;
+  bb0: {
+    _1 = repeat(const 3: int; 2);
+    _2 = move _1;
+    _0 = copy _1[0]; //~
+    return;
+  }
+}

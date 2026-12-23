@@ -1,0 +1,26 @@
+$ enrang test --ci
+[exit 1]
+[stdout]
+FAIL a.test.en
+  integers of two types
+  an error by its text
+  an object of a class that extends another  FAILED
+
+fail[T0001]: `toBe` found different values
+  --> a.test.en:36:10
+   |
+36 |   expect(dog).toBe(new Box(new Animal("rex")));
+   |          ^^^ actual
+   |                    -------------------------- expected
+   |
+   = note: difference:
+           - Animal { name: 'rex' }   expected
+           + Dog { name: 'rex', tricks: 2 }   actual
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test a.test.en -t "an object of a class that extends another"
+   = explain: run `enrang explain T0001`
+
+Tests  1 failed, 2 passed, 3 total
+[stderr]

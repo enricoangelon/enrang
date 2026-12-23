@@ -1,0 +1,3 @@
+compileFails("no repair", raw`const n: i32 = missing; //~ EN0301`, { fixes: true });
+
+compileFails("changed", raw`const n: i32 = "one"; //~ EN0401`, { snapshot: true });

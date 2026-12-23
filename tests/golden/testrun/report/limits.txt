@@ -1,0 +1,95 @@
+$ enrang test --ci --fuel=1000 a.test.en
+[exit 1]
+[stdout]
+FAIL a.test.en
+  counts  FAILED
+  a word
+  two writers
+
+fail[T0004]: the test used all its 1000 units of fuel
+ --> a.test.en:3:10
+  |
+3 |   while (n < 1000) { n += 1; }
+  |          ^^^^^^^^ it was still running here
+  |
+  = note: ran on vm64, used N of 1000 fuel
+help: a test that needs more can say so: `{ fuel: 2000000000 }` as its last argument
+help: rerun this test
+  |
+  | enrang test a.test.en -t "counts" --fuel=1000
+  = explain: run `enrang explain T0004`
+
+Tests  1 failed, 2 passed, 3 total
+[stderr]
+$ enrang test --ci --layout=vm32 a.test.en
+[exit 1]
+[stdout]
+FAIL a.test.en
+  counts
+  a word  FAILED
+  two writers
+
+fail[T0001]: `toBe` found different values
+ --> a.test.en:7:31
+  |
+7 | test("a word", () => { expect(sizeOf<usize>()).toBe(8); });
+  |                               ^^^^^^^^^^^^^^^ actual
+  |                                                     - expected
+  |
+  = note: difference:
+          - 8   expected
+          + 4   actual
+  = note: ran on vm32, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test a.test.en -t "a word" --layout=vm32
+  = explain: run `enrang explain T0001`
+
+Tests  1 failed, 2 passed, 3 total
+[stderr]
+$ enrang test --ci --oracle a.test.en
+[exit 1]
+[stdout]
+FAIL a.test.en
+  counts
+  a word
+  two writers  FAILED
+
+fail[T0002]: the test failed a memory check: aliasing: read of 8 bytes at 0xN through a reference whose borrow has ended
+  --> a.test.en:16:5
+   |
+16 |     b[0] += 1;
+   |     ^^^^^^^^^ found here
+   |
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test a.test.en -t "two writers" --oracle
+   = explain: run `enrang explain T0002`
+
+Tests  1 failed, 2 passed, 3 total
+[stderr]
+$ enrang test --ci '--allow-read=notes,my files' --strict b.test.en
+[exit 1]
+[stdout]
+FAIL b.test.en
+  costs $5 in "cash"  FAILED  (allowed read: notes, my files)
+
+fail[T0001]: `toBe` found different values
+ --> b.test.en:1:45
+  |
+1 | test("costs $5 in \"cash\"", () => { expect(1).toBe(2); });
+  |                                             ^ actual
+  |                                                     - expected
+  |
+  = note: difference:
+          - 2   expected
+          + 1   actual
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test b.test.en -t "costs \$5 in \"cash\"" --allow-read="notes,my files" --strict
+  = explain: run `enrang explain T0001`
+
+Tests  1 failed, 0 passed, 1 total
+[stderr]

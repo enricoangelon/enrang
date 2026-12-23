@@ -1340,7 +1340,7 @@ public function f(c: &C, s: &string): void { c.m(s); }
             let r = main_en("public function f(s: &string): usize { return s.ptr; }\n");
             assert_eq!(
                 diags(&r),
-                ["EN0308 1:49 `ptr` is private to `string` [only the body of `string` can use it]"]
+                ["EN0308 1:49 `ptr` is private to the library [only the library can use it]"]
             );
             assert!(r.diags[0].secondary.is_empty());
         },

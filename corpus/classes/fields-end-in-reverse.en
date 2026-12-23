@@ -1,0 +1,26 @@
+//! stdout: file
+{
+  const p = new Pair { a: new Loud("a"), b: new Loud("b"), c: new Loud("c") };
+}
+{
+  const t: [Loud, Loud] = [new Loud("first"), new Loud("second")];
+  const xs = [new Loud("x"), new Loud("y")];
+}
+
+public class Pair {
+  public a: Loud;
+  public b: Loud;
+  public c: Loud;
+
+  public destructor() {
+    console.log("pair");
+  }
+}
+
+public class Loud {
+  public constructor(private name: string) {}
+
+  public destructor() {
+    console.log(`drop ${this.name}`);
+  }
+}

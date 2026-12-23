@@ -1,0 +1,30 @@
+//! vm: exit 6579352
+// Bytes set, and values read and written at any address.
+fn main() -> int {
+  let _1: u8[8] temp;
+  let _2: *u8 temp;
+  let _3: *u32 temp;
+  let _4: u32 temp;
+  let _5: u8 temp;
+  let _6: int temp;
+  let _7: int temp;
+  let _8: int temp;
+  region r0: whole;
+  bb0: {
+    _1 = repeat(const 0: u8; 8);
+    _2 = addr_of _1[1];
+    intrinsic MemSet(copy _2, const 1: u8, const 3: usize) @ r0;
+    _3 = cast(raw_to_raw, copy _2, *u32);
+    _4 = intrinsic ReadUnaligned(copy _3) @ r0;
+    _6 = cast(int_to_int, copy _4, int);
+    _0 = copy _6;
+    intrinsic WriteUnaligned(copy _3, const 33554437: u32) @ r0;
+    _7 = cast(int_to_int, copy _1[1], int);
+    _0 = checked_mul(copy _0, const 10: int);
+    _0 = checked_add(copy _0, copy _7);
+    _8 = cast(int_to_int, copy _1[4], int);
+    _0 = checked_mul(copy _0, const 10: int);
+    _0 = checked_add(copy _0, copy _8);
+    return;
+  }
+}

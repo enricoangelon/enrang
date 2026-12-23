@@ -1,0 +1,15 @@
+const a = new Field { n: 1 };
+const b = new Static { n: 1 };
+console.log(a == a); //~ EN0421
+console.log(b == b); //~ EN0421
+
+private class Field {
+  public n: i64;
+  public equals: bool = true;
+}
+
+private class Static {
+  public n: i64;
+
+  public static equals(a: i64, b: i64): bool { return a == b; }
+}

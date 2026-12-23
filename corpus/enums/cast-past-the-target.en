@@ -1,0 +1,17 @@
+//! stdout: 1 200\n1 200 300 70000
+//! panic: "conversion out of range: 70000 as u8" at 8:48
+console.log(byte(Size.Small), byte(Size.Middle));
+console.log(whole(Size.Small), whole(Size.Middle), whole(Size.Large), whole(Size.Huge));
+byte(Size.Huge);
+
+// Of the two cases that are no `u8`, the panic says which one it was.
+private function byte(size: Size): u8 { return size as u8; }
+
+private function whole(size: Size): i32 { return size as i32; }
+
+private enum Size {
+  Small = 1,
+  Middle = 200,
+  Large = 300,
+  Huge = 70000,
+}

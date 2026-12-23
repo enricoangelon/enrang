@@ -1,0 +1,6 @@
+//! stdout: 2147483647
+//! panic: "integer overflow: -2147483648 / -1" at 6:13
+const low = i32.MIN;
+const minus: i32 = -1;
+console.log((low + 1) / minus);
+console.log(low / minus);

@@ -1,0 +1,12 @@
+//! stdout: Ada is 36, true, 1.5, null\nAda!? ${name} a\nb\n[1, 2] Point { x: 1, y: -1 }
+const name = "Ada";
+const none: i64 | null = null;
+console.log(`${name} is ${30 + 6}, ${true}, ${1.5}, ${none}`);
+console.log(`${`${name}!`}${"?"}`, `\${name}`, `a
+b`);
+console.log(`${[1, 2]} ${new Point { x: 1, y: -1 }}`);
+
+public class Point {
+  public x: i64;
+  public y: i64;
+}

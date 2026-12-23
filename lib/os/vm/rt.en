@@ -1,0 +1,69 @@
+// SPEC 8.4, what `core` and `alloc` ask of this layer (`core/sys`), each through one call of the VM's: `os/vm/rt`.
+import { FreeListHeap, __allocGrowing } from "../../alloc/heap";
+
+@hostCall("write") private declare function hostWrite(fd: i32, p: *u8, n: usize): isize;
+
+@hostCall("read") private declare function hostRead(fd: i32, p: *u8, n: usize): isize;
+
+@hostCall("panic") private declare function hostPanic(p: *u8, n: usize): never;
+
+@hostCall("vm.alloc") private declare function hostAlloc(
+  size: usize,
+  align: usize,
+  region: u32,
+): *u8;
+
+@hostCall("vm.dealloc") private declare function hostDealloc(
+  p: *u8,
+  size: usize,
+  align: usize,
+): void;
+
+@hostCall("vm.config") private declare function hostConfig(key: u32): u64;
+
+@hostCall("test.frame") private declare function hostFrame(p: *u8, n: usize): void;
+
+@lang("os_write") private unsafe function __os_write(fd: i32, p: *u8, n: usize): isize {
+  return hostWrite(fd, p, n);
+}
+
+@lang("os_panic") private unsafe function __os_panic(p: *u8, n: usize): never { hostPanic(p, n); }
+
+// With `--allocator=enrang` the program uses the allocator a kernel would, over memory of the VM's.
+private unsafe let heap: FreeListHeap;
+
+private function __ownHeap(): bool {
+  unsafe { return hostConfig(0) == 1; }
+}
+
+private unsafe function __region(bytes: usize): *u8 { return hostAlloc(bytes, 16, 1); }
+
+@lang("os_alloc") private unsafe function __os_alloc(size: usize, align: usize): *u8 {
+  if (!__ownHeap()) { return hostAlloc(size, align, 0); }
+  return __allocGrowing(&heap as *FreeListHeap, size, align, __region);
+}
+
+@lang("os_dealloc") private unsafe function __os_dealloc(p: *u8, size: usize, align: usize): void {
+  if (__ownHeap()) {
+    heap.dealloc(p, size, align);
+  } else {
+    hostDealloc(p, size, align);
+  }
+}
+
+@lang("os_test_frame") private unsafe function __os_testFrame(p: *u8, n: usize): void {
+  hostFrame(p, n);
+}
+
+/// Reads at most `n` bytes into `p`: how many, zero at the end, or a negative code.
+private unsafe function __read(fd: i32, p: *u8, n: usize): isize { return hostRead(fd, p, n); }
+
+/// Adds everything left in `fd` to `bytes`; a negative code when a read fails.
+private unsafe function __readAll(fd: i32, let bytes: &u8[]): isize {
+  while (true) {
+    bytes.reserve(4096);
+    const n = __read(fd, bytes.ptr.add(bytes.length()), 4096);
+    if (n <= 0) { return n; }
+    bytes.len += n as usize;
+  }
+}

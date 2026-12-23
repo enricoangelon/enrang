@@ -4,4 +4,4 @@ $ enrang init hello --kernel
 [stderr]
 error: `enrang init --kernel` arrives with milestone M9
 note: M9 creates a project for a freestanding kernel
-note: this is milestone M3, so nothing was done
+note: this is milestone M5, so nothing was done

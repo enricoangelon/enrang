@@ -120,11 +120,18 @@ pub fn register(h: &mut Harness) {
                 [
                     "src/bin/enrang-suite-cli.rs",
                     "src/bin/enrang-suite-ice.rs",
+                    "tests/corpus/main.rs",
                     "tests/meta/main.rs"
                 ]
             );
             let base = crate_roots(&crates_dir.join("enrang-base"));
             assert!(base.contains(&"tests/bit_set.rs".to_owned()), "{base:?}");
+            let mono = crate_roots(&crates_dir.join("enrang-mono"));
+            assert_eq!(mono, ["src/lib.rs", "tests/mono/main.rs"]);
+            let vm = crate_roots(&crates_dir.join("enrang-vm"));
+            assert_eq!(vm, ["src/lib.rs", "tests/vm/main.rs"]);
+            let testrun = crate_roots(&crates_dir.join("enrang-testrun"));
+            assert_eq!(testrun, ["src/lib.rs", "tests/testrun/main.rs"]);
         },
     );
     h.case(

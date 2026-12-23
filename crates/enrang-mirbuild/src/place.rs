@@ -40,13 +40,8 @@ impl Builder<'_> {
                     return self.body.project(p, Proj::ConstIndex(k as u64));
                 }
                 let op = self.operand_of(i);
-                let isize = tcx.common().isize;
-                let t = self.new_temp(isize, i.span);
-                let rv = match i.ty == isize {
-                    true => Rvalue::Use(op),
-                    false => Rvalue::Cast(hir::CastKind::IntToInt, op, isize),
-                };
-                self.assign(t.into(), rv, i.span);
+                let t = self.new_temp(i.ty, i.span);
+                self.assign(t.into(), Rvalue::Use(op), i.span);
                 self.body.project(p, Proj::Index(t))
             }
             K::NarrowedPayload(b, v, fact) => {
@@ -141,8 +136,12 @@ impl Builder<'_> {
             }
         }
         for st in run {
+            let mut span = span;
             if let (StatementKind::CheckTag { place, variant }, Some(b)) = (&st, self.cursor) {
                 let case = self.body.project(*place, Proj::Variant(*variant));
+                if let Some(&at) = self.asserted.get(&case) {
+                    span = at;
+                }
                 if let Some(&fact) = self.facts_of.get(&case) {
                     let at = Point::new(b, self.body.blocks[b].stmts.len());
                     self.body.meta.narrowed_uses.push((fact, at));

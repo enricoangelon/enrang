@@ -1,0 +1,37 @@
+//! stdout: 28 4 18 8 4\n0 2 4 8\n12 16 20 24\n1 9 11 15\n3 10 24 8\n8 8 8 0
+// Declaration order, each field at the next offset aligned for it. No `i64`, so both layouts agree.
+console.log(sizeOf<Mixed>(), alignOf<Mixed>(), sizeOf<Tight>(), sizeOf<Tail>(), alignOf<Tail>());
+console.log(offsetOf<Mixed>("a"), offsetOf<Mixed>("b"), offsetOf<Mixed>("c"), offsetOf<Mixed>("d"));
+console.log(offsetOf<Mixed>("e"), offsetOf<Mixed>("f"), offsetOf<Mixed>("g"), offsetOf<Mixed>("h"));
+console.log(offsetOf<Tight>("b"), offsetOf<Tight>("c"), offsetOf<Tight>("d"), offsetOf<Tight>("e"));
+console.log(
+  sizeOf<u8[3]>(),
+  sizeOf<u16[5]>(),
+  sizeOf<Tail[3]>(),
+  sizeOf<{ a: u8, b: f32, c: u16 }>(),
+);
+console.log(sizeOf<[bool, i32, bool]>(), sizeOf<u8 | null>(), sizeOf<f32 | null>(), sizeOf<void>());
+
+public final class Mixed {
+  public a: u8;
+  public b: u16;
+  public c: u8;
+  public d: i32;
+  public e: bool;
+  public f: f32;
+  public g: u8[3];
+  public h: u16;
+}
+
+@packed public final class Tight {
+  public a: u8;
+  public b: i64;
+  public c: u16;
+  public d: f32;
+  public e: u8[3];
+}
+
+public final class Tail {
+  public a: u32;
+  public b: u8;
+}

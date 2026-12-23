@@ -1,0 +1,50 @@
+//! stdout: file
+// Names take the letters of any script, `$` and `_`, wherever a name stands.
+let città: Città = new Città("Forlì");
+città.aggiungi(3);
+città.aggiungi$(4, "però");
+console.log(città, città.età, Città.più(città.età));
+const $ = 1;
+const _$ = ($1: int) => $1 + $;
+console.log(_$(41), $$(città.livello), 名前(&7));
+
+public enum Livello$ {
+  Più,
+  Così,
+}
+
+public interface Nominato {
+  è(): string;
+}
+
+public class Città implements Nominato {
+  public età: i64 = 0;
+  public livello: Livello$ = Livello$.Così;
+  private $nome: string;
+
+  public constructor($nome: string) { this.$nome = $nome; }
+
+  public è(): string { return this.$nome.clone(); }
+
+  public let aggiungi(età: i64): void { this.età += età; }
+
+  public let aggiungi$(età: i64, perché: &string): void {
+    this.età += età;
+    console.log(`${perché}: ${nome(this)}`);
+  }
+
+  public static più(x: i64): i64 { return x + ÅNGSTRÖM; }
+}
+
+private const ÅNGSTRÖM: i64 = 100;
+
+private function $$(livello: Livello$): string {
+  return match (livello) {
+    Livello$.Più => "più",
+    Livello$.Così => "così",
+  };
+}
+
+private function nome<Ñ extends Nominato>(ñ: &Ñ): string { return ñ.è(); }
+
+private function 名前<Τ>(τ: &Τ): string { return `${τ}`; }

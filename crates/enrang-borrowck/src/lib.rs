@@ -63,7 +63,7 @@ pub use liveness::LiveSlots;
 pub use loans::{Loan, LoanId, LoanKey, LoanKind, LoanPath, Loans, Step, Turn};
 pub use marks::{MarkError, MarkOrigin, MarkResults};
 pub use movepaths::{MoveData, MovePath, MovePathIdx};
-pub use moves::MoveError;
+pub use moves::{MoveError, unset_temporary};
 pub use report::{report_conflict, report_contract, report_mark, report_move, report_store};
 pub use slots::{SlotId, SlotKind, Slots};
 pub use witness::{Witness, WitnessStep};
@@ -94,6 +94,7 @@ pub fn contract(tcx: &Tcx, def: DefId) -> Arc<Contract> {
 pub fn class_contract(tcx: &Tcx, adt: AdtId) -> ClassContract {
     tcx.class_contract_memo(adt).unwrap_or(ClassContract {
         writes_through_fields: false,
+        handed_by: None,
     })
 }
 
@@ -108,6 +109,10 @@ pub struct BorrowFacts {
     /// and `init`; the decision needs the module's bodies (a writing closure's
     /// arrow), which elaboration does not get.
     pub static_views: std::collections::BTreeSet<enrang_mir::Point>,
+    /// The points whose `Ref` rvalue is an exclusive loan: elaboration sets
+    /// `excl` on each such `Ref` as it copies the statement ([D27], D28). Always
+    /// empty for `Built` MIR (V19).
+    pub exclusive: std::collections::BTreeSet<enrang_mir::Point>,
 }
 
 /// Checks one body (plan d.1-d.7, d.9's definition check, d.11).
@@ -142,7 +147,15 @@ pub fn check(tcx: &Tcx, bodies: &Bodies, b: &enrang_mir::Body, dcx: &mut DiagCtx
     // A mark error that silenced a conflict loses its edits: making the root
     // writable would leave the conflict, so no fix-it of it compiles (A:1314).
     let silenced: BTreeSet<usize> = conflicts.iter().filter_map(follows).collect();
-    for (k, e) in mark_errors.iter().enumerate() {
+    let store_errors = access::store_errors(&cx, &held, &conflicts);
+    // What a store into a captured value stores does not matter: it is one mistake.
+    let refused = |e: &marks::MarkError| {
+        let same = |s: &&held::StoreError| s.at == e.at;
+        e.stored
+            && (store_errors.iter().find(same))
+                .is_some_and(|s| s.kind == held::StoreErrorKind::Captured)
+    };
+    for (k, e) in mark_errors.iter().enumerate().filter(|(_, e)| !refused(e)) {
         let mut d = report_mark(&cx, e);
         if silenced.contains(&k) {
             d.helps.retain(|h| h.edits.is_empty());
@@ -152,8 +165,8 @@ pub fn check(tcx: &Tcx, bodies: &Bodies, b: &enrang_mir::Body, dcx: &mut DiagCtx
     for c in conflicts.iter().filter(|c| follows(c).is_none()) {
         dcx.emit(report_conflict(&cx, c));
     }
-    for e in access::store_errors(&cx, &held, &conflicts) {
-        dcx.emit(report_store(&cx, &e));
+    for e in &store_errors {
+        dcx.emit(report_store(&cx, e));
     }
     for r in rebind::check(tcx, b) {
         dcx.emit(rebind::report(&r));
@@ -168,10 +181,15 @@ pub fn check(tcx: &Tcx, bodies: &Bodies, b: &enrang_mir::Body, dcx: &mut DiagCtx
         })
         .map(|(_, l)| l.site)
         .collect();
+    let exclusive = (cx.loans.table.iter_enumerated())
+        .filter(|(id, l)| l.kind == LoanKind::Site && modes.exclusive(*id))
+        .map(|(_, l)| l.site)
+        .collect();
     BorrowFacts {
         moves: cx.moves,
         init,
         static_views,
+        exclusive,
     }
 }
 

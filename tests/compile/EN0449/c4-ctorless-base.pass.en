@@ -1,3 +1,4 @@
+//! stdout: red shape of Ada\nred
 console.log(new Circle(2, new Person("Ada")).describe());
 const plain = new Disc(new Box(2));
 console.log(plain.color);

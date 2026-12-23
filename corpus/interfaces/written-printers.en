@@ -1,0 +1,30 @@
+//! stdout: file
+// `fmt` reached through a table, inside other values and with a string part.
+const all: Box<Any>[] = [
+  new Box(new Money { cents: 1234 }),
+  new Box(new Raw { n: 5, s: "it's" }),
+  new Box(Mood.Happy),
+];
+console.log(all);
+for (const a of &all) { console.log(a, `<${a}>`, a.toString().length()); }
+console.log([new Money { cents: 5 }, new Money { cents: -250 }], {
+  m: new Money { cents: 100 },
+  r: new Raw { n: 0, s: "" },
+});
+
+private interface Any {}
+private final class Money {
+  public cents: i64;
+  public fmt(let f: &Formatter): void {
+    const rest = this.cents.abs() % 100;
+    writeTo(f, `${this.cents / 100}.${rest < 10 ? "0" : ""}${rest}`);
+  }
+}
+private final class Raw {
+  public n: u8;
+  public s: string;
+}
+private enum Mood {
+  Happy = "happy",
+  Sad = "sad",
+}

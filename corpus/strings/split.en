@@ -1,0 +1,4 @@
+//! stdout: ['a', 'b', '', 'c'] ['abc'] ['']\n['a', 'b', ''] ['', '']\n['c', 'i', 't', 't', 'à'] []
+console.log("a,b,,c".split(","), "abc".split(","), "".split(","));
+console.log("a--b--".split("--"), ",".split(","));
+console.log("città".split(""), "".split(""));

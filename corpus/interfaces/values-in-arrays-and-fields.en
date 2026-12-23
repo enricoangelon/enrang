@@ -1,0 +1,59 @@
+//! stdout: 9 225 77 9 -1\n11 12 13\n14 16 1456
+let bus = new Bus();
+bus.add(new Box(new Ram { bytes: [0; 16], base: 0 }));
+bus.add(new Box(new Counter { base: 100, reads: 0 }));
+bus.add(new Box(new Ram { bytes: [9; 16], base: 200 }));
+for (let i = 0; i < 16; i++) { bus.write(i, (i * i) as u8); }
+bus.write(205, 77);
+bus.write(100, 5);
+console.log(bus.read(3), bus.read(15), bus.read(205), bus.read(206), bus.read(999));
+console.log(bus.read(100), bus.read(100), bus.read(100));
+bus.swap();
+console.log(bus.read(100), bus.read(4), bus.sum());
+
+private interface Device {
+  has(at: i32): bool;
+  let read(at: i32): u8;
+  let write(at: i32, v: u8): void;
+}
+
+private class Bus {
+  private devices: Box<Device>[] = [];
+  private last: i32 = -1;
+  public add(d: Box<Device>): void { this.devices.push(d); }
+  public read(at: i32): i32 {
+    this.last = at;
+    for (const d of &this.devices) {
+      if (d.has(at)) { return d.read(at) as i32; }
+    }
+    return -1;
+  }
+  public write(at: i32, v: u8): void {
+    const i = this.devices.findIndex(d => d.has(at));
+    if (i >= 0) { this.devices[i].write(at, v); }
+  }
+  public swap(): void { this.devices.swap(0, 2); }
+  public sum(): i32 {
+    let total = this.last;
+    for (let i = 0; i < 16; i++) { total += this.read(i) + this.read(200 + i); }
+    return total;
+  }
+}
+
+private final class Ram {
+  public bytes: u8[16];
+  public base: i32;
+  public has(at: i32): bool { return at >= this.base && at < this.base + 16; }
+  public read(at: i32): u8 { return this.bytes[at - this.base]; }
+  public write(at: i32, v: u8): void { this.bytes[at - this.base] = v; }
+}
+private final class Counter {
+  public base: i32;
+  public reads: u8;
+  public has(at: i32): bool { return at == this.base; }
+  public read(at: i32): u8 {
+    this.reads += 1;
+    return this.reads;
+  }
+  public write(at: i32, v: u8): void { this.reads = v * 2; }
+}

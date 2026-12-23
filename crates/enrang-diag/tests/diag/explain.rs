@@ -16,9 +16,9 @@ use enrang_testkit::{FixtureStatus, GateRow, Harness, gate, workspace_root};
 use crate::support::{Src, doc, lines, same};
 
 /// The family files, in file-name order.
-const FAMILY_FILES: [&str; 12] = [
+const FAMILY_FILES: [&str; 15] = [
     "EN00.txt", "EN01.txt", "EN02.txt", "EN03.txt", "EN04.txt", "EN05.txt", "EN06.txt", "EN07.txt",
-    "EN08.txt", "EN09.txt", "EN10.txt", "EN13.txt",
+    "EN08.txt", "EN09.txt", "EN10.txt", "EN11.txt", "EN12.txt", "EN13.txt", "T00.txt",
 ];
 
 /// Each family file and its text.
@@ -77,10 +77,10 @@ pub fn register(h: &mut Harness) {
                 .collect();
             let report = gate(&rows, &CURRENT_MILESTONE);
             assert!(report.is_clean(), "{report}");
-            // M3 reaches M0's two rows, M1's 75, M2's 117 and its own 29; M4's 31 rows
-            // are being built, and the 28 of M5 and later wait.
-            assert_eq!(report.enforced, 223);
-            assert_eq!(report.deferred, 28);
+            // M5 reaches M0's two rows, M1's 75, M2's 117, M3's 29, M4's 31 and its own 13;
+            // M6's 8 are being built, and the 7 of M9 wait.
+            assert_eq!(report.enforced, 267);
+            assert_eq!(report.deferred, 7);
             // Any number of the milestone being built may have arrived, none later.
             for code in paged() {
                 assert!(code.reached() || early(code), "{code} has a page too early");
@@ -93,7 +93,7 @@ pub fn register(h: &mut Harness) {
             .copied()
             .filter(|code| code.reached())
             .collect();
-        assert_eq!(reached.len(), 223);
+        assert_eq!(reached.len(), 267);
         for code in reached {
             assert!(explain(code).is_some(), "{code} has no page");
         }
@@ -109,7 +109,7 @@ pub fn register(h: &mut Harness) {
     h.case(
         "explain/a code whose page has not arrived gives None",
         || {
-            for code in [Code::EN0310, Code::T0001, Code::EN1306] {
+            for code in [Code::EN0811, Code::EN1210, Code::EN0809] {
                 assert_eq!(explain(code), None, "{code}");
             }
         },
@@ -150,10 +150,20 @@ pub fn register(h: &mut Harness) {
                         assert_ne!(page.failing, page.fixed);
                     }
                     _ => {
-                        assert!(page.failing.starts_with("$ enrang "), "{}", page.failing);
-                        assert!(page.fixed.starts_with("$ enrang "), "{}", page.fixed);
-                        assert!(page.failing.contains(&format!("error[{code}]:")));
-                        assert!(!page.fixed.contains('\n'), "a fixed run shows its command");
+                        // The files the command needs come before it.
+                        let command = |text: &'static str| match text.strip_prefix("// file: ") {
+                            Some(_) => text.find("\n$ enrang ").map(|at| &text[at + 1..]),
+                            None => text.starts_with("$ enrang ").then_some(text),
+                        };
+                        let failing = command(page.failing).expect("a command");
+                        let fixed = command(page.fixed).expect("a command");
+                        let word = if code.name().starts_with('T') || code == Code::EN1107 {
+                            "fail"
+                        } else {
+                            "error"
+                        };
+                        assert!(failing.contains(&format!("\n{word}[{code}]:")));
+                        assert!(!fixed.contains('\n'), "a fixed run shows its command");
                     }
                 }
             },

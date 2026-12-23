@@ -1,0 +1,1 @@
+@globalAllocator private unsafe let heap: usize = 0; //~ EN0822

@@ -1,0 +1,27 @@
+//! stdout: [13, 42, 6]\n12 7\n25
+const table: (fn(a: i64, b: i64) => i64)[] = [add, multiply, first];
+console.log(table.map(f => f(6, 7)));
+const pick = (big: bool): fn(a: i64, b: i64) => i64 => big ? multiply : add;
+console.log(pick(true)(3, 4), pick(false)(3, 4));
+console.log(new Button { onPress: multiply }.press(5));
+
+private function add(a: i64, b: i64): i64 {
+  return a + b;
+}
+
+private function multiply(a: i64, b: i64): i64 {
+  return a * b;
+}
+
+private function first(a: i64, b: i64): i64 {
+  return a;
+}
+
+public final class Button {
+  public onPress: fn(a: i64, b: i64) => i64;
+
+  public press(n: i64): i64 {
+    const f = this.onPress;
+    return f(n, n);
+  }
+}

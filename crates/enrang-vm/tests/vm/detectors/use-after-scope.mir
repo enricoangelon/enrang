@@ -1,0 +1,14 @@
+//! vm: fault use after free
+// A local read through a raw pointer after its scope ended.
+fn main() -> int {
+  let _1: int temp;
+  let _2: *int temp;
+  bb0: {
+    storage_live(_1);
+    _1 = const 1: int;
+    _2 = addr_of _1;
+    storage_dead(_1);
+    _0 = copy *_2; //~
+    return;
+  }
+}

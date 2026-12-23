@@ -1,0 +1,5 @@
+//! target: i386-linux, cpu: i486
+public unsafe function keep(): void {
+  asm(`pusha; nop; popa`);
+  asm(`pushad; popad`);
+}

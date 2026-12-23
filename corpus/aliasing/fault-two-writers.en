@@ -1,0 +1,11 @@
+//! fault: aliasing
+let x: i64 = 1;
+unsafe {
+  const p = &x as *i64;
+  const a = Slice<i64>.fromRaw(p, 1);
+  const b = Slice<i64>.fromRaw(p, 1);
+  a[0] += 1;
+  b[0] += 1;
+  a[0] += 1;
+}
+console.log(x);

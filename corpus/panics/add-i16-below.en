@@ -1,0 +1,6 @@
+//! stdout: -32766
+//! panic: "integer overflow: -32767 + -2" at 6:53
+console.log(work(-32767, 1));
+console.log(work(-32767, -2));
+
+private function work(a: i16, b: i16): i16 { return a + b; }

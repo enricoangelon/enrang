@@ -1,10 +1,10 @@
 //! Compilation sessions and pipelines (ARCHITECTURE 3 and 11).
 //!
 //! A [`Session`] is where every source of a run is kept and every diagnostic goes,
-//! and where both are rendered from. [`check`] is the pipeline of ARCHITECTURE 11 as
-//! far as milestone M3 has it, for the target the command line resolved: phase 1
+//! and where both are rendered from. [`check`] is the pipeline of ARCHITECTURE 11 up
+//! to code generation, for the target the command line resolved: phase 1
 //! loads the entry, its `.test.en` part and every module its imports reach, with the
-//! library embedded in `enrang-rtlib`, all parsed in [`ParseMode::Test`]; phase 2
+//! library embedded in `enrang-rtlib`; phase 2
 //! resolves names and checks types; phase 3 builds every user module's MIR, infers
 //! its contracts and checks its borrows (M3 plan g.3); phase 4 checks packed fields
 //! and sizes. Inside a project, each user module's interface file is written once
@@ -15,8 +15,10 @@
 
 #![forbid(unsafe_code)]
 
+mod build;
 pub mod emit;
 pub mod interface;
+pub mod native;
 mod phase3;
 
 use std::collections::BTreeMap;
@@ -25,17 +27,17 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use enrang_base::{FileId, FileOrigin, SourceMap};
+use enrang_base::{FileId, FileOrigin, SourceMap, Span};
 use enrang_borrowck::{BorrowFacts, ContractSet};
 use enrang_diag::{Aborted, DiagCtx, RenderOpts, render_json, render_text};
 use enrang_hir::{CheckedProgram, ModuleId, ModulePath, Tcx};
 use enrang_mir::{Bodies, BodyOwner};
-use enrang_sema::{ImportTarget, LibSource, LoadError, LoadedProgram, ProgramInput};
+use enrang_sema::{LibSource, LoadError, LoadedModule, ProgramInput};
 use enrang_syntax::{
-    NodeIdGen, ParseMode, ast, decode_source, parse_file, parse_input, print_file,
-    report_invalid_utf8,
+    NodeIdGen, ast, decode_source, parse_file, parse_input, print_file, report_invalid_utf8,
 };
 use enrang_target::TargetSpec;
+use interface::Store;
 
 /// One run of the compiler: its sources, its diagnostics and the ids of its trees.
 /// The fields of ARCHITECTURE 3 that are missing come with the crates that define
@@ -113,6 +115,8 @@ pub struct Checked {
     pub contracts: ContractSet,
     /// The user modules in topological order, each with its bodies in owner order.
     pub modules: Vec<(ModuleId, Vec<BodyOwner>)>,
+    /// An interface file that could not be written, and why: the program is right.
+    pub unwritten: Option<(PathBuf, io::Error)>,
 }
 
 /// Why [`check`] stopped.
@@ -125,6 +129,9 @@ pub enum CheckError {
     Aborted(Aborted),
     /// A bug in the compiler: MIR it built fails the verifier (exit status 3).
     Internal(Internal),
+    /// The program is right, and at the span needs what the text says, which this
+    /// compiler can't build yet.
+    Later(Span, String),
 }
 
 /// How [`check_with`] runs.
@@ -138,6 +145,11 @@ pub struct CheckOptions {
     /// `enrang.json`: each user module's interface file is written under it once
     /// phase 3 passed (M3 plan b.9). `None` outside a project.
     pub project: Option<PathBuf>,
+    /// Which `.test.en` parts are loaded.
+    pub mode: ParseMode,
+    /// The entry's text, for one that is no file: a snippet of a compile test
+    /// (SPEC 12.3).
+    pub text: Option<Arc<str>>,
 }
 
 /// The `.test.en` part of the module whose file is `path`: `math.en` has
@@ -152,7 +164,8 @@ pub fn test_part_of(path: &Path) -> Option<PathBuf> {
 }
 
 /// The module file whose `.test.en` part `path` is, when `path` names a part and
-/// that file exists under `dir`: `math.test.en` is a part of `math.en`.
+/// that file exists under `dir`, or its interface file does: `math.test.en` is a part
+/// of `math.en`.
 fn module_of_part(dir: &Path, path: &Path) -> Option<PathBuf> {
     let name = path.file_name()?.to_str()?;
     let stem = name.strip_suffix(".test.en")?;
@@ -160,13 +173,15 @@ fn module_of_part(dir: &Path, path: &Path) -> Option<PathBuf> {
         return None;
     }
     let module = path.with_file_name(format!("{stem}.en"));
-    dir.join(&module).is_file().then_some(module)
+    let interface = path.with_file_name(format!("{stem}.eni"));
+    let there = [&module, &interface].iter().any(|p| dir.join(p).is_file());
+    there.then_some(module)
 }
 
 /// `enrang check` (ARCHITECTURE 11) for `target`: phase 1 loads `entry`, read
 /// relative to `dir`, its `.test.en` part when that file exists, every module their
-/// imports reach and the target's library layers, and parses them all in
-/// [`ParseMode::Test`], so the errors of test items are never skipped; phase 2
+/// imports reach, its part included ([`CheckOptions::mode`]), and the target's library
+/// layers, and parses them all, so the errors of test items are never skipped; phase 2
 /// resolves and type-checks them; phase 4's size check (EN0435) runs when phase 2
 /// passed. Each phase reports all its errors before it ends (SPEC 13.1). User files
 /// are shown by their path relative to `dir`, normalised (`./src/main.en` is
@@ -202,7 +217,7 @@ pub fn check_entry(
 ) -> Result<Checked, CheckError> {
     let options = CheckOptions {
         library_entry,
-        project: None,
+        ..CheckOptions::default()
     };
     check_with(session, dir, entry, target, &options)
 }
@@ -216,16 +231,23 @@ pub fn check_with(
     target: Arc<TargetSpec>,
     options: &CheckOptions,
 ) -> Result<Checked, CheckError> {
-    let (loaded, program, tcx) = front(session, dir, entry, target, options.library_entry)?;
-    let done = phase3::run(&tcx, &program, &mut session.dcx).map_err(CheckError::Internal)?;
+    let typed = check_types_with(session, dir, entry, target, options)?;
+    let Typed {
+        program,
+        tcx,
+        mut store,
+    } = typed;
+    let done = phase3::run(&tcx, &program, false, &mut store, &mut session.dcx)
+        .map_err(CheckError::Internal)?;
     session.dcx.finish_phase().map_err(CheckError::Aborted)?;
     enrang_borrowck::check_packed(&tcx, &done.mir, &mut session.dcx);
+    enrang_codegen::check_levels(&tcx, &done.mir, &mut session.dcx);
+    store.name_files(tcx.map(), &mut session.dcx);
     enrang_sema::check_sizes(&program, &tcx, &mut session.dcx).map_err(CheckError::Aborted)?;
     // The files of a check that passed, phase 4 included: an erroring check writes
     // none (A:1376, "after checking the module").
-    if let Some(root) = &options.project {
-        write_interfaces(root, &session.map, &tcx, &loaded, &done);
-    }
+    let unwritten = (options.project.as_ref())
+        .and_then(|root| write_interfaces(root, &tcx, &program, &store, &done));
     Ok(Checked {
         program,
         tcx,
@@ -233,6 +255,7 @@ pub fn check_with(
         facts: done.facts,
         contracts: done.contracts,
         modules: done.modules,
+        unwritten,
     })
 }
 
@@ -240,6 +263,18 @@ pub fn check_with(
 pub struct Typed {
     pub program: CheckedProgram,
     pub tcx: Tcx,
+    store: Store,
+}
+
+impl Typed {
+    /// The interface file `module` has after `done`, whether or not phase 3 passed: a
+    /// file no `check` writes, for the suites that test how one is read.
+    pub fn interface(&self, done: &Phase3Output, module: ModulePath) -> Option<String> {
+        let mut modules = done.modules.iter();
+        let (id, owners) = modules.find(|(m, _)| self.tcx.module(*m).path == module)?;
+        let bodies = owners.iter().map(|o| &done.mir[o]);
+        self.store.text(&self.tcx, &self.program, *id, bodies)
+    }
 }
 
 /// Phases 1 and 2 of [`check`] alone, for the suites that test phase 3 apart
@@ -250,11 +285,11 @@ pub fn check_types(
     entry: &Path,
     target: Arc<TargetSpec>,
 ) -> Result<Typed, CheckError> {
-    let (_, program, tcx) = front(session, dir, entry, target, false)?;
-    Ok(Typed { program, tcx })
+    check_types_with(session, dir, entry, target, &CheckOptions::default())
 }
 
-/// What [`run_phase3`] made of a typed program's user modules.
+/// What [`run_phase3`] made of a typed program's user modules, or [`library_phase3`] of
+/// the library's.
 pub struct Phase3Output {
     pub mir: Bodies,
     pub facts: BTreeMap<BodyOwner, BorrowFacts>,
@@ -265,7 +300,28 @@ pub struct Phase3Output {
 /// Phase 3 exactly as [`check`] runs it (M3 plan g.3), its diagnostics in the
 /// session and the phase not yet ended.
 pub fn run_phase3(session: &mut Session, typed: &Typed) -> Result<Phase3Output, Internal> {
-    let done = phase3::run(&typed.tcx, &typed.program, &mut session.dcx)?;
+    phase3_of(session, typed, false)
+}
+
+/// Phase 3 over the whole library, which no compile runs: the library's own test, that
+/// every body passes it and infers the contract its marks declare.
+pub fn library_phase3(session: &mut Session, typed: &Typed) -> Result<Phase3Output, Internal> {
+    phase3_of(session, typed, true)
+}
+
+fn phase3_of(
+    session: &mut Session,
+    typed: &Typed,
+    library: bool,
+) -> Result<Phase3Output, Internal> {
+    let mut store = typed.store.clone();
+    let done = phase3::run(
+        &typed.tcx,
+        &typed.program,
+        library,
+        &mut store,
+        &mut session.dcx,
+    )?;
     Ok(Phase3Output {
         mir: done.mir,
         facts: done.facts,
@@ -274,23 +330,26 @@ pub fn run_phase3(session: &mut Session, typed: &Typed) -> Result<Phase3Output, 
     })
 }
 
-/// Phases 1 and 2: the program loaded, then analysed.
-fn front(
+/// Phases 1 and 2, the program loaded, then analysed: [`check_types`] with the options
+/// of [`check_with`].
+pub fn check_types_with(
     session: &mut Session,
     dir: &Path,
     entry: &Path,
     target: Arc<TargetSpec>,
-    library_entry: bool,
-) -> Result<(LoadedProgram, CheckedProgram, Tcx), CheckError> {
+    options: &CheckOptions,
+) -> Result<Typed, CheckError> {
     session.target = Some(Arc::clone(&target));
     let entry = module_of_part(dir, entry).unwrap_or_else(|| entry.to_path_buf());
+    let text = options.text.iter().map(|t| (entry.clone(), Arc::clone(t)));
     let input = ProgramInput {
+        overrides: text.collect(),
         entry,
-        mode: ParseMode::Test,
-        overrides: Default::default(),
+        mode: options.mode,
         dir: dir.to_path_buf(),
         lib: LibSource::Embedded,
-        library_entry,
+        library_entry: options.library_entry,
+        interfaces: Some(interface::read),
     };
     let map = Arc::get_mut(&mut session.map).expect("no one else holds the map while loading");
     let loaded = enrang_sema::load(&input, &target, map, &mut session.ids, &mut session.dcx)
@@ -298,56 +357,47 @@ fn front(
             LoadError::Unreadable { path, error } => CheckError::Unreadable { path, error },
             LoadError::Aborted(aborted) => CheckError::Aborted(aborted),
         })?;
+    let writes = options.project.is_some();
+    let mut store = Store::new(&loaded, &session.map, &target, writes);
     let mut tcx = Tcx::new(target, Arc::clone(&session.map));
-    let program =
-        enrang_sema::analyze(&loaded, &mut tcx, &mut session.dcx).map_err(CheckError::Aborted)?;
-    Ok((loaded, program, tcx))
+    let mut code = |tcx: &mut Tcx, module: &LoadedModule, id| store.code(tcx, module, id);
+    let dcx = &mut session.dcx;
+    let (program, errors) = enrang_sema::analyze_with(&loaded, &mut tcx, dcx, &mut code);
+    store.report(&tcx, &program, &errors, &loaded, dcx);
+    dcx.finish_phase().map_err(CheckError::Aborted)?;
+    if let Some(span) = enrang_sema::unreported(&program, &tcx) {
+        let at = session.map.loc(span.lo);
+        let file = session.map.file(at.file).path.display();
+        let why = format!("the mistake at {file}:{}:{} has no report", at.line, at.col);
+        return Err(CheckError::Internal(Internal(why)));
+    }
+    Ok(Typed {
+        program,
+        tcx,
+        store,
+    })
 }
 
-/// Writes each user module's interface file under `root`, in topological order,
-/// so each direct import's API hash is known before its importers' (plan b.9).
+/// Writes each user module's interface file under `root`, and returns the first that
+/// could not be written.
 fn write_interfaces(
     root: &Path,
-    map: &SourceMap,
     tcx: &Tcx,
-    loaded: &LoadedProgram,
+    program: &CheckedProgram,
+    store: &Store,
     done: &phase3::Phase3,
-) {
-    let cx = interface::Inputs {
-        tcx,
-        map,
-        contracts: &done.contracts,
-        bodies: &done.mir,
-    };
-    let mut api: BTreeMap<ModulePath, u64> = BTreeMap::new();
+) -> Option<(PathBuf, io::Error)> {
     for (module, owners) in &done.modules {
+        let bodies = owners.iter().map(|o| &done.mir[o]);
         let path = tcx.module(*module).path;
-        let imports: Vec<(ModulePath, u64)> = direct_imports(loaded, path)
-            .into_iter()
-            .filter_map(|p| api.get(&p).map(|h| (p, *h)))
-            .collect();
-        let made = interface::text(&cx, *module, owners, &imports);
-        interface::write(root, path, &made.text);
-        api.insert(path, made.api);
-    }
-}
-
-/// The modules `path`'s own file imports, by path, in path order; its `.test.en`
-/// part's imports are not the module's (A:1376).
-fn direct_imports(loaded: &LoadedProgram, path: ModulePath) -> Vec<ModulePath> {
-    let Some(module) = loaded.modules.iter().find(|m| m.path == path) else {
-        return Vec::new();
-    };
-    let mut out: Vec<ModulePath> = Vec::new();
-    for edge in &module.imports {
-        if let Some(ImportTarget::Module(i)) = &edge.target {
-            out.push(loaded.modules[*i].path);
+        if let Some(text) = store.text(tcx, program, *module, bodies)
+            && let Some(file) = interface::file_of(root, path)
+            && let Err(error) = interface::write(&file, &text)
+        {
+            return Some((file, error));
         }
-        out.extend(edge.children.iter().map(|c| loaded.modules[*c].path));
     }
-    out.sort();
-    out.dedup();
-    out
+    None
 }
 
 /// `enrang fmt` of one file (SPEC 12.5): its text in the canonical style, or
@@ -358,7 +408,7 @@ fn direct_imports(loaded: &LoadedProgram, path: ModulePath) -> Vec<ModulePath> {
 /// [`DiagCtx::finish_phase`] count against it.
 pub fn format(session: &mut Session, path: PathBuf, bytes: &[u8]) -> Result<String, Aborted> {
     let file = session.add_source(path, bytes);
-    let tree = session.parse(file, ParseMode::Test);
+    let tree = session.parse(file, ParseMode::Check);
     session.dcx.finish_phase()?;
     Ok(print_file(session.map.file(file), &tree))
 }
@@ -372,9 +422,18 @@ pub fn format_input(session: &mut Session, name: PathBuf, bytes: &[u8]) -> Resul
     let tree = parse_input(
         session.map.file(file),
         &mut session.ids,
-        ParseMode::Test,
+        ParseMode::Check,
         &mut session.dcx,
     );
     session.dcx.finish_phase()?;
     Ok(print_file(session.map.file(file), &tree))
 }
+
+/// What the command line and the test runner name of a checked program, of phase 5
+/// and of the VM: the crate graph (ARCHITECTURE 1) gives them no other way there.
+pub use build::{build, check_root};
+pub use enrang_hir::{Entry, Matcher, TestItem, TestItemKind, TestOptions};
+pub use enrang_mono::{MonoProgram, Root};
+pub use enrang_syntax::ParseMode;
+pub use enrang_syntax::ast::{CompileKind, TestMode};
+pub use enrang_vm as vm;

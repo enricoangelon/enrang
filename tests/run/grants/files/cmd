@@ -1,0 +1,8 @@
+enrang run --vm a.en => 0
+enrang run --vm --allow-read a.en => 0
+enrang run --vm --allow-read=notes.txt a.en => 0
+enrang run --vm --allow-read --deny-read=other a.en => 0
+enrang run --vm -A a.en => 0
+cat new.txt
+enrang run --vm --allow-write=new.txt a.en => 0
+enrang run --vm -A --deny-write=new.txt a.en => 0

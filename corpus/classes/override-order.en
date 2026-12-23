@@ -1,0 +1,40 @@
+//! stdout: file
+// A derived class ends before its base, with its own fields first.
+{
+  const d = new Derived();
+  console.log("live");
+}
+
+public class Loud {
+  public constructor(private name: string) {}
+
+  public destructor() {
+    console.log(`drop ${this.name}`);
+  }
+}
+
+public class Base {
+  private one: Loud = new Loud("base one");
+  private two: Loud = new Loud("base two");
+
+  public constructor() {
+    console.log("base made");
+  }
+
+  public destructor() {
+    console.log("base ends");
+  }
+}
+
+public class Derived extends Base {
+  private three: Loud = new Loud("derived");
+
+  public constructor() {
+    super();
+    console.log("derived made");
+  }
+
+  public destructor() {
+    console.log("derived ends");
+  }
+}

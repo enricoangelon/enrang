@@ -1,0 +1,5 @@
+170.25
+{ p: Pair { a: 8, b: -1.5 }, text: 'ab[1, 2, 3]true' }
+-53.6875
+{ p: Pair { a: 0, b: -0.75 }, text: '1ab6ab3' }
+[Plus { n: 567900 }, Times { by: 9, x: -0.5 }]

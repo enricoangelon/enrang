@@ -1,0 +1,115 @@
+$ enrang test --ci --reporter=pretty
+[exit 1]
+[stdout]
+FAIL a.test.en
+  right
+  wrong  FAILED
+  later  SKIPPED
+  one day  TODO
+PASS b.test.en
+  also right
+
+fail[T0001]: `toBe` found different values
+ --> a.test.en:3:30
+  |
+3 | test("wrong", () => { expect("a <b> & \"c\"").toBe("a"); });
+  |                              ^^^^^^^^^^^^^^^ actual
+  |                                                    --- expected
+  |
+  = note: difference:
+          - 'a'   expected
+          + 'a <b> & "c"'   actual
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test a.test.en -t "wrong"
+  = explain: run `enrang explain T0001`
+
+Tests  1 failed, 2 passed, 1 skipped, 1 todo, 5 total
+[stderr]
+$ enrang test --ci --reporter=dots
+[exit 1]
+[stdout]
+.Fst.
+
+fail[T0001]: `toBe` found different values
+ --> a.test.en:3:30
+  |
+3 | test("wrong", () => { expect("a <b> & \"c\"").toBe("a"); });
+  |                              ^^^^^^^^^^^^^^^ actual
+  |                                                    --- expected
+  |
+  = note: difference:
+          - 'a'   expected
+          + 'a <b> & "c"'   actual
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test a.test.en -t "wrong"
+  = explain: run `enrang explain T0001`
+
+Tests  1 failed, 2 passed, 1 skipped, 1 todo, 5 total
+[stderr]
+$ enrang test --ci --reporter=json
+[exit 1]
+[stdout]
+{"v":1,"event":"run_start","target":"vm64","files":2}
+{"v":1,"event":"test","id":"right","file":"a.test.en","status":"pass","fuel":N,"cell":"vm64"}
+{"v":1,"event":"test","id":"wrong","file":"a.test.en","status":"fail","code":"T0001","fuel":N,"cell":"vm64"}
+{"v":1,"event":"test","id":"later","file":"a.test.en","status":"skip","cell":"vm64"}
+{"v":1,"event":"test","id":"one day","file":"a.test.en","status":"todo","cell":"vm64"}
+{"v":1,"event":"test","id":"also right","file":"b.test.en","status":"pass","fuel":N,"cell":"vm64"}
+{"v":1,"event":"run_end","passed":2,"failed":1,"skipped":2,"native_only":0,"total":5}
+[stderr]
+$ enrang test --ci --reporter=junit
+[exit 1]
+[stdout]
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites tests="5" failures="1" skipped="2">
+  <testsuite name="a.test.en" tests="4" failures="1">
+    <testcase name="right" classname="a.test.en"/>
+    <testcase name="wrong" classname="a.test.en">
+      <failure type="T0001">fail[T0001]: `toBe` found different values
+ --&gt; a.test.en:3:30
+  |
+3 | test(&quot;wrong&quot;, () =&gt; { expect(&quot;a &lt;b&gt; &amp; \&quot;c\&quot;&quot;).toBe(&quot;a&quot;); });
+  |                              ^^^^^^^^^^^^^^^ actual
+  |                                                    --- expected
+  |
+  = note: difference:
+          - 'a'   expected
+          + 'a &lt;b&gt; &amp; &quot;c&quot;'   actual
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test a.test.en -t &quot;wrong&quot;
+  = explain: run `enrang explain T0001`
+</failure>
+    </testcase>
+    <testcase name="later" classname="a.test.en">
+      <skipped/>
+    </testcase>
+    <testcase name="one day" classname="a.test.en">
+      <skipped/>
+    </testcase>
+  </testsuite>
+  <testsuite name="b.test.en" tests="1" failures="0">
+    <testcase name="also right" classname="b.test.en"/>
+  </testsuite>
+</testsuites>
+[stderr]
+$ enrang test --reporter=dots b.test.en
+[exit 0]
+[stdout]
+.
+
+Tests  1 passed, 1 total
+Time  N ms
+[stderr]
+$ enrang test --reporter=tap
+[exit 2]
+[stdout]
+[stderr]
+error: `--reporter=tap` is not a value of `--reporter`
+note: the values of `--reporter` are `pretty`, `dots`, `json` and `junit`
+usage: enrang test [paths] [flags]

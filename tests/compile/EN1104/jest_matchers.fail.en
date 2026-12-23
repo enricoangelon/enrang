@@ -1,0 +1,13 @@
+expect(1).toEqual(1); //~ EN1101 //~ EN1104 "`toEqual` is a matcher of Jest's"
+expect(1).toStrictEqual(1); //~ EN1101 //~ EN1104
+expect(true).toBeTruthy(); //~ EN1101 //~ EN1104
+expect(true).toBeFalsy(); //~ EN1101 //~ EN1104
+expect(1).toBeUndefined(); //~ EN1101 //~ EN1104
+expect(1).toBeDefined(); //~ EN1101 //~ EN1104
+expect(1).toThrow(); //~ EN1101 //~ EN1104
+expect(1).toThrowError("no"); //~ EN1101 //~ EN1104
+expect(1).toHaveBeenCalled(); //~ EN1101 //~ EN1104
+expect(1).toHaveBeenCalledOnce(); //~ EN1101 //~ EN1104
+expect(1).toHaveBeenCalledTimes(2); //~ EN1101 //~ EN1104
+expect(1).toHaveBeenCalledWith(2); //~ EN1101 //~ EN1104
+expect(1).toHaveBeenLastCalledWith(2); //~ EN1101 //~ EN1104

@@ -1,0 +1,11 @@
+enrang check => 0
+enrang run --vm main.en => 0
+cp out/interfaces/greet.eni greet.eni
+rm greet.en
+enrang check => 0
+enrang run --vm main.en => 0
+cp out/interfaces/times.eni times.eni
+rm times.en
+enrang run --vm main.en => 0
+rm times.eni
+enrang run --vm main.en => 1

@@ -1,0 +1,23 @@
+$ enrang check tests/compile/EN0421/other_things_named_equals.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0421]: `==` needs `Field` to implement `Eq`
+ --> tests/compile/EN0421/other_things_named_equals.fail.en:3:13
+  |
+3 | console.log(a == a); //~ EN0421
+  |             ^^^^^^ `Field` has no `equals`
+  |
+help: declare `implements Eq` on `Field`, or compare its fields
+  = explain: run `enrang explain EN0421`
+
+error[EN0421]: `==` needs `Static` to implement `Eq`
+ --> tests/compile/EN0421/other_things_named_equals.fail.en:4:13
+  |
+4 | console.log(b == b); //~ EN0421
+  |             ^^^^^^ `Static` has no `equals`
+  |
+help: declare `implements Eq` on `Static`, or compare its fields
+  = explain: run `enrang explain EN0421`
+
+error: aborting due to 2 previous errors

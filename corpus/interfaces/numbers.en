@@ -1,0 +1,32 @@
+//! stdout: file
+// A number that nothing else has given a type is an `int` or `f64` as an interface.
+const n = 5;
+const f = 1.5;
+const a: Box<Eq> = new Box(1);
+const o: Box<Ord> = new Box(2.5);
+const b: Box<Display> = new Box(&n);
+const c: &Display = &f;
+const all: Box<Display>[] = [new Box(2), new Box("a"), new Box(2.5), new Box([1, 2]), new Box(&n)];
+show(&n);
+show(&3);
+show(c);
+own(4);
+maybe(&n);
+pair([&n, &f]);
+console.log(b, c, all, first(&n, &f), boxed(6), boxed(2.5));
+const xs = [1, 2];
+const i = 1;
+const d: Box<Display> = new Box(xs[i]);
+const e: &Display = &i;
+console.log(xs[i], d, e);
+let k = 3;
+const g: Box<Display> = new Box(k);
+k += 1;
+console.log(g, k);
+
+private function show(d: &Display): void { console.log(d); }
+private function own(d: Display): void { console.log(d); }
+private function maybe(d: &Display | null): void { if (d != null) { console.log(d); } }
+private function pair(d: [&Display, &Display]): void { console.log(d); }
+private function first(a: &Display, b: &Display): &Display { return a; }
+private function boxed<T extends Display>(x: T): Box<Display> { return new Box(x); }

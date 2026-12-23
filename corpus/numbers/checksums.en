@@ -1,0 +1,23 @@
+//! stdout: 4f9f2cab 811c9dc5\ncbf43926 414fa339
+// Published values: FNV-1a and CRC-32 of these texts.
+console.log(fnv("hello").hex(), fnv("").hex());
+console.log(crc("123456789").hex(), crc("The quick brown fox jumps over the lazy dog").hex());
+
+private function fnv(s: &string): u32 {
+  let hash: u32 = 0x811C9DC5;
+  for (let i = 0; i < s.length(); i++) {
+    hash = (hash ^ (s.byteAt(i) as u32)).wrappingMul(0x01000193);
+  }
+  return hash;
+}
+
+private function crc(s: &string): u32 {
+  let crc: u32 = 0xFFFFFFFF;
+  for (let i = 0; i < s.length(); i++) {
+    crc ^= s.byteAt(i) as u32;
+    for (let bit = 0; bit < 8; bit++) {
+      crc = (crc & 1) == 1 ? (crc >> 1) ^ 0xEDB88320 : crc >> 1;
+    }
+  }
+  return ~crc;
+}

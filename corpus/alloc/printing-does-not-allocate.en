@@ -1,0 +1,9 @@
+//! stdout: file
+//! allocs: 0
+const p = new Point { x: 1.5, tag: "t" };
+for (let i = 0; i < 50; i++) { console.log(p, i, `${p.x} and ${i}`); }
+
+private final class Point {
+  public x: f64;
+  public tag: string;
+}

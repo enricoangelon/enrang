@@ -1,0 +1,6 @@
+enrang test --ci => 0
+enrang test --ci b.test.en => 2
+enrang test --ci b.en => 2
+enrang test --ci tests => 2
+enrang test --ci notes => 2
+enrang test --ci a.test.en b.test.en => 2

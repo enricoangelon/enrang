@@ -1,0 +1,41 @@
+$ enrang check tests/compile/EN0608/m4-unsafe-in-arrow.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0608]: `within` can change `x`, but `n` is `const`
+ --> tests/compile/EN0608/m4-unsafe-in-arrow.fail.en:3:8
+  |
+3 | within(&n); //~ EN0608 "`within` can change `x`, but `n` is `const`"
+  |        ^^ `within` writes through it
+  |
+help: declare it `let n`
+  |
+2 | let n: i64 = 0;
+  | ~~~
+  = explain: run `enrang explain EN0608`
+
+error[EN0608]: `around` can change `x`, but `m` is `const`
+ --> tests/compile/EN0608/m4-unsafe-in-arrow.fail.en:5:8
+  |
+5 | around(&m); //~ EN0608 "`around` can change `x`, but `m` is `const`"
+  |        ^^ `around` writes through it
+  |
+help: declare it `let m`
+  |
+4 | let m: i64 = 0;
+  | ~~~
+  = explain: run `enrang explain EN0608`
+
+error[EN0608]: `new Cell` can change `r`, but `k` is `const`
+ --> tests/compile/EN0608/m4-unsafe-in-arrow.fail.en:7:10
+  |
+7 | new Cell(&k).set(); //~ EN0608 "`k` is `const`"
+  |          ^^ `new Cell` writes through it
+  |
+help: declare it `let k`
+  |
+6 | let k: i64 = 0;
+  | ~~~
+  = explain: run `enrang explain EN0608`
+
+error: aborting due to 3 previous errors

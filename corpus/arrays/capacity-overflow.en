@@ -1,0 +1,6 @@
+//! stdout: true
+//! panic: "capacity overflow" at 5:12
+const n = isize.MAX;
+console.log(n > 0);
+const xs = i64[].withCapacity(n);
+console.log(xs.length());

@@ -1,0 +1,784 @@
+=== two borrowing values swap targets through a third function
+let a = ["a".repeat(4)];
+let b = ["b".repeat(4)];
+let x = new H(&a);
+let y = new H(&b);
+exchange(&x, &y);
+b.push("z".repeat(30));
+console.log(x.first());
+
+private function exchange(p: &H, q: &H): void {
+  const t = p.v();
+  p.set(q.v());
+  q.set(t);
+}
+private class H {
+  private r: &string[];
+  public constructor(r: &string[]) { this.r = r; }
+  public v(): readonly &string[] { return this.r; }
+  public set(r: &string[]): void { this.r = r; }
+  public first(): readonly &string { return &this.r[0]; }
+}
+--- EN0706@6 EN0706@11 EN0706@12
+
+=== borrowing value reachable by a narrowed ref while replaced
+let a = "a".repeat(4);
+let w: H | null = new H(&a);
+const p = &w;
+if (p != null) {
+  const g = p.get();
+  w = null;
+  console.log(g);
+}
+
+private class H {
+  private r: &string;
+  public constructor(r: &string) { this.r = r; }
+  public get(): readonly &string { return this.r; }
+}
+--- exit 0
+aaaa
+
+=== result of a borrowing value outlives the value
+function part(s: &string): readonly &string {
+  const h = new H(s);
+  return h.get();
+}
+let a = "a".repeat(8);
+const p = part(&a);
+a += "b".repeat(50);
+console.log(p);
+
+private class H {
+  private r: &string;
+  public constructor(r: &string) { this.r = r; }
+  public get(): readonly &string { return this.r.slice(1, 4); }
+}
+--- EN0706@7
+
+=== result of a borrowing value that owns a buffer too
+function part(s: &string): readonly &string {
+  const h = new H(s);
+  return h.own();
+}
+let a = "a".repeat(8);
+console.log(part(&a));
+
+private class H {
+  private r: &string;
+  private buf: string = "buf".repeat(4);
+  public constructor(r: &string) { this.r = r; }
+  public own(): readonly &string { return &this.buf; }
+}
+--- EN0710@3
+
+=== result that may be either the field's target or its own
+function part(s: &string, k: bool): readonly &string {
+  const h = new H(s);
+  return h.either(k);
+}
+let a = "a".repeat(8);
+console.log(part(&a, true));
+
+private class H {
+  private r: &string;
+  private buf: string = "buf".repeat(4);
+  public constructor(r: &string) { this.r = r; }
+  public either(k: bool): readonly &string { return k ? &this.buf : this.r; }
+}
+--- EN0710@3
+
+=== a value that borrows another borrowing value's own part
+let a = "a".repeat(8);
+let inner = new H(&a);
+const o = new O(&inner);
+inner = new H("x");
+console.log(o.show());
+
+private class H {
+  private r: &string;
+  public n: string = "n".repeat(4);
+  public constructor(r: &string) { this.r = r; }
+}
+private class O {
+  private h: &H;
+  public constructor(h: &H) { this.h = h; }
+  public show(): readonly &string { return &this.h.n; }
+}
+--- EN0706@4
+
+=== nested borrowing values, inner target dropped first
+let o = new O(new H("static"));
+{
+  const s = "s".repeat(9);
+  o.fill(&s);
+}
+console.log(o.show());
+
+private class H {
+  private r: &string;
+  public constructor(r: &string) { this.r = r; }
+  public set(r: &string): void { this.r = r; }
+  public get(): readonly &string { return this.r; }
+}
+private class O {
+  private h: H;
+  public constructor(h: H) { this.h = h; }
+  public fill(s: &string): void { this.h.set(s); }
+  public show(): readonly &string { return this.h.get(); }
+}
+--- EN0711@5
+
+=== store through a returned reference to an inner value
+let o = new O(new H("static"));
+{
+  const s = "s".repeat(9);
+  o.inner().set(&s);
+}
+console.log(o.show());
+
+private class H {
+  private r: &string;
+  public constructor(r: &string) { this.r = r; }
+  public set(r: &string): void { this.r = r; }
+  public get(): readonly &string { return this.r; }
+}
+private class O {
+  private h: H;
+  public constructor(h: H) { this.h = h; }
+  public inner(): &H { return &this.h; }
+  public show(): readonly &string { return this.h.get(); }
+}
+--- EN0711@5
+
+=== store by a function through a reference picked from two
+let x = new H("x");
+let y = new H("y");
+{
+  const s = "s".repeat(9);
+  (s.length() > 3 ? &x : &y).set(&s);
+}
+console.log(y.get(), x.get());
+
+private class H {
+  private r: &string;
+  public constructor(r: &string) { this.r = r; }
+  public set(r: &string): void { this.r = r; }
+  public get(): readonly &string { return this.r; }
+}
+--- EN0711@6
+
+=== borrowing value moved into a function and a part returned
+let a = "a".repeat(8);
+const r = tail(new H(&a));
+a = "";
+console.log(r);
+
+private function tail(h: H): readonly &string { return h.get(); }
+private class H {
+  private r: &string;
+  public constructor(r: &string) { this.r = r; }
+  public get(): readonly &string { return this.r; }
+}
+--- EN0706@3
+
+=== tuple of a value and a reference into it
+const t = pack();
+console.log(t[0]);
+
+private function pack(): [&string, i32] {
+  const s = "s".repeat(9);
+  return [&s, 1];
+}
+--- EN0710@6
+
+=== tuple result with parts from two params, one param then changes
+let a = "a".repeat(8);
+let b = "b".repeat(8);
+const [p, q] = both(&a, &b);
+b += "z".repeat(50);
+console.log(p);
+console.log(b);
+
+private function both(x: &string, y: &string): readonly [&string, &string] { return [x, y]; }
+--- EN0706@4
+
+=== object literal cannot smuggle a reference
+let a = "a".repeat(8);
+const o = { name: &a };
+a = "";
+console.log(o);
+--- EN0701@2
+
+=== iterator class over an array while the array grows
+let xs = [1, 2, 3];
+let it = new It(&xs);
+let n = it.next();
+while (n != null) {
+  if (n == 2) { xs.push(4); }
+  console.log(n);
+  n = it.next();
+}
+
+private class It {
+  private xs: &i32[];
+  private i: isize = 0;
+  public constructor(xs: &i32[]) { this.xs = xs; }
+  public next(): i32 | null {
+    if (this.i >= this.xs.length()) { return null; }
+    this.i += 1;
+    return this.xs[this.i - 1];
+  }
+}
+--- EN0706@5
+
+=== iterator class that owns the write
+let xs = [1, 2, 3];
+let it = new It(&xs);
+let n = it.next();
+while (n != null) {
+  if (n == 2) { it.grow(4); }
+  console.log(n);
+  n = it.next();
+}
+console.log(xs);
+
+private class It {
+  private xs: &i32[];
+  private i: isize = 0;
+  public constructor(xs: &i32[]) { this.xs = xs; }
+  public grow(v: i32): void { this.xs.push(v); }
+  public next(): i32 | null {
+    if (this.i >= this.xs.length()) { return null; }
+    this.i += 1;
+    return this.xs[this.i - 1];
+  }
+}
+--- exit 0
+1
+2
+3
+4
+[1, 2, 3, 4]
+
+=== an element ref from the owner class kept over its grow
+let xs = ["a".repeat(3)];
+let it = new It(&xs);
+const f = it.first();
+it.grow("z".repeat(40));
+console.log(f);
+
+private class It {
+  private xs: &string[];
+  public constructor(xs: &string[]) { this.xs = xs; }
+  public grow(v: string): void { this.xs.push(v); }
+  public first(): readonly &string { return &this.xs[0]; }
+}
+--- EN0706@4
+
+=== copy of a borrowing Copy value, original's target changes
+let a = "a".repeat(8);
+let c: V = new V("static");
+{
+  const v = new V(&a);
+  c = v;
+}
+a += "z".repeat(50);
+console.log(c.get());
+
+private class V implements Copy {
+  private r: readonly &string;
+  public constructor(r: &string) { this.r = r; }
+  public get(): readonly &string { return this.r; }
+}
+--- EN0706@7
+
+=== readonly field filled from a writing field of the same value
+let a = ["a".repeat(8)];
+let v = new V(&a);
+v.grow();
+
+private class V {
+  private w: &string[];
+  private r: readonly &string = "";
+  public constructor(w: &string[]) { this.w = w; }
+  public keep(): void { this.r = &this.w[0]; }
+  public grow(): void { this.w.push("z".repeat(50)); }
+  public get(): readonly &string { return this.r; }
+}
+--- EN0616@9
+
+=== destructor of a borrowing value writes after another read
+let log: string[] = [];
+{
+  const g = new G(&log);
+  const first = log.length();
+  console.log(first);
+}
+console.log(log);
+
+private class G {
+  private log: &string[];
+  public constructor(log: &string[]) { this.log = log; }
+  public destructor() { this.log.push("bye".repeat(3)); }
+}
+--- EN0708@4
+
+=== dispose ends the destructor's borrow
+let log: string[] = [];
+const g = new G(&log);
+dispose(g);
+console.log(log.length());
+log.push("x");
+console.log(log);
+
+private class G {
+  private log: &string[];
+  public constructor(log: &string[]) { this.log = log; }
+  public destructor() { this.log.push("bye".repeat(3)); }
+}
+--- exit 0
+1
+['byebyebye', 'x']
+
+=== borrowing object made and used in each turn
+let xs = [1];
+for (const k of 0..3) {
+  let p = new Pen(&xs);
+  p.add(1);
+}
+console.log(xs);
+
+private class Pen {
+  private to: &i64[];
+  public constructor(to: &i64[]) { this.to = to; }
+  public add(n: i64): void { this.to.push(n); }
+}
+--- exit 0
+[1, 1, 1, 1]
+
+=== a nullable copied, then its list replaced
+let xs: i64[] = [1];
+let m: &i64[] | null = &xs;
+let n = m;
+xs = [2];
+if (n != null) { console.log(n[0]); }
+--- EN0706@4
+
+=== a list pushed to through a nullable's copy
+let xs: i64[] = [1];
+let m: &i64[] | null = &xs;
+let n = m;
+if (m != null) {
+  const e = &m[0];
+  if (n != null) { n.push(1); }
+  console.log(*e);
+}
+--- EN0708@5
+
+=== a narrowed nullable passed on, then its list replaced
+let xs: i64[] = [1];
+let m: &i64[] | null = &xs;
+if (m != null) {
+  const e = first(m);
+  xs = [2];
+  console.log(*e);
+}
+private function first(xs: &i64[]): &i64 { return &xs[0]; }
+--- EN0706@5
+
+=== an object moved out of a nullable, then its list replaced
+let xs: i64[] = [1];
+let p: Pen | null = new Pen(&xs);
+if (p != null) {
+  let q = p;
+  xs = [2];
+  q.add(1);
+}
+
+private class Pen {
+  private to: &i64[];
+  public constructor(to: &i64[]) { this.to = to; }
+  public add(n: i64): void { this.to.push(n); }
+}
+--- EN0707@5
+
+=== an object moved out of a nullable and used first
+let xs: i64[] = [1];
+let p: Pen | null = new Pen(&xs);
+if (p != null) {
+  let q = p;
+  q.add(1);
+  xs.push(2);
+}
+console.log(xs);
+
+private class Pen {
+  private to: &i64[];
+  public constructor(to: &i64[]) { this.to = to; }
+  public add(n: i64): void { this.to.push(n); }
+}
+--- exit 0
+[1, 1, 2]
+
+=== its list used after it in each turn
+let xs = [1];
+const writes = false;
+for (const k of 0..2) {
+  let p = new Pen(&xs);
+  if (writes) { p.add(1); }
+  xs.push(k);
+  const first = &xs[0];
+  *first += 10;
+  let q = new Pen(&xs);
+  const show = () => { console.log(xs.length()); };
+  show();
+}
+console.log(xs);
+
+private class Pen {
+  private to: &i64[];
+  public constructor(to: &i64[]) { this.to = to; }
+  public add(n: i64): void { this.to.push(n); }
+}
+--- exit 0
+2
+3
+[21, 0, 1]
+
+=== an object of an earlier turn used after its list
+let xs = [1];
+let p = new Pen(&xs);
+for (const k of 0..2) {
+  xs.push(k);
+  p.add(1);
+  p = new Pen(&xs);
+}
+
+private class Pen {
+  private to: &i64[];
+  public constructor(to: &i64[]) { this.to = to; }
+  public add(n: i64): void { this.to.push(n); }
+}
+--- EN0707@4
+
+=== the same of a final class
+let xs = [1];
+for (const k of 0..3) {
+  let p = new Pen(&xs);
+  p.add(1);
+}
+console.log(xs);
+
+private final class Pen {
+  private to: &i64[];
+  public constructor(to: &i64[]) { this.to = to; }
+  public add(n: i64): void { this.to.push(n); }
+}
+--- exit 0
+[1, 1, 1, 1]
+
+=== a temporary one in each turn
+let xs = [1];
+for (const k of 0..3) { new Pen(&xs).add(1); }
+console.log(xs);
+
+private class Pen {
+  private to: &i64[];
+  public constructor(to: &i64[]) { this.to = to; }
+  public add(n: i64): void { this.to.push(n); }
+}
+--- exit 0
+[1, 1, 1, 1]
+
+=== a temporary one of a final class
+let xs = [1];
+for (const k of 0..3) { new Pen(&xs).add(1); }
+console.log(xs);
+
+private final class Pen {
+  private to: &i64[];
+  public constructor(to: &i64[]) { this.to = to; }
+  public add(n: i64): void { this.to.push(n); }
+}
+--- exit 0
+[1, 1, 1, 1]
+
+=== made in each turn, the last one kept
+let xs = [1];
+let ys = [2];
+let last = new Pen(&ys);
+for (const k of 0..3) {
+  let p = new Pen(&xs);
+  p.add(k);
+  last = p;
+}
+last.add(9);
+console.log(xs, ys);
+
+private class Pen {
+  private to: &i64[];
+  public constructor(to: &i64[]) { this.to = to; }
+  public add(n: i64): void { this.to.push(n); }
+}
+--- exit 0
+[1, 0, 1, 2, 9] [2]
+
+=== a guard made in each turn
+let xs = [1];
+for (const k of 0..3) {
+  const g = new Guard(&xs);
+  console.log(k);
+}
+console.log(xs);
+
+private class Guard {
+  private to: &i64[];
+  public constructor(to: &i64[]) { this.to = to; }
+  public destructor() { this.to.push(7); }
+}
+--- exit 0
+0
+1
+2
+[1, 7, 7, 7]
+
+=== a tuple made and written through in each turn
+let xs = [1];
+for (const k of 0..3) {
+  let t: [&i64[], i64] = [&xs, 1];
+  t[0].push(t[1]);
+}
+console.log(xs);
+--- exit 0
+[1, 1, 1, 1]
+
+=== made in each turn, which may end early
+let xs = [1];
+for (const k of 0..4) {
+  let p = new Pen(&xs);
+  if (k == 1) { continue; }
+  p.add(k);
+}
+console.log(xs);
+
+private class Pen {
+  private to: &i64[];
+  public constructor(to: &i64[]) { this.to = to; }
+  public add(n: i64): void { this.to.push(n); }
+}
+--- exit 0
+[1, 0, 2, 3]
+
+=== old target changes before the object is replaced
+let xs = [1];
+let ys = [2];
+let p = new Pen(&xs);
+p.add(1);
+xs.push(5);
+p = new Pen(&ys);
+p.add(1);
+console.log(xs, ys);
+
+private class Pen {
+  private to: &i64[];
+  public constructor(to: &i64[]) { this.to = to; }
+  public add(n: i64): void { this.to.push(n); }
+}
+--- exit 0
+[1, 1, 5] [2, 1]
+
+=== old target of a final class changes before the object is replaced
+let xs = [1];
+let ys = [2];
+let p = new Pen(&xs);
+p.add(1);
+xs.push(5);
+p = new Pen(&ys);
+p.add(1);
+console.log(xs, ys);
+
+private final class Pen {
+  private to: &i64[];
+  public constructor(to: &i64[]) { this.to = to; }
+  public add(n: i64): void { this.to.push(n); }
+}
+--- exit 0
+[1, 1, 5] [2, 1]
+
+=== declared before the loop and made anew in each turn
+let xs = [1];
+let p = new Pen(&xs);
+for (const k of 0..3) {
+  p = new Pen(&xs);
+  p.add(1);
+}
+console.log(xs);
+
+private final class Pen {
+  private to: &i64[];
+  public constructor(to: &i64[]) { this.to = to; }
+  public add(n: i64): void { this.to.push(n); }
+}
+--- exit 0
+[1, 1, 1, 1]
+
+=== object replaced by one over the same
+let xs = [1];
+let p = new Pen(&xs);
+p.add(1);
+p = new Pen(&xs);
+p.add(2);
+console.log(xs);
+
+private class Pen {
+  private to: &i64[];
+  public constructor(to: &i64[]) { this.to = to; }
+  public add(n: i64): void { this.to.push(n); }
+}
+--- exit 0
+[1, 1, 2]
+
+=== value given to a function that gives it back
+let xs = [1];
+let p = new Pen(&xs);
+p = same(p);
+xs.push(2);
+p.add(1);
+console.log(xs);
+
+private function same(p: Pen): Pen { return p; }
+private final class Pen {
+  private to: &i64[];
+  public constructor(to: &i64[]) { this.to = to; }
+  public add(n: i64): void { this.to.push(n); }
+}
+--- EN0707@4
+
+=== the variable given to itself
+let xs = [1];
+let p = new Pen(&xs);
+p = p;
+xs.push(2);
+p.add(1);
+console.log(xs);
+
+private final class Pen {
+  private to: &i64[];
+  public constructor(to: &i64[]) { this.to = to; }
+  public add(n: i64): void { this.to.push(n); }
+}
+--- EN0707@4
+
+=== replaced by one that points into its own field
+let xs = [1];
+let p = new Pen(&xs);
+p = new Pen(p.mine());
+p.add(4);
+let q = p;
+q.add(5);
+console.log(q);
+
+private class Pen {
+  private to: &i64[];
+  public own: i64[] = [7];
+  public constructor(to: &i64[]) { this.to = to; }
+  public add(n: i64): void { this.to.push(n); }
+  public mine(): &i64[] { return &this.own; }
+}
+--- EN0707@4 EN0709@5
+
+=== the same through a function
+let xs = [1];
+let p = new Pen(&xs);
+p = make(&p);
+p.add(4);
+let q = p;
+q.add(5);
+console.log(q);
+
+private function make(p: &Pen): Pen { return new Pen(&p.own); }
+private class Pen {
+  private to: &i64[];
+  public own: i64[] = [7];
+  public constructor(to: &i64[]) { this.to = to; }
+  public add(n: i64): void { this.to.push(n); }
+}
+--- EN0707@4 EN0709@5
+
+=== a field reference
+let xs = [1];
+let p = new Pen(&xs);
+p = new Pen(&p.own);
+let q = p;
+q.add(5);
+console.log(q);
+
+private class Pen {
+  private to: &i64[];
+  public own: i64[] = [7];
+  public constructor(to: &i64[]) { this.to = to; }
+  public add(n: i64): void { this.to.push(n); }
+}
+--- EN0709@4
+
+=== a tuple
+let a = [1];
+let t: [&i64[], i64[]] = [&a, [2]];
+t = [&t[1], [3]];
+const u = t;
+u[0].push(9);
+console.log(u);
+--- EN0709@4
+
+=== a final class with a destructor
+let xs = [1];
+let p = new Pen(&xs);
+p = new Pen(p.list());
+p.add(4);
+console.log(xs);
+
+private final class Pen {
+  private to: &i64[];
+  public constructor(to: &i64[]) { this.to = to; }
+  public add(n: i64): void { this.to.push(n); }
+  public list(): &i64[] { return this.to; }
+  public destructor() { this.to.push(0); }
+}
+--- EN0707@4 EN0708@5 EN0711@13
+
+=== either its own or the target's
+let xs = [1];
+let p = new Pen(&xs);
+p = new Pen(p.some());
+let q = p;
+q.add(5);
+console.log(q);
+
+private class Pen {
+  private to: &i64[];
+  public own: i64[] = [7];
+  public constructor(to: &i64[]) { this.to = to; }
+  public add(n: i64): void { this.to.push(n); }
+  public some(): &i64[] {
+    if (this.own.length() > 0) { return &this.own; }
+    return this.to;
+  }
+}
+--- EN0709@4
+
+=== replaced by its own list then used in a loop
+let xs = [1];
+let p = new Pen(&xs);
+for (const k of 0..3) { p = new Pen(p.mine()); }
+p.add(1);
+console.log(p);
+
+private class Pen {
+  private to: &i64[];
+  public own: i64[] = [7];
+  public constructor(to: &i64[]) { this.to = to; }
+  public add(n: i64): void { this.to.push(n); }
+  public mine(): &i64[] { return &this.own; }
+}
+--- EN0707@3 EN0707@4 EN0708@5

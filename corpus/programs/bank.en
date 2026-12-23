@@ -1,0 +1,165 @@
+//! stdout: file
+// A bank with an event log, handlers behind an interface, sorting and a view class.
+private type Row = { id: i64, owner: string, cents: i64 };
+
+private enum Event {
+  Deposit { id: i64, cents: i64 },
+  Move { from: i64, to: i64, cents: i64 },
+  Close { id: i64 },
+  Note { text: string };
+
+  public isMoney(): bool {
+    return match (this) {
+      Event.Deposit, Event.Move => true,
+      default => false,
+    };
+  }
+}
+
+private enum BankError {
+  NoAccount { id: i64 },
+  Short { id: i64, by: i64 },
+  NotEmpty { id: i64 },
+}
+
+private interface Handler {
+  let handle(e: &Event): void;
+  summary(): string;
+}
+
+private class Counter implements Handler {
+  private money: i32 = 0;
+  private rest: i32 = 0;
+  public handle(e: &Event): void {
+    if (e.isMoney()) {
+      this.money += 1;
+    } else {
+      this.rest += 1;
+    }
+  }
+  public summary(): string { return `${this.money} money, ${this.rest} other`; }
+}
+
+private class Notes implements Handler {
+  private lines: string[] = [];
+  private limit: isize;
+  public constructor(limit: isize) { this.limit = limit; }
+  public handle(e: &Event): void {
+    match (e) {
+      Event.Note if this.lines.length() < this.limit => this.lines.push(e.text.clone()),
+      default => {},
+    }
+  }
+  public summary(): string { return this.lines.join("|"); }
+  public destructor() { console.log("notes gone:", this.lines.length()); }
+}
+
+private class Bank {
+  private rows: Row[] = [];
+  private handlers: Box<Handler>[] = [];
+  private nextId: i64 = 100;
+
+  public open(owner: string): i64 {
+    const id = this.nextId;
+    this.nextId += 1;
+    this.rows.push({ id, owner, cents: 0 });
+    return id;
+  }
+
+  public listen(h: Box<Handler>): void { this.handlers.push(h); }
+
+  private row(id: i64): Result<isize, BankError> {
+    const at = this.rows.findIndex(r => r.id == id);
+    return at < 0 ? Err(BankError.NoAccount { id }) : Ok(at);
+  }
+
+  public apply(e: Event): Result<void, BankError> {
+    match (&e) {
+      Event.Deposit => {
+        const at = this.row(e.id)?;
+        this.rows[at].cents += e.cents;
+      },
+      Event.Move => {
+        this.row(e.to)?;
+        const from = &this.rows[this.row(e.from)?];
+        if (from.cents < e.cents) {
+          return Err(BankError.Short { id: e.from, by: e.cents - from.cents });
+        }
+        from.cents -= e.cents;
+        const to = this.row(e.to)?;
+        this.rows[to].cents += e.cents;
+      },
+      Event.Close => {
+        const at = this.rows.findIndex(r => r.id == e.id);
+        if (at < 0) { return Err(BankError.NoAccount { id: e.id }); }
+        if (this.rows[at].cents != 0) { return Err(BankError.NotEmpty { id: e.id }); }
+        this.rows.remove(at);
+      },
+      Event.Note => {},
+    }
+    for (const h of &this.handlers) { h.handle(&e); }
+    return Ok();
+  }
+
+  public report(): Report { return new Report(&this.rows); }
+  public summaries(): string[] { return this.handlers.map(h => h.summary()); }
+}
+
+private class Report {
+  private rows: &Slice<Row>;
+  public constructor(rows: &Slice<Row>) { this.rows = rows; }
+  public richest(): readonly &Row | null {
+    let best: &Row | null = null;
+    for (const r of this.rows) {
+      if (best == null || r.cents > best.cents) { best = r; }
+    }
+    return best;
+  }
+  public total(): i64 { return this.rows.reduce(0, (sum: i64, r) => sum + r.cents); }
+}
+
+private function euros(cents: i64): string {
+  const rest = cents % 100;
+  return `€${cents / 100}.${rest < 10 ? "0" : ""}${rest}`;
+}
+
+private function main(): void {
+  let bank = new Bank();
+  bank.listen(new Box(new Counter()));
+  bank.listen(new Box(new Notes(2)));
+  const ada = bank.open("Ada");
+  const bo = bank.open("Bo");
+  const events = [
+    Event.Deposit { id: ada, cents: 12050 },
+    Event.Note { text: "first" },
+    Event.Move { from: ada, to: bo, cents: 5005 },
+    Event.Move { from: bo, to: ada, cents: 999999 },
+    Event.Close { id: bo },
+    Event.Deposit { id: 7, cents: 1 },
+    Event.Note { text: "second" },
+    Event.Note { text: "third" },
+    Event.Move { from: bo, to: ada, cents: 5005 },
+    Event.Close { id: bo },
+  ];
+  for (const e of events) {
+    const r = bank.apply(e);
+    match (r) {
+      Ok => {},
+      Err => match (r.error) {
+        BankError.NoAccount => console.log("no account", r.error.id),
+        BankError.Short => console.log(`short by ${euros(r.error.by)}`),
+        BankError.NotEmpty => console.log("not empty", r.error.id),
+      },
+    }
+  }
+  bank.open("Cy");
+  const view = bank.report();
+  const top = view.richest();
+  if (top != null) { console.log(top.owner, euros(top.cents), euros(view.total())); }
+  console.log(bank.summaries());
+  let names = ["pear", "Apple", "fig", "banana", "cherry"];
+  names.sortBy((a, b) => a.length().compare(&b.length()));
+  console.log(names);
+  names.sort();
+  console.log(names, names.map(n => n.length()).filter(n => *n > 4));
+}

@@ -1,0 +1,29 @@
+$ enrang build hello.en
+[exit 0]
+[stdout]
+[stderr]
+$ ls out
+hello
+$ ./out/hello
+[exit 0]
+[stdout]
+hello from 0 arguments
+[stderr]
+$ ./out/hello one 'and two'
+[exit 2]
+[stdout]
+hello from 2 arguments
+[stderr]
+$ enrang build hello.en -o hi --format=elf --target=x86_64-linux --cpu=x86-64 --float=sse2
+[exit 0]
+[stdout]
+[stderr]
+$ ls .
+hello.en
+hi
+out
+$ ./hi one
+[exit 1]
+[stdout]
+hello from 1 arguments
+[stderr]

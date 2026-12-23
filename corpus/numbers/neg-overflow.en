@@ -1,0 +1,5 @@
+//! stdout: -127
+//! panic: "integer overflow: neg -128" at 5:13
+const low: i8 = i8.MIN;
+console.log(low + 1);
+console.log(-low);

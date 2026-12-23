@@ -1,0 +1,38 @@
+$ enrang test --ci
+[exit 0]
+[stdout]
+PASS a.test.en
+  one
+
+Tests  1 passed, 1 total
+[stderr]
+$ enrang test --ci b.test.en
+[exit 2]
+[stdout]
+[stderr]
+error: `b.test.en` has no tests
+usage: enrang test [paths] [flags]
+$ enrang test --ci b.en
+[exit 2]
+[stdout]
+[stderr]
+error: `b.test.en` has no tests
+usage: enrang test [paths] [flags]
+$ enrang test --ci tests
+[exit 2]
+[stdout]
+[stderr]
+error: `tests` has no tests
+usage: enrang test [paths] [flags]
+$ enrang test --ci notes
+[exit 2]
+[stdout]
+[stderr]
+error: `notes` has no tests
+usage: enrang test [paths] [flags]
+$ enrang test --ci a.test.en b.test.en
+[exit 2]
+[stdout]
+[stderr]
+error: `b.test.en` has no tests
+usage: enrang test [paths] [flags]

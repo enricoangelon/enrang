@@ -1,0 +1,16 @@
+//! stdout: in 1 2 3\ndrop 3\ndrop 2\nkept 1\nin 4 1 5\ndrop 5\ndrop 4\ndrop 1\nend
+// Moved arguments belong to the callee, which drops them last to first.
+const kept = take(new Tag(1), new Tag(2), new Tag(3), true);
+console.log("kept", kept.n);
+take(new Tag(4), kept, new Tag(5), false);
+console.log("end");
+
+private function take(a: Tag, b: Tag, c: Tag, first: bool): Tag {
+  console.log("in", a.n, b.n, c.n);
+  return first ? a : b;
+}
+
+private class Tag {
+  public constructor(public n: i64) {}
+  public destructor() { console.log("drop", this.n); }
+}

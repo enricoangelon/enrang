@@ -53,7 +53,7 @@ console.log(label);
 TypeScript ignores this spacing. Enrang has the postfix `?` that propagates an error, as Rust does, so the space before a choice's `?` is part of the syntax.
 === EN0104
 --- rule
-The body of `if`, `else`, `while`, `for` and `do` is always a block in braces. `if (x) y();` is EN0104, with a fix-it that wraps the body in braces, along with the lines after it that are indented as if they were inside. A one-line guard is written `if (user == null) { return; }`, and `} else if (x) {` needs no extra braces.
+The body of `if`, `else`, `while`, `for` and `do` is a block in braces. Only a `return` on the line of its `if` or `else` needs none: `if (user == null) return;`. `if (x) y();` is EN0104, with a fix-it that wraps the body in braces, along with the lines after it that are indented as if they were inside. A `return` on the line after the `if` is EN0104 too, and its fix-it joins the two lines. `} else if (x) {` needs no extra braces.
 --- failing
 const n = 3;
 if (n > 2)
@@ -62,7 +62,7 @@ if (n > 2)
 const n = 3;
 if (n > 2) { console.log("big"); }
 --- typescript
-TypeScript allows a body without braces, and a second line indented under it looks as if it belongs to the `if` while it always runs. Enrang makes the braces mandatory, so the indentation can never lie.
+TypeScript allows a body without braces, and a second line indented under it looks as if it belongs to the `if` while it always runs. Enrang makes the braces mandatory, but for a `return` on the same line, so the indentation can never lie.
 === EN0105
 --- rule
 An assignment is an expression, but it may not decide anything: an assignment as the condition of `if`, `while`, `do` or `for`, as the condition of a choice `? :`, or as an operand of `&&`, `||` or `!` is EN0105. It is almost always a `==` with an `=` missing, and the fix-it makes it one. An assignment inside a comparison is fine, as in `while ((line = readLine()) != null)`, because the comparison is the condition. Parentheses around the assignment do not hide it.

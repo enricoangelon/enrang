@@ -1,0 +1,7 @@
+import { port } from "core";
+
+console.log(scancode());
+
+private function scancode(): u8 {
+  unsafe { return port.inb(0x60); }
+}

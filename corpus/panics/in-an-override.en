@@ -1,0 +1,17 @@
+//! stdout: 0\n3
+//! panic: "index 1 is out of bounds for length 1" at 16:40
+const shapes: Box<Shape>[] = [
+  new Box(new Shape()),
+  new Box(new Grid { cells: [1, 2, 3], at: 2 }),
+  new Box(new Grid { cells: [1], at: 1 }),
+];
+for (const s of &shapes) { console.log(s.area()); }
+
+private class Shape {
+  public area(): i32 { return 0; }
+}
+private class Grid extends Shape {
+  public cells: i32[];
+  public at: isize;
+  public override area(): i32 { return this.cells[this.at] + super.area(); }
+}

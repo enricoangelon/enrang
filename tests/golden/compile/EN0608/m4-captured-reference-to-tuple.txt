@@ -1,0 +1,17 @@
+$ enrang check tests/compile/EN0608/m4-captured-reference-to-tuple.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0608]: cannot mutate immutable data
+ --> tests/compile/EN0608/m4-captured-reference-to-tuple.fail.en:5:17
+  |
+5 | let g = () => { r[0].push(3); }; //~ EN0608 "cannot mutate immutable data"
+  |                 ^^^^ `r` points at `t`, which is `const`
+  |
+help: declare it `let t`
+  |
+3 | let t: [&i64[], i64] = [&ys, 1];
+  | ~~~
+  = explain: run `enrang explain EN0608`
+
+error: aborting due to 1 previous error

@@ -1,0 +1,17 @@
+//! stdout: 6 ['abc', 'acb', 'bac', 'bca', 'cba', 'cab']
+let found: string[] = [];
+permute(&["a", "b", "c"], 0, &found);
+console.log(found.length(), found);
+
+private function permute(items: &string[], from: isize, found: &string[]): void {
+  let now = items.clone();
+  if (from == now.length()) {
+    found.push(now.join(""));
+    return;
+  }
+  for (let i = from; i < now.length(); i++) {
+    now.swap(from, i);
+    permute(&now, from + 1, found);
+    now.swap(from, i);
+  }
+}

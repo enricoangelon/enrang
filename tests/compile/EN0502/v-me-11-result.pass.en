@@ -1,3 +1,4 @@
+//! stdout: Ok { value: 5 }\nErr { error: 'boom' }\nOk\n[Ok { value: 'x' }]
 const a: Result<i64> = Ok(5);
 console.log(a);
 const r: Result<string> = Err("boom");

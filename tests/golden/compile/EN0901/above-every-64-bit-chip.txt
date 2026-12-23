@@ -1,0 +1,16 @@
+$ enrang check tests/compile/EN0901/above-every-64-bit-chip.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0901]: `popcnt` needs CPU feature `popcnt`, which target level `x86-64` does not have
+ --> tests/compile/EN0901/above-every-64-bit-chip.fail.en:3:8
+  |
+3 |   asm(`popcnt eax, ecx`, { in: { ecx: x }, out: { eax: r } }); //~ EN0901 "`popcnt`, which target level `x86-64`"
+  |        ^^^^^^^^^^^^^^^ no level has `popcnt r32, r32`
+  |
+  = note: `x86-64` output must run on every listed CPU, and an early Athlon 64 does not decode this instruction.
+help: `x.countOnes()` in `core` does the same at every level, with no `asm`
+help: or mark a separate function `@requires("popcnt")` and guard the call with `cpu.has("popcnt")`
+  = explain: run `enrang explain EN0901`
+
+error: aborting due to 1 previous error

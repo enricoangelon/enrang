@@ -23,7 +23,7 @@ use enrang_driver::Session;
 use crate::Env;
 use crate::commands::FMT;
 use crate::outcome::{EXIT_FAILURE, EXIT_SUCCESS, EXIT_USAGE, Outcome};
-use crate::report::{complaint, unreadable, write_failure};
+use crate::report::{complaint, no_source, unreadable, write_failure};
 use crate::table::table;
 
 const USAGE: &str = "enrang fmt [paths] [--check]";
@@ -215,7 +215,10 @@ fn files(paths: &[&str], check: bool, opts: RenderOpts, dir: &Path) -> Outcome {
             Err(error) => session.dcx.emit(unreadable(path, &error)),
             Ok(meta) if meta.is_dir() => walk(dir, path, &mut inputs, &mut session),
             Ok(_) if skipped(path) => {}
-            Ok(_) => inputs.add(dir, path.to_path_buf(), &mut session),
+            Ok(_) => match no_source(path) {
+                Some(diag) => session.dcx.emit(diag),
+                None => inputs.add(dir, path.to_path_buf(), &mut session),
+            },
         }
     }
     if session.dcx.finish_phase().is_err() {

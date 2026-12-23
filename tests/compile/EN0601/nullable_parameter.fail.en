@@ -1,0 +1,6 @@
+const e: Ev | null = new Ev { a: "x" };
+show(e);
+console.log(e?.a); //~ EN0601
+
+private function show(e: Ev | null): void { console.log(e); }
+private class Ev { public a: string; }

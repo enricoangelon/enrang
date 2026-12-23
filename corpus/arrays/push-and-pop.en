@@ -1,0 +1,9 @@
+//! stdout: null true 0\n[0, 1, 4, 9, 16] 5\n16 9\n[0, 1, 4]
+let xs: i64[] = [];
+console.log(xs.pop(), xs.isEmpty(), xs.length());
+for (let i = 0; i < 5; i++) {
+  xs.push(i * i);
+}
+console.log(xs, xs.length());
+console.log(xs.pop(), xs.pop());
+console.log(xs);

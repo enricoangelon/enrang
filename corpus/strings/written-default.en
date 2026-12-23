@@ -1,0 +1,50 @@
+//! stdout: file
+// A text parameter that the function writes, left to its default: it takes the text of
+// another, and nothing is read before it does.
+let s = "a".toString();
+let t = "t".toString();
+append(&s);
+append(&s, &t);
+append(&s, &t, 2);
+console.log(s, t);
+console.log(shown("xyz"), shown("xyz", "abc"));
+
+let note = new Note();
+note.add();
+note.add(&t);
+note.add(&s, "!");
+console.log(note, s, t);
+
+let base: Box<Note> = new Box(new Loud());
+extend(&base, &t);
+console.log(t);
+
+private function append(let p: &string, let q: &string = p, n: int = 1): void {
+  for (let i = 0; i < n; i++) { *q += "b"; }
+}
+
+// Not written, but given a part of itself.
+private function shown(p: &string, q: &string = p): string {
+  const first = q.slice(0, 1);
+  return `${p} ${first}`;
+}
+
+private class Note {
+  private text: string = "n";
+  public let add(let to: &string = &this.text, end: &string = "."): void { *to += end; }
+}
+
+private class Loud extends Note {
+  private own: string = "loud";
+  public override let add(let to: &string = &this.own, end: &string = to): void {
+    const more = end.toString();
+    *to += more;
+    console.log(to, more);
+  }
+}
+
+private function extend(let n: &Note, let to: &string): void {
+  n.add();
+  n.add(to);
+  n.add(to, "?");
+}

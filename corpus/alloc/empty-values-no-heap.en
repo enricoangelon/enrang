@@ -1,0 +1,6 @@
+//! stdout: [] true 0 0
+//! allocs: 0
+const xs: string[] = [];
+const s = "".toString();
+const copy = xs.clone();
+console.log(xs, s.isEmpty(), copy.length(), s.clone().length());

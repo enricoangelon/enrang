@@ -1,0 +1,7 @@
+//! stdout: 10816\n16\n10816
+//! panic: "conversion out of range: 1059392 as u16" at 7:13
+const handler: u32 = 1059392;
+console.log(handler.wrap<u16>());
+console.log((handler >> 16) as u16);
+console.log((handler & 0xFFFF) as u16);
+console.log(handler as u16);

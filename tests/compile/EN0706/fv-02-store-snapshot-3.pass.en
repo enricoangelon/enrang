@@ -1,3 +1,4 @@
+//! stdout: 1
 function link(h: &Holder, c: &Cell, s: &u8[]): void {
   c.setSrc(s);
   h.setCp(c);

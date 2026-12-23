@@ -1,0 +1,4 @@
+//! panic: "integer overflow: 9223372036854775807 + 1" at 3:5
+let x = i64.MAX;
+x = x + 1;
+console.log(x);

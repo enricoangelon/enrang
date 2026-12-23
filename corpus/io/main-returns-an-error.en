@@ -1,0 +1,5 @@
+//! stderr: error: no room for 3
+//! exit: 1
+// The error owns its text, which the start of the program drops once it is printed.
+public function main(): Result<void> { need(3)?; }
+private function need(n: int): Result<void> { return Err(`no room for ${n}`); }

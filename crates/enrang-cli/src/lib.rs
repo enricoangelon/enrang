@@ -12,6 +12,7 @@
 
 #![forbid(unsafe_code)]
 
+mod build;
 mod check;
 mod commands;
 mod evidence;
@@ -20,11 +21,15 @@ mod flags;
 mod fmt;
 mod help;
 mod init;
+mod json;
 mod manifest;
+mod native;
 mod outcome;
 mod report;
+mod run;
 mod table;
 mod targets;
+mod test;
 
 use std::env;
 use std::io::{self, IsTerminal, Read};
@@ -33,7 +38,8 @@ use std::path::Path;
 use std::process::ExitCode;
 
 pub use commands::{ALIASES, Alias, DEFERRED, LATER, LaterCommand, WORKING, Working};
-pub use evidence::{CLASSES, FAMILIES, Family};
+pub use enrang_diag::{CURRENT_MILESTONE, Milestone};
+pub use evidence::{CLASSES, FAMILIES, Family, support_table};
 pub use outcome::{EXIT_FAILURE, EXIT_INTERNAL, EXIT_SUCCESS, EXIT_USAGE, Outcome};
 
 /// What a run reads besides its arguments.
@@ -43,6 +49,11 @@ pub struct Env<'a> {
     pub dir: &'a Path,
     /// What `fmt` formats when it is given `-` or no path.
     pub stdin: &'a mut dyn Read,
+    /// Whether a program that `run` starts gets the process's own streams; else what it
+    /// writes is part of the [`Outcome`].
+    pub live: bool,
+    /// Whether stdout is a terminal, for what is painted there.
+    pub stdout_is_terminal: bool,
 }
 
 /// Runs the command line in the working directory, with the process's standard
@@ -56,6 +67,8 @@ pub fn run(args: &[String], color: bool) -> Outcome {
         &mut Env {
             dir: Path::new("."),
             stdin: &mut stdin,
+            live: true,
+            stdout_is_terminal: io::stdout().is_terminal(),
         },
     )
 }
@@ -72,11 +85,14 @@ pub fn run_in(args: &[String], color: bool, env: &mut Env<'_>) -> Outcome {
     match first.as_str() {
         "--help" | "-h" => global_flag(first, rest, help::text),
         "--version" | "-V" => global_flag(first, rest, help::version),
+        "build" => build::command(rest, color, env),
         "check" => check::command(rest, color, env),
         "explain" => explain::command(rest),
         "fmt" => fmt::command(rest, color, env),
         "init" => init::command(rest, color, env),
         "targets" => targets::command(rest),
+        "run" => run::command(rest, color, env),
+        "test" => test::command(rest, color, env),
         name => report::not_a_working_command(name, color),
     }
 }

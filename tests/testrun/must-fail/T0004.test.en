@@ -1,0 +1,7 @@
+private function spin(n: i64): i64 {
+  let x = n;
+  while (true) { x = x ^ 1; }
+  return x;
+}
+
+test("no end", () => { spin(1); }, { fuel: 1000 });

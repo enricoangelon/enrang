@@ -9,8 +9,11 @@
 //! order: each function, method and constructor with its contract, each borrowing
 //! class with its flag, and their witnesses.
 
+use std::fmt::Write as _;
+
 use enrang_hir::Tcx;
-use enrang_mir::{Body, print_module, verify};
+use enrang_mir::{Body, print_module, print_stored_body, verify};
+use enrang_mono::MonoProgram;
 
 use crate::Checked;
 use crate::phase3::{Internal, owner_name};
@@ -95,6 +98,18 @@ fn summary(checked: &Checked) -> String {
             &checked.contracts,
             *module,
         ));
+    }
+    out
+}
+
+/// What `build --emit=mono` prints: every concrete body, in the order they were made.
+pub fn mono(checked: &Checked, program: &MonoProgram) -> String {
+    let mut out = String::new();
+    for (id, body) in program.bodies.iter_enumerated() {
+        let (tcx, owner) = (&checked.tcx, body.body.owner);
+        let _ = writeln!(out, "// {}: {}", id.0, owner_name(tcx, owner));
+        out.push_str(&print_stored_body(tcx, &body.body));
+        out.push('\n');
     }
     out
 }

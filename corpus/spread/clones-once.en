@@ -1,0 +1,13 @@
+//! stdout: file
+const xs = [new C(1), new C(2)];
+const ys = [...xs];
+console.log(ys.length());
+
+private final class C implements Clone {
+  public constructor(public id: i64) {}
+  public clone(): C {
+    console.log("clone", this.id);
+    return new C(this.id * 10);
+  }
+  public destructor() { console.log("drop", this.id); }
+}

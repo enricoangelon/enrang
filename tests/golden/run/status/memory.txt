@@ -1,0 +1,8 @@
+$ enrang run --vm --max-memory=8M a.en
+[exit 101]
+[stdout]
+[stderr]
+panic: out of memory
+  --> a.en:4:10
+stack:
+  <top level> (a.en:4:10)

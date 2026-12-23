@@ -1,0 +1,6 @@
+//! stdout: 65536
+//! panic: "integer overflow: 65536 * 65536" at 6:53
+console.log(work(65536, 1));
+console.log(work(65536, 65536));
+
+private function work(a: u32, b: u32): u32 { return a * b; }

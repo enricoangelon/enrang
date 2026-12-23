@@ -10,8 +10,10 @@ use std::collections::{BTreeSet, VecDeque};
 use std::env;
 use std::fmt::Display;
 use std::io::{self, Write};
+use std::num::NonZero;
 use std::panic::{self, AssertUnwindSafe};
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Once, PoisonError, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -433,6 +435,36 @@ fn capture_panic<R>(body: impl FnOnce() -> R) -> Result<R, String> {
 /// The panic is not printed. It reads well as a shrink predicate.
 pub fn catch_panic<R>(body: impl FnOnce() -> R) -> Option<String> {
     capture_panic(body).err()
+}
+
+/// `work` of each of `items`, in order, on every processor: for a case that compiles
+/// hundreds of programs, which would otherwise keep one thread long after the other
+/// cases are done. A panic of `work` is the caller's, its report included.
+pub fn in_parallel<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let next = AtomicUsize::new(0);
+    let done = Mutex::new(Vec::with_capacity(items.len()));
+    let workers = thread::available_parallelism().map_or(1, NonZero::get);
+    thread::scope(|scope| {
+        for _ in 0..workers.min(items.len()) {
+            thread::Builder::new()
+                .stack_size(WORKER_STACK)
+                .spawn_scoped(scope, || {
+                    loop {
+                        let index = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(item) = items.get(index) else { break };
+                        let result = capture_panic(|| work(item));
+                        let mut done = done.lock().unwrap_or_else(PoisonError::into_inner);
+                        done.push((index, result));
+                    }
+                })
+                .expect("cannot start a test worker");
+        }
+    });
+    let mut done = done.into_inner().unwrap_or_else(PoisonError::into_inner);
+    done.sort_by_key(|&(index, _)| index);
+    (done.into_iter())
+        .map(|(_, result)| result.unwrap_or_else(|report| panic!("{report}")))
+        .collect()
 }
 
 /// The budget of a run's tier (TESTING 22): 60 s at the default scale, 10 minutes

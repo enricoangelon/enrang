@@ -1,3 +1,4 @@
+//! stdout: 1\n2\n3
 let a: i64[] = [1, 2, 3]; let b: i64[] = [7, 8, 9]; let w = new Walker(&a); w.run(&b);
 
 public class Walker {

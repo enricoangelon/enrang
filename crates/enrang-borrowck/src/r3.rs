@@ -5,8 +5,11 @@
 use std::collections::BTreeMap;
 
 use enrang_diag::{Code, DiagCtx};
-use enrang_hir::{AdtId, Contract, DefId, Receiver, RetSources, Store, Tcx, Ty, TyKind};
-use enrang_mir::{Body, BodyOwner, Place};
+use enrang_hir::{
+    AdtId, ArrowId, BodyOwner as Parent, Contract, DefId, Receiver, RetSources, Store, Tcx, Ty,
+    TyKind,
+};
+use enrang_mir::{Bodies, Body, BodyOwner, Place};
 
 use crate::access::{Access, AccessKind, BorrowConflict};
 use crate::cx::BodyCx;
@@ -89,16 +92,25 @@ pub fn found(
     (sources, tf.collect(), tr.collect(), stores)
 }
 
-/// Whether `b` is trusted for its sources: no `unsafe`, `asm`, `unsafe function` or
-/// `@naked` (A:1279; N12).
-pub fn is_unsafe(tcx: &Tcx, b: &Body) -> bool {
-    !b.unsafe_regions.is_empty()
-        || match b.owner {
-            BodyOwner::Fn(d) => {
-                tcx.def(d).attrs.naked || tcx.sig_opt(d).is_some_and(|s| s.unsafety)
-            }
-            _ => false,
-        }
+/// Whether `b` is not trusted for its sources and permissions (A:1279; N12): it, the
+/// function it is an arrow of, or another arrow of that function has `unsafe` or
+/// `asm`, or the function is `unsafe` or `@naked`. An arrow shares what the function
+/// holds, so where in the function the `unsafe` stands makes no difference.
+pub fn is_unsafe(tcx: &Tcx, bodies: &Bodies, b: &Body) -> bool {
+    let Some(parent) = b.owner.source(tcx) else {
+        return !b.unsafe_regions.is_empty();
+    };
+    let whole = match parent {
+        Parent::Fn(d) if tcx.is_unsafe_fn(d) => return true,
+        Parent::Fn(d) => bodies.get(&BodyOwner::Fn(d)),
+        Parent::Statements(m) => bodies.get(&BodyOwner::Statements(m)),
+        Parent::Test(d) => bodies.get(&BodyOwner::Test(d)),
+        // No initialiser stands in an `unsafe` block, though an arrow can hold one.
+        Parent::Const(_) => None,
+    };
+    let arrow = |k| BodyOwner::Arrow(parent, ArrowId(k));
+    let arrows = bodies.range(arrow(0)..=arrow(u32::MAX)).map(|(_, b)| b);
+    (whole.into_iter().chain(arrows)).any(|b| !b.unsafe_regions.is_empty())
 }
 
 /// The contract indices of a local function's hidden arguments in `b`.
@@ -126,7 +138,7 @@ pub fn check_definition(cx: &BodyCx, held: &HeldResults, dcx: &mut DiagCtx) {
         (_, Some(b)) => Some(crate::declared::as_virtual(
             (*crate::contract(tcx, b)).clone(),
         )),
-        (Some(d), None) if is_unsafe(tcx, cx.body) => Some(declared(tcx, d)),
+        (Some(d), None) if is_unsafe(tcx, cx.bodies, cx.body) => Some(declared(tcx, d)),
         _ => None,
     };
     let hidden = def.map_or_else(Vec::new, |d| hidden(tcx, d, cx.body));

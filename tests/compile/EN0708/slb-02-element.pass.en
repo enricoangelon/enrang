@@ -1,3 +1,4 @@
+//! stdout: ['x--', 'yz']
 let names: string[] = ["x".toString(), "yz".toString()];
 names[0] += pad(names.length());
 console.log(names);

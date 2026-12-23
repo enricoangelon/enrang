@@ -1,0 +1,6 @@
+//! stdout: 16384 0
+//! panic: "shift count 16 out of range for 16 bits" at 6:54
+console.log(shift(1, 14), shift(1, 15).wrap<u8>());
+console.log(shift(1, 16));
+
+private function shift(x: i16, n: u32): i16 { return x << n; }

@@ -1,0 +1,20 @@
+import { fs } from "os";
+
+show("notes.txt");
+show("other/notes.txt");
+show("other/../notes.txt");
+show("missing.txt");
+show("no/such/directory");
+const written = fs.writeFile(&"new.txt", &"new\n");
+match (written) {
+  Ok => console.log("written"),
+  Err => console.log(written.error),
+}
+
+private function show(path: &string): void {
+  const read = fs.readFile(path);
+  match (read) {
+    Ok => console.log(read.value),
+    Err => console.log(read.error),
+  }
+}

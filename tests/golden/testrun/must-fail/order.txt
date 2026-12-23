@@ -1,0 +1,135 @@
+$ enrang test --ci order.test.en
+[exit 1]
+[stdout]
+FAIL order.test.en
+  toBeGreaterThan  FAILED
+  not toBeGreaterThan  FAILED
+  toBeGreaterThanOrEqual  FAILED
+  not toBeGreaterThanOrEqual  FAILED
+  toBeLessThan  FAILED
+  not toBeLessThan  FAILED
+  toBeLessThanOrEqual  FAILED
+  not toBeLessThanOrEqual  FAILED
+
+fail[T0001]: `toBeGreaterThan` does not hold
+ --> order.test.en:1:40
+  |
+1 | test("toBeGreaterThan", () => { expect(3).toBeGreaterThan(3); });
+  |                                        ^ actual
+  |                                                           - expected
+  |
+  = note: expected: more than 3
+  = note: actual: 3
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test order.test.en -t "toBeGreaterThan"
+  = explain: run `enrang explain T0001`
+
+fail[T0001]: `not.toBeGreaterThan` does not hold
+ --> order.test.en:3:44
+  |
+3 | test("not toBeGreaterThan", () => { expect(4).not.toBeGreaterThan(3); });
+  |                                            ^ actual
+  |                                                                   - expected
+  |
+  = note: expected: not more than 3
+  = note: actual: 4
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test order.test.en -t "not toBeGreaterThan"
+  = explain: run `enrang explain T0001`
+
+fail[T0001]: `toBeGreaterThanOrEqual` does not hold
+ --> order.test.en:5:47
+  |
+5 | test("toBeGreaterThanOrEqual", () => { expect(2.5).toBeGreaterThanOrEqual(3.0); });
+  |                                               ^^^ actual
+  |                                                                           --- expected
+  |
+  = note: expected: at least 3
+  = note: actual: 2.5
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test order.test.en -t "toBeGreaterThanOrEqual"
+  = explain: run `enrang explain T0001`
+
+fail[T0001]: `not.toBeGreaterThanOrEqual` does not hold
+ --> order.test.en:7:51
+  |
+7 | test("not toBeGreaterThanOrEqual", () => { expect(3).not.toBeGreaterThanOrEqual(3); });
+  |                                                   ^ actual
+  |                                                                                 - expected
+  |
+  = note: expected: not at least 3
+  = note: actual: 3
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test order.test.en -t "not toBeGreaterThanOrEqual"
+  = explain: run `enrang explain T0001`
+
+fail[T0001]: `toBeLessThan` does not hold
+ --> order.test.en:9:37
+  |
+9 | test("toBeLessThan", () => { expect("b").toBeLessThan("a"); });
+  |                                     ^^^ actual
+  |                                                       --- expected
+  |
+  = note: expected: less than 'a'
+  = note: actual: 'b'
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test order.test.en -t "toBeLessThan"
+  = explain: run `enrang explain T0001`
+
+fail[T0001]: `not.toBeLessThan` does not hold
+  --> order.test.en:11:41
+   |
+11 | test("not toBeLessThan", () => { expect("a").not.toBeLessThan("b"); });
+   |                                         ^^^ actual
+   |                                                               --- expected
+   |
+   = note: expected: not less than 'b'
+   = note: actual: 'a'
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test order.test.en -t "not toBeLessThan"
+   = explain: run `enrang explain T0001`
+
+fail[T0001]: `toBeLessThanOrEqual` does not hold
+  --> order.test.en:13:44
+   |
+13 | test("toBeLessThanOrEqual", () => { expect(-1).toBeLessThanOrEqual(-2); });
+   |                                            ^^ actual
+   |                                                                    -- expected
+   |
+   = note: expected: at most -2
+   = note: actual: -1
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test order.test.en -t "toBeLessThanOrEqual"
+   = explain: run `enrang explain T0001`
+
+fail[T0001]: `not.toBeLessThanOrEqual` does not hold
+  --> order.test.en:15:48
+   |
+15 | test("not toBeLessThanOrEqual", () => { expect(-2).not.toBeLessThanOrEqual(-2); });
+   |                                                ^^ actual
+   |                                                                            -- expected
+   |
+   = note: expected: not at most -2
+   = note: actual: -2
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test order.test.en -t "not toBeLessThanOrEqual"
+   = explain: run `enrang explain T0001`
+
+Tests  8 failed, 0 passed, 8 total
+[stderr]

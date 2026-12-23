@@ -1,3 +1,4 @@
+//! stdout: animal\nRex
 const animal = new Animal("Generic");
 const rex = new Dog("Rex");
 introduce(&animal);

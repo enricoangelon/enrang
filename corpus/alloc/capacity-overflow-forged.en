@@ -1,0 +1,13 @@
+//! stdout: 1
+//! covers: H25
+//! panic: "capacity overflow" at 11:1
+let units: Unit[] = [];
+units.push(new Unit());
+console.log(units.length());
+unsafe {
+  const len = (&units as *Unit[] as *u8).add(sizeOf<usize>() as isize) as *usize;
+  *len = isize.MAX as usize;
+}
+units.push(new Unit());
+
+private final class Unit {}

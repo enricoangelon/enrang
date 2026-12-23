@@ -1,0 +1,70 @@
+$ enrang check tests/compile/EN0614/m4-reference-to-tuple.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0614]: `xs` is `const`, so `push` cannot change it
+ --> tests/compile/EN0614/m4-reference-to-tuple.fail.en:4:1
+  |
+1 | const xs: i64[] = [1, 2];
+  |       -- declared `const` here: immutable all the way down
+2 | let t: [&i64[], i64] = [&xs, 1];
+3 | const r = &t;
+4 | r[0].push(3); //~ EN0614 "`xs` is `const`, so `push` cannot change it"
+  | ^^^^^^^^^^^^ `push` changes `r[0]`
+  |
+  = from TypeScript: a TS `const` only freezes the binding. In Enrang values have no shared identity, so `const` freezes the value.
+help: make the binding mutable
+  |
+1 | let xs: i64[] = [1, 2];
+  | ~~~
+  = explain: run `enrang explain EN0614`
+
+error[EN0614]: `xs` is `const`, so `push` cannot change it
+ --> tests/compile/EN0614/m4-reference-to-tuple.fail.en:7:1
+  |
+1 | const xs: i64[] = [1, 2];
+  |       -- declared `const` here: immutable all the way down
+...
+7 | s[0].push(4); //~ EN0614 "`xs` is `const`, so `push` cannot change it"
+  | ^^^^^^^^^^^^ `push` changes `s[0]`
+  |
+  = from TypeScript: a TS `const` only freezes the binding. In Enrang values have no shared identity, so `const` freezes the value.
+help: make the binding mutable
+  |
+1 | let xs: i64[] = [1, 2];
+  | ~~~
+  = explain: run `enrang explain EN0614`
+
+error[EN0614]: `xs` is `const`, so `push` cannot change it
+  --> tests/compile/EN0614/m4-reference-to-tuple.fail.en:10:1
+   |
+ 1 | const xs: i64[] = [1, 2];
+   |       -- declared `const` here: immutable all the way down
+...
+10 | w[0].push(5); //~ EN0614 "`xs` is `const`, so `push` cannot change it"
+   | ^^^^^^^^^^^^ `push` changes `w[0]`
+   |
+   = from TypeScript: a TS `const` only freezes the binding. In Enrang values have no shared identity, so `const` freezes the value.
+help: make the binding mutable
+   |
+ 1 | let xs: i64[] = [1, 2];
+   | ~~~
+   = explain: run `enrang explain EN0614`
+
+error[EN0614]: `xs` is `const`, so `push` cannot change it
+  --> tests/compile/EN0614/m4-reference-to-tuple.fail.en:14:1
+   |
+ 1 | const xs: i64[] = [1, 2];
+   |       -- declared `const` here: immutable all the way down
+...
+14 | o[0][0].push(6); //~ EN0614 "`xs` is `const`, so `push` cannot change it"
+   | ^^^^^^^^^^^^^^^ `push` changes `o[0][0]`
+   |
+   = from TypeScript: a TS `const` only freezes the binding. In Enrang values have no shared identity, so `const` freezes the value.
+help: make the binding mutable
+   |
+ 1 | let xs: i64[] = [1, 2];
+   | ~~~
+   = explain: run `enrang explain EN0614`
+
+error: aborting due to 4 previous errors

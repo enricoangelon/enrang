@@ -1,0 +1,26 @@
+// a `const` or a by-value parameter that an arrow inside a local function or another arrow writes
+const it = new Item([1]);
+const t: [i64, i64] = [1, 2];
+let n = 1;
+let outer = () => {
+  let inner = () => { it.n = 4; }; //~ EN0608 "cannot change `it.n`, because `it` is `const`"
+  inner();
+  grow(&it.xs); //~ EN0608 "but `it` is `const`"
+};
+outer();
+more();
+f([1]);
+console.log(it.n, t);
+function more(): void {
+  let g = () => { t[1] = 7; }; //~ EN0608 "cannot change `t[1]`, because `t` is `const`"
+  g();
+}
+private function f(xs: i64[]): void {
+  let g = () => { xs[0] = 1; }; //~ EN0608 "`xs` is a parameter not marked `let`"
+  g();
+}
+private function grow(xs: &i64[]): void { xs.push(1); }
+private class Item {
+  public n: i64 = 0;
+  public constructor(public xs: i64[]) {}
+}

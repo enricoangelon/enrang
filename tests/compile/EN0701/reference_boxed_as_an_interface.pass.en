@@ -1,0 +1,17 @@
+const n = 5;
+const s = "a";
+const pair: [int, int] = [n, 1];
+const none: int | null = null;
+const a: Box<Display> = new Box(&n);
+const b = new Box<Display>(s.clone());
+show(new Box(pair));
+show(new Box(none));
+later(() => 1);
+
+private function later(f: () => int): void {
+  show(new Box(f()));
+}
+
+private function show(d: Box<Display>): void {
+  console.log(d);
+}

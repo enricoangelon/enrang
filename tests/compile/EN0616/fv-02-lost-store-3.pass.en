@@ -1,4 +1,5 @@
 //! covers: H34
+//! stdout: 5\n[1, 1]
 const tbl: u8[] = [0];
 let buf: u8[] = [1];
 const other: u8[] = [5];

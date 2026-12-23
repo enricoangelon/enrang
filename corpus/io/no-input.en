@@ -1,0 +1,3 @@
+//! stdout: null true
+import { stdin } from "os";
+console.log(stdin.readLine(), stdin.readLine().isNull());

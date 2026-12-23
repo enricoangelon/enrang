@@ -1,0 +1,11 @@
+$ enrang run --vm a.en
+[exit 101]
+[stdout]
+before
+3
+[stderr]
+panic: index 2 is out of bounds for length 2
+  --> list.en:2:10
+stack:
+  third (list.en:2:10)
+  <top level> (a.en:5:13)

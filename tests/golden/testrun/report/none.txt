@@ -1,0 +1,12 @@
+$ enrang test
+[exit 2]
+[stdout]
+[stderr]
+error: there are no tests here
+usage: enrang test [paths] [flags]
+$ enrang test a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `a.en` has no tests: there is no `a.test.en`
+usage: enrang test [paths] [flags]

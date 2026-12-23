@@ -1,0 +1,3 @@
+import { four } from "./a";
+import { twice } from "./snippet";
+console.log(four(1), twice(2));

@@ -1,0 +1,31 @@
+$ enrang check tests/compile/EN0801/fn-behind-a-reference.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0801]: calling `f` needs `unsafe`
+ --> tests/compile/EN0801/fn-behind-a-reference.fail.en:4:3
+  |
+4 |   f(); //~ EN0801 "calling `f` needs `unsafe`"
+  |   ^^^ `f` is an `unsafe fn`
+  |
+  = rule: `unsafe` grants exactly five powers; this one is "call an `unsafe` function". Nothing checks that its conditions hold.
+help: state that you have met its conditions
+  |
+4 |   unsafe { f(); } //~ EN0801 "calling `f` needs `unsafe`"
+  |   +++++++++    ++
+  = explain: run `enrang explain EN0801`
+
+error[EN0801]: calling `g` needs `unsafe`
+ --> tests/compile/EN0801/fn-behind-a-reference.fail.en:5:19
+  |
+5 |   fs.forEach(g => g()); //~ EN0801 "calling `g` needs `unsafe`"
+  |                   ^^^ `g` is an `unsafe fn`
+  |
+  = rule: `unsafe` grants exactly five powers; this one is "call an `unsafe` function". Nothing checks that its conditions hold.
+help: state that you have met its conditions
+  |
+5 |   unsafe { fs.forEach(g => g()); } //~ EN0801 "calling `g` needs `unsafe`"
+  |   +++++++++                     ++
+  = explain: run `enrang explain EN0801`
+
+error: aborting due to 2 previous errors

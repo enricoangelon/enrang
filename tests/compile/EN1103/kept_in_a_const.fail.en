@@ -1,0 +1,2 @@
+const e = expect(1); //~ EN1103 "`expect(...)` has no value of its own"
+console.log(expect(2)); //~ EN1103

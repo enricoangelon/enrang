@@ -1,0 +1,6 @@
+//! stdout: 256
+//! panic: "integer overflow: 256 * 256" at 6:53
+console.log(work(256, 1));
+console.log(work(256, 256));
+
+private function work(a: u16, b: u16): u16 { return a * b; }

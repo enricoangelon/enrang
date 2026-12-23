@@ -1,3 +1,4 @@
+//! stdout: [] [3, 4]\n cd
 let xs: i64[] = [1, 2, 3, 4];
 console.log(xs.slice(3, 1), xs.slice(-2, 4));
 const s = "abcd";

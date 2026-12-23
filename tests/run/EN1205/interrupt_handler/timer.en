@@ -1,0 +1,9 @@
+install(onTimer);
+
+private unsafe let ticks: usize = 0;
+
+@interrupt private function onTimer(frame: &InterruptFrame): void {
+  unsafe { ticks += frame.eip; }
+}
+
+private function install(handler: InterruptHandler): void { console.log("installed"); }

@@ -21,6 +21,7 @@ mod parse;
 mod print;
 mod proj;
 mod remap;
+mod stored;
 mod verify;
 
 pub use body::{
@@ -33,14 +34,20 @@ pub use body::{
 };
 pub use cfg::Cfg;
 pub use dataflow::{DataflowAnalysis, GenKill, GenKillAnalysis, Results, solve};
+pub use decls::{
+    print_contract, print_used, reached_items, stored_name, stored_path, this_ty, used_names,
+};
 pub use enrang_hir::{CastKind, ConvKind, IntrinsicKind, IntrinsicName};
-pub use ids::{BlockId, Local, Point, ProjId, RegionId};
-pub use parse::{MirParseError, parse_module, redefine_adts};
-pub use print::{DEFAULT_MODULE, DEFAULT_TARGET, print_body, print_module};
+pub use ids::{BlockId, InstanceId, Local, Point, ProjId, RegionId, StaticId};
+pub use parse::{MirParseError, parse_module, parse_stored_bodies, redefine_adts};
+pub use print::{
+    DEFAULT_MODULE, DEFAULT_TARGET, owner_key, print_body, print_module, print_stored_body,
+};
 pub use proj::{
     PlaceTy, ProjTable, canonicalize_projs, places, statement_places, statement_places_mut,
     tag_value, terminator_places, terminator_places_mut, variant_count, variant_name,
     variant_named, visit_places_mut,
 };
 pub use remap::{RemapError, remap_ids};
-pub use verify::{Rule, VerifyError, callee_types, verify};
+pub use stored::{check_stored, shown_name};
+pub use verify::{Rule, VerifyError, callee_self, callee_types, operands, verify};

@@ -1,0 +1,89 @@
+$ enrang check tests/compile/EN0608/m4-captured-reference.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0608]: cannot mutate immutable data
+ --> tests/compile/EN0608/m4-captured-reference.fail.en:3:17
+  |
+3 | let f = () => { v.push(3); }; //~ EN0608 "cannot mutate immutable data"
+  |                 ^ `v` points at `xs`, which is `const`
+  |
+help: declare it `let xs`
+  |
+1 | let xs: i64[] = [1, 2];
+  | ~~~
+  = explain: run `enrang explain EN0608`
+
+error[EN0608]: cannot mutate immutable data
+ --> tests/compile/EN0608/m4-captured-reference.fail.en:5:33
+  |
+5 | let g = () => { let h = () => { v.push(4); }; h(); }; //~ EN0608 "cannot mutate immutable data"
+  |                                 ^ `v` points at `xs`, which is `const`
+  |
+help: declare it `let xs`
+  |
+1 | let xs: i64[] = [1, 2];
+  | ~~~
+  = explain: run `enrang explain EN0608`
+
+error[EN0608]: cannot mutate immutable data
+ --> tests/compile/EN0608/m4-captured-reference.fail.en:7:14
+  |
+7 | each(() => { v.push(5); }); //~ EN0608 "cannot mutate immutable data"
+  |              ^ `v` points at `xs`, which is `const`
+  |
+help: declare it `let xs`
+  |
+1 | let xs: i64[] = [1, 2];
+  | ~~~
+  = explain: run `enrang explain EN0608`
+
+error[EN0608]: cannot mutate immutable data
+ --> tests/compile/EN0608/m4-captured-reference.fail.en:8:22
+  |
+8 | let k = () => { grow(v); }; //~ EN0608 "cannot mutate immutable data"
+  |                      ^ `v` points at `xs`, which is `const`
+  |
+help: declare it `let xs`
+  |
+1 | let xs: i64[] = [1, 2];
+  | ~~~
+  = explain: run `enrang explain EN0608`
+
+error[EN0608]: cannot change `xs`, because `xs` is `const`
+  --> tests/compile/EN0608/m4-captured-reference.fail.en:10:18
+   |
+10 | for (const x of &xs) { //~ EN0608 "cannot change `xs`, because `xs` is `const`"
+   |                  ^^ written here
+   |
+help: declare it `let xs`
+   |
+ 1 | let xs: i64[] = [1, 2];
+   | ~~~
+   = explain: run `enrang explain EN0608`
+
+error[EN0608]: cannot mutate immutable data
+  --> tests/compile/EN0608/m4-captured-reference.fail.en:16:21
+   |
+16 |   let add = () => { m?.push(6); }; //~ EN0608 "cannot mutate immutable data"
+   |                     ^^^^^^^^^^ `m` points at `xs`, which is `const`
+   |
+help: declare it `let xs`
+   |
+ 1 | let xs: i64[] = [1, 2];
+   | ~~~
+   = explain: run `enrang explain EN0608`
+
+error[EN0608]: cannot mutate immutable data
+  --> tests/compile/EN0608/m4-captured-reference.fail.en:27:19
+   |
+27 |   let f = () => { v.push(3); }; //~ EN0608 "cannot mutate immutable data"
+   |                   ^ `v` points at `ys`, which is a parameter not marked `let`
+   |
+help: mark it `let ys`
+   |
+25 | private function work(let ys: i64[]): void {
+   |                       ++++
+   = explain: run `enrang explain EN0608`
+
+error: aborting due to 7 previous errors

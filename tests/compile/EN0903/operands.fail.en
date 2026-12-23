@@ -1,0 +1,14 @@
+public unsafe function f(p: *u32, x: u32): void {
+  asm(`mov eax, cl`, { in: { ecx: x }, clobbers: ["eax"] }); //~ EN0903 "`mov` does not take these operands"
+  asm(`add eax`, { clobbers: ["eax"] }); //~ EN0903
+  asm(`mov eax,`, { clobbers: ["eax"] }); //~ EN0903 "can't be read"
+  asm(`add [rcx], 1`, { in: { rcx: p } }); //~ EN0903 "needs the size"
+  asm(`rep mov eax, ecx`, { in: { ecx: x }, clobbers: ["eax"] }); //~ EN0903 "can't have this prefix"
+  asm(`lock mov [rcx], eax`, { in: { rcx: p, eax: x } }); //~ EN0903 "can't have this prefix"
+  asm(`popa`); //~ EN0903 "does not exist in 64-bit code"
+  asm(`lock cmpxchg8b rax`); //~ EN0903 "`cmpxchg8b` takes memory"
+  asm(`fldpi`); //~ EN0903
+  asm(`db 0x90`); //~ EN0903 "needs a `@naked` function"
+  asm(`jmp f`); //~ EN0903 "no label of this `asm`"
+  asm(`a: a: jmp a`); //~ EN0903 "there twice"
+}

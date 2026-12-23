@@ -1,0 +1,27 @@
+//! stdout: $12.05 [$12.05] total $12.05\nOrder { id: 7, total: $12.05, note: null, tags: ['a', 'b'] }\n{ at: [1, 2], name: 'Ada' }
+const m = new Money { cents: 1205 };
+console.log(m, [m.clone()], `total ${m}`);
+console.log(new Order(7, m, ["a", "b"]));
+console.log({ name: "Ada", at: [1, 2] });
+
+public final class Money implements Clone {
+  public cents: i64;
+
+  public fmt(let f: &Formatter): void {
+    const rest = this.cents % 100;
+    writeTo(f, `$${this.cents / 100}.${rest < 10 ? "0" : ""}${rest}`);
+  }
+}
+
+public final class Order {
+  public id: i64;
+  public total: Money;
+  public note: string | null = null;
+  private tags: string[];
+
+  public constructor(id: i64, total: Money, tags: string[]) {
+    this.id = id;
+    this.total = total;
+    this.tags = tags;
+  }
+}

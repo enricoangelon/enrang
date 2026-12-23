@@ -1,0 +1,5 @@
+//! stdout: only
+//! panic: "index 0 is out of bounds for length 0" at 5:1
+let xs = ["only"];
+console.log(xs.remove(0));
+xs.remove(0);

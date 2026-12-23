@@ -1,0 +1,15 @@
+//! stdout: [0, false] [0, 0, 0]\nB { p: [0, false], f: [0, 0, 0], o: { x: 0 }, n: 0 }
+console.log(new B());
+
+public class A {
+  public p: [i64, bool];
+  public f: i32[3];
+  public o: { x: i64 };
+  public n: i64;
+}
+public class B extends A {
+  public constructor() {
+    super();
+    console.log(this.p, this.f);
+  }
+}

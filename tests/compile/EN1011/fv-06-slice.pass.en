@@ -1,2 +1,3 @@
+//! stdout: citt\n['citt', 'à']
 console.log("città".slice(0, 5));
 console.log("città".splitAt(5));

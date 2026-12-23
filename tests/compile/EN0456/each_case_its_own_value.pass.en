@@ -1,0 +1,11 @@
+const fine = OTHER_NAME;
+console.log(fine == Status.Ok, Status.Before as i32, Status.Created as i32);
+
+// Another name for a case is a constant.
+private const OTHER_NAME: Status = Status.Ok;
+
+public enum Status {
+  Before = 199,
+  Ok,
+  Created,
+}

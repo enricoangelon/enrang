@@ -1,0 +1,12 @@
+$ enrang run --vm a.en
+[exit 0]
+[stdout]
+0 true false
+true
+[stderr]
+$ enrang run --vm --allow-clock --deny-clock a.en
+[exit 0]
+[stdout]
+0 true false
+true
+[stderr]

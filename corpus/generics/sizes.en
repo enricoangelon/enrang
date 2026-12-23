@@ -1,0 +1,19 @@
+//! stdout: 1 8 8 7\n8 24 16 16\n1 12 4
+//! differs: sizeOf<usize>
+console.log(sizeOf<u8>(), sizeOf<i64>(), sizeOf<[u8, u32]>(), sizeOf<u8[7]>());
+console.log(sizeOf<usize>(), sizeOf<string>(), sizeOf<&Slice<u8>>(), sizeOf<Box<i64> | null>());
+console.log(size<Small>(), size<Mixed>(), alignOf<Mixed>());
+
+private function size<T>(): usize {
+  return sizeOf<T>();
+}
+
+public final class Small {
+  public a: u8;
+}
+
+public final class Mixed {
+  public a: u8;
+  public b: u32;
+  public c: u8;
+}

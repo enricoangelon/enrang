@@ -180,13 +180,39 @@ impl Parser<'_> {
                 hints::spread_outside_array(p);
             }
             let is_let = p.eat_kw(Keyword::Let);
-            let name = p.ident()?;
+            let name = p.arrow_param_name()?;
             let ty = p.eat(Punct::Colon).then(|| p.parse_type());
             Some(ArrowParam { is_let, name, ty })
         });
         let ret = self.eat(Punct::Colon).then(|| self.parse_ret_type());
         self.expect(Punct::FatArrow);
         (params, ret)
+    }
+
+    /// The name of an arrow's parameter. A pattern there, as TypeScript allows, is
+    /// EN0100 and leaves a name with no text.
+    pub(super) fn arrow_param_name(&mut self) -> Option<Ident> {
+        if !self.at(Punct::LBracket) && !self.at(Punct::LBrace) {
+            return self.ident();
+        }
+        let token = self.peek();
+        let binding = self.parse_binding();
+        let span = binding.span();
+        let text = self.text(span);
+        let pattern = if text.contains('\n') { "..." } else { text };
+        let help = Help::text(format!(
+            "name the parameter, and take it apart in the body: `const {pattern} = name;`"
+        ));
+        self.emit(
+            Diagnostic::new(
+                Code::EN0100,
+                format!("expected an identifier, found {}", self.describe(token)),
+                span,
+                "an arrow's parameter takes no pattern",
+            )
+            .with_help(help),
+        );
+        Some(self.error_ident())
     }
 
     /// The body after `=>`: a `{` there always starts a block (SPEC 3.4).
@@ -217,12 +243,23 @@ impl Parser<'_> {
             }
         });
         let span = self.span_from(lo);
-        let arrow = ArrowFn {
+        self.mk_arrow(ArrowFn {
             params,
             ret,
             body,
             span,
-        };
+        })
+    }
+
+    /// The expression of `arrow`. The names of a parameter written as a pattern are
+    /// declared nowhere, and the body would only report them again, so an arrow that
+    /// has one is dropped whole.
+    pub(super) fn mk_arrow(&mut self, arrow: ArrowFn) -> Expr {
+        let span = arrow.span;
+        let nameless = |p: &ArrowParam| p.name.name.as_str().is_empty();
+        if arrow.params.iter().any(nameless) {
+            return self.mk_expr(ExprKind::Error, span);
+        }
         self.mk_expr(ExprKind::Arrow(arrow), span)
     }
 
@@ -338,12 +375,27 @@ impl Parser<'_> {
                     ExprKind::Assign { .. } => "an assignment",
                     _ => "this expression",
                 };
-                self.emit(Diagnostic::new(
+                let mut diag = Diagnostic::new(
                     Code::EN0114,
                     format!("cannot {verb} {what}"),
                     target.span,
                     "not a variable, field, element or dereference",
-                ));
+                );
+                if let ExprKind::Member {
+                    base,
+                    name,
+                    optional: true,
+                    ..
+                } = kind
+                {
+                    let base = self.text(base.span);
+                    diag = diag.with_help(Help::text(format!(
+                        "check `{base}` for `null` first, or write `({base}?).{}` to hand \
+                         `null` or an error to the caller",
+                        name.name
+                    )));
+                }
+                self.emit(diag);
             }
         }
     }

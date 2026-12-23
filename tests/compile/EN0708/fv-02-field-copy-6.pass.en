@@ -1,4 +1,5 @@
 //! covers: H33
+//! stdout: 2\n1
 let v: i64[] = [1, 2];
 const a: &i64[] | null = &v;
 const c: &i64[] | null = a;

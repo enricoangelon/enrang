@@ -18,7 +18,7 @@
 //! the branches that reach its end join, so an early `return` in one branch leaves
 //! the other's facts (S:741).
 
-use enrang_base::{Span, Symbol};
+use enrang_base::Span;
 use enrang_diag::{Code, Diagnostic, Help};
 use enrang_hir::{
     self as hir, Callee, ConstValue, ExprKind, FormKind, LocalKind, RecordKind, StmtKind, Ty,
@@ -52,7 +52,7 @@ impl FnCtxt<'_, '_> {
         let bool_ty = self.sema.tcx.common().bool;
         let mut value = self.check_expr(e, Expect::Has(bool_ty));
         let t = self.shallow(value.ty);
-        if self.is_error(t) || matches!(self.sema.tcx.kind(t), TyKind::Bool | TyKind::Never) {
+        if self.is_error(t) || matches!(self.kind(t), TyKind::Bool | TyKind::Never) {
             return value;
         }
         if self.var_kind(t) == Some(VarKind::Any) && self.unify(t, bool_ty) {
@@ -69,7 +69,7 @@ impl FnCtxt<'_, '_> {
             TyKind::Nullable(_) => Some(format!("test it: `{text} != null`")),
             // A condition reads no reference (plan choice; doc gap): the `bool` is
             // read through it.
-            TyKind::Ref(inner) if self.sema.tcx.kind(self.shallow(inner)) == TyKind::Bool => {
+            TyKind::Ref(inner) if self.kind(inner) == TyKind::Bool => {
                 Some(format!("read the `bool` it points at: `*{text}`"))
             }
             _ => None,
@@ -88,7 +88,7 @@ impl FnCtxt<'_, '_> {
         // help already reads it as `x != null`: recover as that test, so the fact
         // it makes narrows `x` and `if (user) { user.name }` is one error, not two
         // (one mistake, one diagnostic). Truthiness itself never narrows (S:741).
-        if matches!(self.sema.tcx.kind(t), TyKind::Nullable(_)) {
+        if matches!(self.kind(t), TyKind::Nullable(_)) {
             let null = self.mk_expr(t, e.span, ExprKind::NullLit);
             return self.mk_expr(
                 bool_ty,
@@ -316,7 +316,7 @@ impl FnCtxt<'_, '_> {
                     }
                 };
                 if annotated.is_none()
-                    && let TyKind::Infer(v) = self.sema.tcx.kind(self.shallow(ty))
+                    && let TyKind::Infer(v) = self.kind(ty)
                 {
                     self.infer.locals.push((v, name.span));
                 }
@@ -403,103 +403,6 @@ impl FnCtxt<'_, '_> {
         self.reachable = then_reaches || else_reaches;
         StmtKind::If { cond, then_, else_ }
     }
-
-    /// `expect(a).m(args)` (plan d.17): `a` with no expected type; each argument
-    /// against `a`'s type with one `&` and one `| null` peeled, a `toMatchPattern`
-    /// argument as an arm value. Matcher names are M4's.
-    fn check_expect(&mut self, x: &ast::ExpectStmt) -> StmtKind {
-        let actual = self.check_expect_actual(&x.actual);
-        let mut hint = self.shallow(actual.ty);
-        if let TyKind::Ref(inner) = self.sema.tcx.kind(hint) {
-            hint = self.shallow(inner);
-        }
-        if let TyKind::Nullable(inner) = self.sema.tcx.kind(hint) {
-            hint = self.shallow(inner);
-        }
-        let expect = if self.is_error(hint) {
-            Expect::None
-        } else {
-            Expect::Has(hint)
-        };
-        let compares = matches!(
-            x.matcher.name.as_str(),
-            "toBe"
-                | "toBeGreaterThan"
-                | "toBeGreaterThanOrEqual"
-                | "toBeLessThan"
-                | "toBeLessThanOrEqual"
-        );
-        let args = x
-            .args
-            .iter()
-            .enumerate()
-            .map(|(i, a)| match a {
-                ast::MatcherArg::Expr(e) => {
-                    let arg = self.check_expr(e, expect);
-                    if compares && i == 0 {
-                        self.compare_matcher_arg(x.matcher.name, &actual, &arg);
-                    }
-                    hir::ExpectArg::Expr(arg)
-                }
-                ast::MatcherArg::Arm(v) => hir::ExpectArg::Arm(self.expect_arm(v, &actual)),
-            })
-            .collect();
-        StmtKind::Expect(hir::ExpectForm {
-            actual,
-            negated: x.negated,
-            matcher: x.matcher.name,
-            args,
-            span: x.span,
-        })
-    }
-
-    fn check_expect_actual(&mut self, e: &ast::Expr) -> hir::Expr {
-        self.check_expr(e, Expect::None)
-    }
-
-    /// EN0401 when the value `toBe` or an order matcher compares the actual with
-    /// has another type: `expect(a).toBe(b)` lowers to `__eq<T>(&a, &b)` (SPEC
-    /// 12.2), one `T` for both. References and `| null` are peeled from both sides
-    /// first, as matchers peel the actual, so only the types under them must
-    /// agree; an order matcher compares two integer types by value, as `<` does.
-    fn compare_matcher_arg(&mut self, matcher: Symbol, actual: &hir::Expr, arg: &hir::Expr) {
-        let peel = |me: &Self, mut t: Ty| {
-            loop {
-                t = me.shallow(t);
-                match me.sema.tcx.kind(t) {
-                    TyKind::Ref(inner) | TyKind::Nullable(inner) => t = inner,
-                    _ => break,
-                }
-            }
-            t
-        };
-        let (want, have) = (peel(self, actual.ty), peel(self, arg.ty));
-        if self.is_error(want) || self.is_error(have) || matches!(arg.kind, ExprKind::NullLit) {
-            return;
-        }
-        let int = |me: &Self, t: Ty| {
-            matches!(me.sema.tcx.kind(t), TyKind::Int(_)) || me.var_kind(t) == Some(VarKind::Int)
-        };
-        if matcher.as_str() != "toBe" && int(self, want) && int(self, have) {
-            return;
-        }
-        if self.unify(want, have) {
-            return;
-        }
-        let (sw, sh) = (self.ty_str(want), self.ty_str(have));
-        self.sema.emit(
-            Diagnostic::new(
-                Code::EN0401,
-                format!("mismatched types: expected `{sw}`, found `{sh}`"),
-                arg.span,
-                format!("this is `{sh}`"),
-            )
-            .with_secondary(
-                actual.span,
-                format!("`{matcher}` compares it with this `{sw}`"),
-            ),
-        );
-    }
 }
 
 /// Whether `e` is the literal `true`.
@@ -510,7 +413,7 @@ fn is_true(e: &ast::Expr) -> bool {
 /// Whether an expression statement ends reachability: `never`-typed, or a
 /// `panic(...)` or `unreachable()` form (plan d.5).
 fn ends_flow(fcx: &FnCtxt<'_, '_>, e: &hir::Expr) -> bool {
-    fcx.sema.tcx.kind(fcx.shallow(e.ty)) == TyKind::Never
+    fcx.kind(e.ty) == TyKind::Never
         || matches!(
             e.kind,
             ExprKind::Call {

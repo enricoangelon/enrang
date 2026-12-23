@@ -1,3 +1,4 @@
+//! stdout: [7]\n[0, 1]
 const tbl: u8[] = [7, 8];
 let buf: u8[] = [0];
 let w = new Sub(&tbl, &buf);

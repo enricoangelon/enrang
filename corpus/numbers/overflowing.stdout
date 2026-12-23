@@ -1,0 +1,5 @@
+Overflowing { value: 4, overflowed: true }
+Overflowing { value: 255, overflowed: false }
+9223372036854775807 true
+Overflowing { value: -9223372036854775808, overflowed: true }
+Overflowing { value: -9223372036854775808, overflowed: false }

@@ -1,0 +1,37 @@
+$ enrang explain EN1201
+[exit 0]
+[stdout]
+EN1201: program cannot run in the VM: `asm` reachable
+
+The VM runs Enrang code, and an `asm` holds instructions of a processor, which it doesn't have. A program whose code can reach an `asm` is EN1201 before it starts, with the path of calls that leads there; an `asm` that nothing reaches does no harm. Build such a program for its target and run it there. To run the rest of it in the VM, keep the `asm` in a function of its own that only the machine's part calls. `enrang test` counts a test that reaches one as `native-only` and runs the others; with `--strict` it is this error.
+
+Failing:
+
+    // file: wait.en
+    pause();
+    console.log("done");
+
+    private function pause(): void {
+      unsafe { asm(`pause`); }
+    }
+    $ enrang run --vm wait.en
+    error[EN1201]: this program cannot run in the VM: inline assembly is reachable
+     --> wait.en:5:12
+      |
+    5 |   unsafe { asm(`pause`); }
+      |            ^^^^^^^^^^^^ inline assembly cannot be interpreted
+      |
+      = note: reached through <top level> -> pause
+    help: build it natively: enrang build --target=x86_64-linux
+      = explain: run `enrang explain EN1201`
+
+Fixed:
+
+    // file: wait.en
+    console.log("done");
+
+    private function pause(): void {
+      unsafe { asm(`pause`); }
+    }
+    $ enrang run --vm wait.en
+[stderr]

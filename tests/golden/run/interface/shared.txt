@@ -1,0 +1,48 @@
+$ enrang check
+[exit 0]
+[stdout]
+[stderr]
+$ enrang run --vm main.en
+[exit 0]
+[stdout]
+Hello, Ada!
+Hello, Ada!
+Hello, Ada!
+[stderr]
+$ cp out/interfaces/greet.eni greet.eni
+$ rm greet.en
+$ enrang check
+[exit 0]
+[stdout]
+[stderr]
+$ enrang run --vm main.en
+[exit 0]
+[stdout]
+Hello, Ada!
+Hello, Ada!
+Hello, Ada!
+[stderr]
+$ cp out/interfaces/times.eni times.eni
+$ rm times.en
+$ enrang run --vm main.en
+[exit 0]
+[stdout]
+Hello, Ada!
+Hello, Ada!
+Hello, Ada!
+[stderr]
+$ rm times.eni
+$ enrang run --vm main.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0305]: import path not found: `./times`, which `greet.eni` needs
+ --> main.en:1:25
+  |
+1 | import { Greeter } from "./greet";
+  |                         ^^^^^^^^^ this module has only its interface file
+  |
+help: add that module too: its interface file `./times.eni`, or its source `./times.en`
+  = explain: run `enrang explain EN0305`
+
+error: aborting due to 1 previous error

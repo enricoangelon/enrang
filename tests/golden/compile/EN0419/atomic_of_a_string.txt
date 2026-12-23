@@ -7,9 +7,9 @@ error[EN0419]: `string` does not satisfy `AtomicValue`
   |
 4 | const name = new Atomic<string>("x"); //~ EN0419 "`string` does not satisfy `AtomicValue`"
   |              ^^^^^^^^^^^^^^^^^^^^^^^ `T` must satisfy `AtomicValue`
- --> lib/core/atomic.en:8:27
+ --> lib/core/atomic.en:9:27
   |
-8 | public final class Atomic<T extends AtomicValue> {
+9 | public final class Atomic<T extends AtomicValue> {
   |                           - the bound on `T`
   |
   = explain: run `enrang explain EN0419`

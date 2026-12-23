@@ -1,0 +1,13 @@
+// `add` writes `total` and `first` both, so `ys` is locked until its last call.
+public function run(): void {
+  let ys: int[] = [13, 4];
+  let total = 0;
+  const first = &ys[0];
+  const add = () => {
+    total = *first;
+    *first += 1;
+  };
+  console.log(ys); //~ EN0708
+  add();
+  console.log(total);
+}

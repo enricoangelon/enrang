@@ -1,0 +1,14 @@
+import { os } from "os";
+
+console.log("before");
+stop(41);
+console.log("never");
+
+private class Noisy {
+  public destructor() { console.log("never either"); }
+}
+
+private function stop(status: i32): void {
+  const held = new Noisy();
+  os.exit(status + 1);
+}

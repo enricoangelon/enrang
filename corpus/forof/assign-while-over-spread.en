@@ -1,0 +1,8 @@
+//! stdout: 1 2 3 [3]
+let q = [1, 2, 3];
+let out: i64[] = [];
+for (const x of [...q]) {
+  q = [x];
+  out.push(x);
+}
+console.log(out.map(x => `${x}`).join(" "), q);

@@ -1,0 +1,4 @@
+enrang test --ci --matrix => 1
+enrang test --ci --matrix --target=x86_64-linux => 2
+enrang test --ci --target=x86_64-linux --fuel=10 => 2
+enrang test --ci --target=i386-linux => 2

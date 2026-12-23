@@ -41,8 +41,13 @@ impl Frame {
     /// [`FRAME_MAX`], which makes that local the one that crosses it (EN0435). A
     /// refused local leaves the frame as it was.
     pub fn push(&mut self, local: &Layout) -> Option<u64> {
-        let at = align_up(self.size, local.align)?;
-        let end = at.checked_add(local.size)?;
+        self.place(local.size, local.align)
+    }
+
+    /// [`Frame::push`] of a local of `size` bytes at a multiple of `align`.
+    pub fn place(&mut self, size: u64, align: u32) -> Option<u64> {
+        let at = align_up(self.size, align)?;
+        let end = at.checked_add(size)?;
         if end > FRAME_MAX {
             return None;
         }

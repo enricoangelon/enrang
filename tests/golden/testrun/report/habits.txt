@@ -1,0 +1,68 @@
+$ enrang test --ci a.test.en
+[exit 1]
+[stdout]
+FAIL a.test.en  NOT RUN
+
+Tests  1 failed, 0 passed, 1 total
+[stderr]
+error[EN0305]: import path not found: `vitest`
+ --> a.test.en:1:30
+  |
+1 | import { expect, test } from "vitest";
+  |                              ^^^^^^^^ no file, folder or library module has this path
+  |
+help: remove it: a `.test.en` file needs no import for `test` and `expect`
+  = explain: run `enrang explain EN0305`
+
+error[EN0301]: cannot find `it` in this scope
+ --> a.test.en:3:1
+  |
+3 | it("adds", () => { expect(1 + 1).toBe(2); });
+  | ^^ not found
+  |
+help: a test is declared with `test`
+  |
+3 | test("adds", () => { expect(1 + 1).toBe(2); });
+  | ~~~~
+  = explain: run `enrang explain EN0301`
+
+error: aborting due to 2 previous errors
+$ enrang test --ci b.test.en
+[exit 1]
+[stdout]
+FAIL b.test.en  NOT RUN
+
+Tests  1 failed, 0 passed, 1 total
+[stderr]
+error[EN1102]: a `describe` body holds only `describe`, `test`, `compileFails` and `compileOk`
+ --> b.test.en:2:3
+  |
+2 |   it("adds", () => { expect(1 + 1).toBe(2); });
+  |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not a test item
+  |
+help: a test is declared with `test`
+  |
+2 |   test("adds", () => { expect(1 + 1).toBe(2); });
+  |   ~~~~
+  = explain: run `enrang explain EN1102`
+
+error[EN1105]: `beforeEach` does not exist in Enrang
+ --> b.test.en:3:3
+  |
+3 |   beforeEach(() => {});
+  |   ^^^^^^^^^^ each test runs on its own
+  |
+  = from TypeScript: a hook runs hidden code around every test; an Enrang test calls what it needs, so it reads on its own.
+help: turn it into a helper function after the `describe`, and call it at the start of each test that needs it
+  = explain: run `enrang explain EN1105`
+
+error[EN0100]: `describe` has no `only`
+ --> b.test.en:6:10
+  |
+6 | describe.only("more sums", () => {
+  |          ^^^^ not a part of `describe`
+  |
+help: say it of its tests: `test.only`, `test.skip`, `test.todo` or `test.each`
+  = explain: run `enrang explain EN0100`
+
+error: aborting due to 3 previous errors

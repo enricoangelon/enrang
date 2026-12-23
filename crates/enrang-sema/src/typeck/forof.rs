@@ -118,16 +118,20 @@ impl FnCtxt<'_, '_> {
         }
         if !self.unify(lo.ty, hi.ty) {
             let (sl, sh) = (self.ty_str(lo.ty), self.ty_str(hi.ty));
-            self.sema.emit(Diagnostic::new(
+            let mut diag = Diagnostic::new(
                 Code::EN0401,
                 format!("mismatched types: expected `{sl}`, found `{sh}`"),
                 hi.span,
                 format!("this is `{sh}`"),
-            ));
+            );
+            if let Some(help) = self.read_through(&hi, |fc, t| t == fc.resolve_display(lo.ty)) {
+                diag = diag.with_help(help);
+            }
+            self.sema.emit(diag);
             return (ForSource::Range { lo, hi }, error);
         }
         let ty = self.shallow(lo.ty);
-        match self.sema.tcx.kind(ty) {
+        match self.kind(ty) {
             TyKind::Int(_) => {}
             TyKind::Infer(_) if self.var_kind(ty) == Some(VarKind::Int) => {
                 self.defer_num_use(lo.span, ty, NumNeed::Integer(".."));
@@ -140,12 +144,17 @@ impl FnCtxt<'_, '_> {
             }
             _ => {
                 let shown = self.ty_str(ty);
-                self.sema.emit(Diagnostic::new(
+                let mut diag = Diagnostic::new(
                     Code::EN0403,
                     format!("`..` needs integers, found `{shown}`"),
                     lo.span,
                     format!("this is `{shown}`"),
-                ));
+                );
+                if let TyKind::Ref(_) = self.kind(ty) {
+                    let help = "read the number each points at, with `*`";
+                    diag = diag.with_help(Help::text(help));
+                }
+                self.sema.emit(diag);
                 return (ForSource::Range { lo, hi }, error);
             }
         }
@@ -182,7 +191,7 @@ impl FnCtxt<'_, '_> {
             }
             return (Self::once(value, BindingMode::Ref), binding);
         }
-        if let TyKind::Ref(pointee) = self.sema.tcx.kind(t) {
+        if let TyKind::Ref(pointee) = self.kind(t) {
             let pointee = self.shallow(pointee);
             let Some(elem) = self.element_of(pointee) else {
                 self.report_source(&value, pointee);
@@ -203,7 +212,7 @@ impl FnCtxt<'_, '_> {
             self.report_source(&value, t);
             return (Self::once(value, BindingMode::Owned), error);
         };
-        if let TyKind::Fixed(..) = self.sema.tcx.kind(t) {
+        if let TyKind::Fixed(..) = self.kind(t) {
             let resolved = self.resolve(elem);
             let tcx = &*self.sema.tcx;
             if !tcx.has_infer(resolved) && !tcx.is_copy(resolved, &self.env) {
@@ -218,7 +227,7 @@ impl FnCtxt<'_, '_> {
     /// Whether `e` is a path in 5.6's sense: a narrowing path (4.8), so no index and
     /// no tuple part (S:739), which `is_path_place` also holds of.
     fn is_source_path(&self, e: &hir::Expr) -> bool {
-        is_path_place(self.sema.tcx, e) && self.place_path(e).is_some()
+        is_path_place(&|t| self.kind(t), e) && self.place_path(e).is_some()
     }
 
     fn once(value: hir::Expr, mode: BindingMode) -> ForSource {
@@ -227,7 +236,7 @@ impl FnCtxt<'_, '_> {
 
     /// The element type of an array, a fixed array or a view.
     fn element_of(&self, t: Ty) -> Option<Ty> {
-        match self.sema.tcx.kind(self.shallow(t)) {
+        match self.kind(t) {
             TyKind::Array(elem) | TyKind::Fixed(elem, _) | TyKind::Slice(elem) => Some(elem),
             _ => None,
         }
@@ -236,7 +245,7 @@ impl FnCtxt<'_, '_> {
     /// The binding over a borrowed source of elements `elem`: `&elem`, or the
     /// element itself when it is a reference (O7).
     fn element_ref(&self, elem: Ty) -> Ty {
-        match self.sema.tcx.kind(self.shallow(elem)) {
+        match self.kind(elem) {
             TyKind::Ref(_) => elem,
             _ => self.sema.tcx.mk_ref(elem),
         }
@@ -245,13 +254,12 @@ impl FnCtxt<'_, '_> {
     /// EN1015 for a source whose type `t`, one `&` peeled, is no array, fixed array
     /// or view.
     fn report_source(&mut self, value: &hir::Expr, t: Ty) {
-        let tcx = &*self.sema.tcx;
-        let why = match tcx.kind(self.shallow(t)) {
+        let why = match self.kind(t) {
             TyKind::Boxed(inner) if self.element_of(inner).is_some() => Unsupported::Boxed,
             TyKind::Str => Unsupported::Text,
             TyKind::Nullable(inner) => {
                 let inner = self.shallow(inner);
-                let inner = match tcx.kind(inner) {
+                let inner = match self.kind(inner) {
                     TyKind::Ref(i) => self.shallow(i),
                     _ => inner,
                 };

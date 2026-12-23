@@ -1,0 +1,49 @@
+// the same, each marked `let`; and a function whose arrows hold no `unsafe` only reads
+let n: i64 = 0;
+within(&n);
+let m: i64 = 0;
+around(&m);
+let k: i64 = 0;
+new Cell(&k).set();
+const seen: i64 = 4;
+reads(&seen);
+console.log(n, m, k);
+
+function within(x: &i64): void {
+  const xs = [1];
+  xs.forEach(i => {
+    unsafe {
+      const p = x as *i64;
+      *p = i;
+    }
+  });
+}
+function around(x: &i64): void {
+  const xs = [2];
+  unsafe {
+    xs.forEach(i => {
+      const p = x as *i64;
+      *p = i;
+    });
+  }
+}
+function reads(x: &i64): void {
+  const xs = [1];
+  xs.forEach(i => {
+    const p = x as *i64;
+    console.log(i, p == x as *i64);
+  });
+}
+private class Cell {
+  private r: &i64;
+  public constructor(r: &i64) { this.r = r; }
+  public set(): void {
+    const xs = [3];
+    xs.forEach(i => {
+      unsafe {
+        const p = this.r as *i64;
+        *p = i;
+      }
+    });
+  }
+}

@@ -1,0 +1,3 @@
+console.log(done(3));
+
+private function done(tries: int): boolean { return tries == 3; } //~ EN0302

@@ -1,0 +1,62 @@
+$ enrang check --target=i386-linux --cpu=i386 tests/compile/EN0901/above-the-level.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0901]: `bswap` needs CPU feature `bswap`, which target level `i386` does not have
+ --> tests/compile/EN0901/above-the-level.fail.en:4:8
+  |
+4 |   asm(`bswap eax`, { in: { eax: x }, out: { eax: r } }); //~ EN0901 "`bswap`, which target level `i386`"
+  |        ^^^^^^^^^ `bswap r32` needs level `i486` or higher
+  |
+  = note: `i386` output must run on every listed CPU, and an 80386 does not decode this instruction.
+help: `x.swapBytes()` in `core` does the same at every level, with no `asm`
+help: or build for a higher level: `--cpu=i486`
+help: or mark a separate function `@requires("bswap")` and guard the call with `cpu.has("bswap")`
+  = explain: run `enrang explain EN0901`
+
+error[EN0901]: `xadd` needs CPU feature `xadd`, which target level `i386` does not have
+ --> tests/compile/EN0901/above-the-level.fail.en:5:8
+  |
+5 |   asm(`xadd [ecx], edx`, { in: { ecx: p, edx: x }, clobbers: ["edx"] }); //~ EN0901 "`xadd`"
+  |        ^^^^^^^^^^^^^^^ `xadd m, r32` needs level `i486` or higher
+  |
+  = note: `i386` output must run on every listed CPU, and an 80386 does not decode this instruction.
+help: build for a higher level: `--cpu=i486`
+help: or mark a separate function `@requires("xadd")` and guard the call with `cpu.has("xadd")`
+  = explain: run `enrang explain EN0901`
+
+error[EN0901]: `cmpxchg` needs CPU feature `cmpxchg`, which target level `i386` does not have
+ --> tests/compile/EN0901/above-the-level.fail.en:6:8
+  |
+6 |   asm(`lock cmpxchg [ecx], edx`, { in: { ecx: p, eax: 0, edx: 1 }, clobbers: ["eax"] }); //~ EN0901 "`cmpxchg`"
+  |        ^^^^^^^^^^^^^^^^^^^^^^^ `cmpxchg m, r32` needs level `i486` or higher
+  |
+  = note: `i386` output must run on every listed CPU, and an 80386 does not decode this instruction.
+help: build for a higher level: `--cpu=i486`
+help: or mark a separate function `@requires("cmpxchg")` and guard the call with `cpu.has("cmpxchg")`
+  = explain: run `enrang explain EN0901`
+
+error[EN0901]: `cpuid` needs CPU feature `cpuid`, which target level `i386` does not have
+ --> tests/compile/EN0901/above-the-level.fail.en:7:8
+  |
+7 |   asm("cpuid", { clobbers: ["eax", "ebx", "ecx", "edx"] }); //~ EN0901 "`cpuid`"
+  |        ^^^^^ `cpuid` needs level `i586` or higher
+  |
+  = note: `i386` output must run on every listed CPU, and an 80386 does not decode this instruction.
+help: `cpu.has("...")` in `core` tells what the processor has, at every level
+help: or build for a higher level: `--cpu=i586`
+help: or mark a separate function `@requires("cpuid")` and guard the call with `cpu.has("cpuid")`
+  = explain: run `enrang explain EN0901`
+
+error[EN0901]: `rdtsc` needs CPU feature `rdtsc`, which target level `i386` does not have
+  --> tests/compile/EN0901/above-the-level.fail.en:14:8
+   |
+14 |   asm(`rdtsc`, { clobbers: ["eax", "edx"] }); //~ EN0901 "`rdtsc`"
+   |        ^^^^^ `rdtsc` needs level `i586` or higher
+   |
+   = note: `i386` output must run on every listed CPU, and an 80386 does not decode this instruction.
+help: build for a higher level: `--cpu=i586`
+help: or mark a separate function `@requires("rdtsc")` and guard the call with `cpu.has("rdtsc")`
+   = explain: run `enrang explain EN0901`
+
+error: aborting due to 5 previous errors

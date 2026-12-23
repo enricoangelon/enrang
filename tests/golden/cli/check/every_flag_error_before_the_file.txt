@@ -9,7 +9,7 @@ help: `--symbols` plus stack traces
 
 error[EN1041]: this flag is not supported yet
   = note: `--coverage` is outside the prototype
-help: Boot through `--image`; the VM counts blocks internally but reports no coverage yet
+help: the VM counts blocks internally but reports no coverage yet
   = explain: run `enrang explain EN1041`
 
 error[EN1303]: unknown target `bogus`

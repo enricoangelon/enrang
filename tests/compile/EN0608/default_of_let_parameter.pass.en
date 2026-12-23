@@ -1,0 +1,10 @@
+console.log(reached(), last());
+
+private const LIMITS: i64[3] = [1, 2, 3];
+
+private function reached(let own: i64[3] = LIMITS, let limits: &i64[3] = &own): i64 {
+  limits[0] += 1;
+  return limits[0];
+}
+
+private function last(limits: &i64[3] = &LIMITS): i64 { return limits[2]; }

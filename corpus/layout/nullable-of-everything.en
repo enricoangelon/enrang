@@ -1,0 +1,46 @@
+//! stdout: file
+show(null, null, null, null, null, null);
+show(7, true, 1.5, "s", [1, 2, 3], new Big { a: 1, b: [2, 3], c: 4.5 });
+let slots: (u8 | null)[] = [1, null, 3, null, 255];
+slots[1] = slots[4];
+slots[0] = null;
+console.log(slots, (slots[2] ?? 0) == 3, slots[3] == null, slots.length());
+let pair: [i64 | null, u8 | null] = [null, 9];
+pair[0] = -1;
+pair[1] = null;
+console.log(pair);
+let deep: Box<i64 | null> | null = new Box(null);
+if (deep != null) { *deep = 5; }
+console.log(deep);
+deep = null;
+console.log(deep, first([]), first([null, 4]), first([2.5]));
+const refs = [1, 2, 3];
+let r: &i32 | null = null;
+for (const x of &refs) {
+  if (r == null || *x > *r) { r = x; }
+}
+console.log(r);
+
+private function show(
+  a: i8 | null,
+  b: bool | null,
+  c: f32 | null,
+  d: string | null,
+  e: i32[3] | null,
+  f: Big | null,
+): void {
+  console.log(a, b, c, d, e, f);
+  console.log(a == null, b == null, c == null, d == null, e == null, f == null);
+  if (f != null && a != null) { console.log(f.b[1] + a as i64, f.c); }
+}
+
+private function first(xs: (f64 | null)[]): f64 | null {
+  const x = xs.get(0);
+  return x == null ? -1.0 : *x;
+}
+
+private final class Big implements Copy {
+  public a: u8;
+  public b: i64[2];
+  public c: f64;
+}

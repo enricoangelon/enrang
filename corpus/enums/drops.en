@@ -1,0 +1,37 @@
+//! stdout: file
+// Only the live case's fields end, and one that was moved out doesn't.
+{
+  const a = Slot.Two { first: new Loud("a"), second: new Loud("b") };
+  const b = Slot.One { only: new Loud("c") };
+  const c = Slot.None;
+}
+console.log("--");
+take(Slot.Two { first: new Loud("d"), second: new Loud("e") });
+take(Slot.One { only: new Loud("f") });
+take(Slot.None);
+
+private function take(s: Slot): void {
+  match (s) {
+    Slot.Two => {
+      const x = s.first;
+      console.log("took", x.name);
+    },
+    Slot.One => console.log("kept", s.only.name),
+    Slot.None => console.log("none"),
+  }
+  console.log("end of take");
+}
+
+public enum Slot {
+  None,
+  One { only: Loud },
+  Two { first: Loud, second: Loud },
+}
+
+public class Loud {
+  public constructor(public name: string) {}
+
+  public destructor() {
+    console.log(`drop ${this.name}`);
+  }
+}

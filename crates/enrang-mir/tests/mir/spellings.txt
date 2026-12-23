@@ -488,9 +488,9 @@ const N: i64 = 0x;
 ---- outcome
 ERR 1:16 a hex number out of range
 ==== err-char
-fn f() -> void $;
+fn f() -> void %;
 ---- outcome
-ERR 1:16 an unexpected character `$`
+ERR 1:16 an unexpected character `%`
 ==== err-number
 const N: i64 = 999999999999999999999999999999999999999999;
 ---- outcome
@@ -722,11 +722,6 @@ shim eq_glue(C) (_1: &C, _2: &C) -> bool {
     return;
   }
 }
-shim show_glue(C) () -> void {
-  bb0: {
-    return;
-  }
-}
 shim display_glue(C) () -> void {
   bb0: {
     return;
@@ -766,12 +761,6 @@ shim eq_glue(C) (_1: &C, _2: &C) -> bool {
 }
 
 shim named_fill(C) () -> void {
-  bb0: {
-    return;
-  }
-}
-
-shim show_glue(C) () -> void {
   bb0: {
     return;
   }

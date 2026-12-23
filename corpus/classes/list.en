@@ -1,0 +1,54 @@
+//! stdout: 6 3\n2 1 1\n12
+let list = new List();
+for (const x of [3, 1, 2]) {
+  list.push(x);
+}
+console.log(list.sum(), list.length());
+console.log(list.pop(), list.pop(), list.length());
+list.push(9);
+console.log(list.sum());
+
+public class Node {
+  public value: i64;
+  public next: Box<Node> | null;
+}
+
+public class List {
+  private head: Box<Node> | null = null;
+  private count: i64 = 0;
+
+  public constructor() {}
+
+  public push(value: i64): void {
+    this.head = new Box(new Node { value, next: this.head.take() });
+    this.count += 1;
+  }
+
+  public pop(): i64 | null {
+    const head = this.head.take();
+    if (head == null) {
+      return null;
+    }
+    const node = head.unbox();
+    this.head = node.next;
+    this.count -= 1;
+    return node.value;
+  }
+
+  public sum(): i64 {
+    let total = 0;
+    let at = &this.head;
+    while (true) {
+      const node = at;
+      if (*node == null) {
+        return total;
+      }
+      total += node.value;
+      at = &node.next;
+    }
+  }
+
+  public length(): i64 {
+    return this.count;
+  }
+}

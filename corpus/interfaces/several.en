@@ -1,0 +1,34 @@
+//! stdout: Home (120) HOME\n120
+const p = new Page { title: "Home", words: 120 };
+console.log(summary(&p), report(&p));
+const s: &Sized = &p;
+console.log(s.size());
+
+private function summary<T extends Titled & Sized>(x: &T): string {
+  return `${x.heading()} (${x.size()})`;
+}
+
+private function report(x: &Titled): string {
+  return x.heading().toUpperCase();
+}
+
+public interface Titled {
+  heading(): string;
+}
+
+public interface Sized {
+  size(): i64;
+}
+
+public final class Page implements Titled, Sized {
+  public title: string;
+  public words: i64;
+
+  public heading(): string {
+    return this.title.clone();
+  }
+
+  public size(): i64 {
+    return this.words;
+  }
+}

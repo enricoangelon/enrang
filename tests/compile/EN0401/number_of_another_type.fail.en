@@ -1,0 +1,11 @@
+const few: u8 = 5;
+const count: u32 = 70000;
+const half: f64 = 1.5;
+const a: i32 = count; //~ EN0401 "mismatched types: expected `int`, found `u32`"
+const b: i64 = half; //~ EN0401 "mismatched types: expected `i64`, found `f64`"
+const c: f32 = half; //~ EN0401 "mismatched types: expected `f32`, found `f64`"
+show(count + 1); //~ EN0401 "mismatched types: expected `int`, found `u32`"
+const xs: i32[] = [few]; //~ EN0401 "mismatched types: expected `int`, found `u8`"
+console.log(a, b, c, xs);
+
+private function show(n: i32): void { console.log(n); }

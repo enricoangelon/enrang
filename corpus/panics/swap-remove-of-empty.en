@@ -1,0 +1,5 @@
+//! stdout: a 0
+//! panic: "index 0 is out of bounds for length 0" at 5:1
+let xs: string[] = ["a"];
+console.log(xs.swapRemove(0), xs.length());
+xs.swapRemove(0);

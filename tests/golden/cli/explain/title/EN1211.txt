@@ -3,5 +3,5 @@ $ enrang explain EN1211
 [stdout]
 EN1211: `@devMigrate` hook called from code
 
-No explain page yet: it arrives with milestone M6, and this is milestone M3.
+No explain page yet: it arrives with milestone M6, and this is milestone M5.
 [stderr]

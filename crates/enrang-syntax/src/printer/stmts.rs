@@ -105,6 +105,14 @@ impl Printer<'_> {
     }
 
     fn block(&mut self, block: &Block, one_line: bool) -> (Doc, GroupId) {
+        if let ([only], false) = (block.stmts.as_slice(), block.braces) {
+            let lead = match self.has_place(block.span) {
+                true => self.leading(pos(block.span.lo)),
+                false => nil(),
+            };
+            let id = self.group_id();
+            return (concat(vec![lead, self.stmt(only)]), id);
+        }
         let (open, close) = if self.has_place(block.span) {
             (
                 Some(pos(block.span.lo) + 1),
@@ -131,8 +139,9 @@ impl Printer<'_> {
         (concat(vec![lead, doc]), id)
     }
 
-    /// `if`: with an `else`, every branch splits, and `else` goes on the `}` line
-    /// unless a comment follows the `}`.
+    /// `if`: with an `else`, every branch in braces splits, and `else` goes on the `}`
+    /// line unless a comment follows the `}`. After a `return` with no braces it
+    /// starts a line.
     fn if_stmt(&mut self, if_stmt: &IfStmt, in_chain: bool) -> Doc {
         let split = in_chain || if_stmt.else_branch.is_some();
         let (cond, cond_id) = self.condition(&if_stmt.cond);
@@ -163,7 +172,7 @@ impl Printer<'_> {
             ElseBranch::If(nested) => self.if_stmt(nested, true),
             ElseBranch::Block(block) => self.block(block, false).0,
         };
-        let joint = if between.iter().all(Doc::is_nil) {
+        let joint = if if_stmt.then_block.braces && between.iter().all(Doc::is_nil) {
             text(" else ")
         } else {
             concat(vec![
@@ -253,7 +262,7 @@ impl Printer<'_> {
                 self.list(
                     fields,
                     |(name, inner)| match inner {
-                        Some(inner) => name.span.to(binding_span(inner)),
+                        Some(inner) => name.span.to(inner.span()),
                         None => name.span,
                     },
                     |p, (name, inner)| {
@@ -272,7 +281,7 @@ impl Printer<'_> {
                 let opts = ListOpts::new("[", "]").close_at(self.close_of(*span));
                 self.list(
                     elems,
-                    binding_span,
+                    Binding::span,
                     |p, elem| ListItem::plain(p.binding(elem)),
                     opts,
                 )
@@ -446,12 +455,5 @@ pub(super) fn expr_holds_block(expr: &Expr) -> bool {
                     })
         }
         ExprKind::Call { callee, args, .. } => expr_holds_block(callee) || any(args),
-    }
-}
-
-pub(super) fn binding_span(binding: &Binding) -> enrang_base::Span {
-    match binding {
-        Binding::Name(name) => name.span,
-        Binding::Object { span, .. } | Binding::Tuple { span, .. } => *span,
     }
 }

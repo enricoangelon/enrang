@@ -1,0 +1,30 @@
+$ enrang check main.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0315]: `lib.eni` is out of date, and there is no `lib.en` to make it again from
+ --> main.en:1:23
+  |
+1 | import { twice } from "./lib";
+  |                       ^^^^^^^ this module has only its interface file
+  |
+  = note: it is in the format `enrang-interface 1`, and this compiler reads `enrang-interface 2`
+help: get a `lib.eni` made for this program by `enrang check`, or the module's source
+  = explain: run `enrang explain EN0315`
+
+error: aborting due to 1 previous error
+$ enrang run --vm main.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0315]: `lib.eni` is out of date, and there is no `lib.en` to make it again from
+ --> main.en:1:23
+  |
+1 | import { twice } from "./lib";
+  |                       ^^^^^^^ this module has only its interface file
+  |
+  = note: it is in the format `enrang-interface 1`, and this compiler reads `enrang-interface 2`
+help: get a `lib.eni` made for this program by `enrang check`, or the module's source
+  = explain: run `enrang explain EN0315`
+
+error: aborting due to 1 previous error

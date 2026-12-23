@@ -8,6 +8,10 @@ error[EN0705]: a closure type can be written only as a parameter's type
 1 | const f: (x: i64) => i64 = (x: i64) => x; //~ EN0705 "a closure type can be written only as a parameter's type"
   |          ^^^^^^^^^^^^^^^ not a parameter's type
   |
+help: use a function pointer: an arrow that uses no outer variable becomes one
+  |
+1 | const f: fn(x: i64) => i64 = (x: i64) => x; //~ EN0705 "a closure type can be written only as a parameter's type"
+  |          ++
   = explain: run `enrang explain EN0705`
 
 error[EN0705]: a closure type can be written only as a parameter's type
@@ -16,6 +20,10 @@ error[EN0705]: a closure type can be written only as a parameter's type
 5 |   public on: () => void; //~ EN0705 "a closure type can be written only as a parameter's type"
   |              ^^^^^^^^^^ not a parameter's type
   |
+help: use a function pointer: an arrow that uses no outer variable becomes one
+  |
+5 |   public on: fn() => void; //~ EN0705 "a closure type can be written only as a parameter's type"
+  |              ++
   = explain: run `enrang explain EN0705`
 
 error[EN0705]: a closure type can be written only as a parameter's type
@@ -24,6 +32,10 @@ error[EN0705]: a closure type can be written only as a parameter's type
 8 | public function make(): (x: i64) => i64 { //~ EN0705 "a closure type can be written only as a parameter's type"
   |                         ^^^^^^^^^^^^^^^ not a parameter's type
   |
+help: use a function pointer: an arrow that uses no outer variable becomes one
+  |
+8 | public function make(): fn(x: i64) => i64 { //~ EN0705 "a closure type can be written only as a parameter's type"
+  |                         ++
   = explain: run `enrang explain EN0705`
 
 error[EN0705]: a closure type can be written only as a parameter's type
@@ -32,6 +44,10 @@ error[EN0705]: a closure type can be written only as a parameter's type
 12 | public function run(f: (g: (k: u8) => void) => void): void {} //~ EN0705 "a closure type can be written only as a parameter's type"
    |                            ^^^^^^^^^^^^^^^ inside another closure type
    |
+help: use a function pointer: an arrow that uses no outer variable becomes one
+   |
+12 | public function run(f: (g: fn(k: u8) => void) => void): void {} //~ EN0705 "a closure type can be written only as a parameter's type"
+   |                            ++
    = explain: run `enrang explain EN0705`
 
 error: aborting due to 4 previous errors

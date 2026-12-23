@@ -1,0 +1,6 @@
+//! stdout: 1 2 3 10 20 30
+let xs = [1, 2, 3];
+for (let i = 0; i < xs.length(); i++) {
+  if (xs[i] < 10) { xs.push(xs[i] * 10); }
+}
+console.log(xs.map(x => `${x}`).join(" "));

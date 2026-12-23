@@ -1,0 +1,6 @@
+//! stdout: 4
+//! panic: "index 5 is out of bounds for length 4" at 6:13
+const table: u8[4] = [1, 2, 3, 4];
+const at: u64 = 5;
+console.log(table[at - 2]);
+console.log(table[at]);

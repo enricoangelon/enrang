@@ -1,0 +1,14 @@
+//! stdout: Animal { legs: 4 } Animal { legs: 6 }
+//! panic: "`mem.replace` expected an `Animal`, but the reference points at a `Bird`" at 8:68
+let a = new Animal { legs: 4 };
+console.log(exchange(&a), a);
+let b = new Bird { legs: 2, wings: 2 };
+exchange(&b);
+
+private function exchange(x: &Animal): Animal { return mem.replace(x, new Animal { legs: 6 }); }
+private class Animal {
+  public legs: i32;
+}
+private class Bird extends Animal {
+  public wings: i32;
+}

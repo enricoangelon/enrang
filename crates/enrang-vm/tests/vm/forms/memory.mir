@@ -1,0 +1,39 @@
+//! vm: exit 14994494
+// Reads and writes through raw pointers, and copies of ranges.
+fn main() -> int {
+  let _1: int[4] temp;
+  let _2: *int temp;
+  let _3: *int temp;
+  let _4: int temp;
+  region r0: whole;
+  bb0: {
+    _1 = fixed<int>[const 1: int, const 2: int, const 3: int, const 4: int];
+    _2 = addr_of _1[0];
+    _4 = intrinsic MemRead(copy _2) @ r0;
+    _0 = copy _4;
+    _3 = intrinsic PtrAdd(copy _2, const 3: isize);
+    _4 = copy *_3;
+    _0 = checked_mul(copy _0, const 10: int);
+    _0 = checked_add(copy _0, copy _4);
+    _3 = intrinsic PtrAdd(copy _3, const -1: isize);
+    intrinsic MemWrite(copy _3, const 9: int) @ r0;
+    _0 = checked_mul(copy _0, const 10: int);
+    _0 = checked_add(copy _0, copy _1[2]);
+    intrinsic MemCopyOverlap(copy _2, copy _3, const 2: usize) @ r0;
+    _0 = checked_mul(copy _0, const 10: int);
+    _0 = checked_add(copy _0, copy _1[0]);
+    _0 = checked_mul(copy _0, const 10: int);
+    _0 = checked_add(copy _0, copy _1[1]);
+    _3 = intrinsic PtrAdd(copy _2, const 1: isize);
+    intrinsic MemCopyOverlap(copy _3, copy _2, const 3: usize) @ r0;
+    _0 = checked_mul(copy _0, const 10: int);
+    _0 = checked_add(copy _0, copy _1[2]);
+    _0 = checked_mul(copy _0, const 10: int);
+    _0 = checked_add(copy _0, copy _1[3]);
+    _3 = intrinsic PtrAdd(copy _2, const 2: isize);
+    intrinsic MemCopy(copy _2, copy _3, const 1: usize) @ r0;
+    _0 = checked_mul(copy _0, const 10: int);
+    _0 = checked_add(copy _0, copy _1[0]);
+    return;
+  }
+}

@@ -1,0 +1,5 @@
+//! stdout: 14 [2, 3, 4, 5]
+let xs: i64[4] = [1, 2, 3, 4];
+let sum = 0;
+for (const x of &xs) { *x += 1; sum += *x; }
+console.log(sum, xs);

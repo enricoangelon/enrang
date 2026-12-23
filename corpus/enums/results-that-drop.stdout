@@ -1,0 +1,7 @@
+drop c
+drop b
+drop a
+Ok { value: 3 }
+--
+drop a
+Err { error: 'no b' }

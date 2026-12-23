@@ -1,0 +1,60 @@
+//! stdout: file
+console.log(new D(5));
+console.log(new C(6));
+console.log(new B { n: 40, m: 41 });
+console.log(new E());
+console.log(new F("f"));
+console.log(new H());
+console.log(new J("j"));
+
+public class Z {
+  public m: i64 = 1;
+  public n: i64 = 1;
+}
+public class A extends Z {
+  public tag: string = "a";
+}
+public class B extends A {
+  public override n: i64 = 2;
+  public k: i64 = 3;
+}
+public class C extends B {
+  public override k: i64 = 9;
+  public w: i64;
+  public constructor(w: i64) {
+    this.w = w;
+    super();
+  }
+}
+public class D extends C {
+  public override n: i64 = 7;
+}
+public class E extends D {
+  public override m: i64 = 8;
+  public constructor() { super(11); }
+}
+
+public class P {
+  public q: i64 = 5;
+  public name: string;
+  public constructor(name: string) { this.name = name; }
+}
+public class Q extends P {
+  public override q: i64 = 6;
+  public r: i64 = 60;
+}
+public final class F extends Q {
+  public override r: i64 = 70;
+  public constructor(s: string) { super(s + "!"); }
+}
+public class G extends Q {
+  public override q: i64 = 80;
+  public constructor() { super("g"); }
+}
+public class H extends G {
+  public override r: i64 = 90;
+}
+public final class J extends P {
+  public override q: i64 = 1;
+  public constructor(s: string) { super(s); }
+}

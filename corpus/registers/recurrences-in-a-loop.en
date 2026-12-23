@@ -1,0 +1,13 @@
+//! stdout: 397547321 129984624 528371216 519953744 961487925 870481708 19
+// Loop variables that all depend on one another's old value.
+let [a, b, c, d, e, f]: [u64, u64, u64, u64, u64, u64] = [1, 1, 2, 3, 5, 8];
+let steps = 0;
+for (let i: u64 = 0; i < 40; i++) {
+  const next = (a + b * 2 + c * 3 + d * 5 + e * 7 + f * 11 + i) % 1000000007;
+  [a, b, c, d, e, f] = [b ^ i, c, d + 1, e, f, next];
+  if (next % 3 == 0) {
+    [c, d] = [d, c];
+    steps += 1;
+  }
+}
+console.log(a, b, c, d, e, f, steps);

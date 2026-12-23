@@ -1,0 +1,41 @@
+//! stdout: file
+// An override that takes any part of a text where its base takes a whole one, called through
+// the base's table with each number of arguments: those left out are the override's own.
+let ada = "ada".toString();
+let bea = "bea".toString();
+let base: Box<Voice> = new Box(new Voice());
+let loud: Box<Voice> = new Box(new Loud());
+say(&base, &ada, &bea);
+say(&loud, &ada, &bea);
+let own = new Loud();
+console.log(own.say(&ada), own.say(&ada, &bea), own.say(&ada, &bea, "z".toString()));
+console.log(ada, bea);
+
+private function say(let v: &Voice, let a: &string, let b: &string): void {
+  console.log(v.say(a));
+  console.log(v.say(a, b));
+  console.log(v.say(a, b, "z".toString()));
+  console.log(v.say(a, b, "z".toString(), 7));
+}
+
+// Its `a` is written, so its callers give a whole text; `Loud` takes any part of one.
+private class Voice {
+  public let say(let a: &string, b: &string = "bb", c?: string, n: int = 1): string {
+    *a += ".";
+    return `[${a} ${b} ${c ?? "none"} ${n}]`;
+  }
+}
+
+private class Loud extends Voice {
+  private kept: string = "";
+
+  public override let say(
+    a: &string,
+    b: &string = a,
+    c: string | null = `${a}!`,
+    n: int = 2,
+  ): string {
+    this.kept += b.slice(0, 1);
+    return `[${a} ${b} ${c ?? "NONE"} ${n} ${this.kept}]`;
+  }
+}

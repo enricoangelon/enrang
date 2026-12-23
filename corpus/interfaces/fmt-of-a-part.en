@@ -1,0 +1,24 @@
+//! stdout: file
+// A part that a `fmt` prints itself stands on its own: its text has no quotes.
+const n = new Named("ann");
+console.log(n, `${n}`);
+const w = new Wrap<string>("in".toString());
+console.log(w, `${w}`);
+console.log(new Wrap<string | null>("maybe".toString()));
+console.log(new Wrap<{ a: string }>({ a: "x".toString() }));
+private class Wrap<T extends Display> implements Display {
+  public constructor(private inner: T) {}
+  public fmt(let f: &Formatter): void {
+    f.write("[");
+    this.inner.fmt(f);
+    f.write("]");
+  }
+}
+private class Named implements Display {
+  public constructor(public name: string) {}
+  public fmt(let f: &Formatter): void {
+    f.write("<");
+    this.name.fmt(f);
+    f.write(">");
+  }
+}

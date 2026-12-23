@@ -1,0 +1,41 @@
+$ enrang check tests/compile/EN0504/arm_names_parts.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0504]: `Shape.Circle { radius }` can't match a `Shape`
+ --> tests/compile/EN0504/arm_names_parts.fail.en:8:5
+  |
+8 |     Shape.Circle { radius } => radius * 3.0, //~ EN0504 "can't match a `Shape`"
+  |     ^^^^^^^^^^^^^^^^^^^^^^^ an arm names the case alone: it takes nothing out of it
+  |
+help: write `Shape.Circle`, and read `s.radius` in the arm
+  = explain: run `enrang explain EN0504`
+
+error[EN0504]: `Ok(n)` can't match a `Result<int>`
+  --> tests/compile/EN0504/arm_names_parts.fail.en:16:5
+   |
+16 |     Ok(n) if (n > 0) => n, //~ EN0504 "`Ok(n)` can't match a `Result<int>`"
+   |     ^^^^^ an arm names the case alone: it takes nothing out of it
+   |
+help: write `Ok`, and read `read.value` in the arm
+   = explain: run `enrang explain EN0504`
+
+error[EN0504]: `Err(e)` can't match a `Result<int>`
+  --> tests/compile/EN0504/arm_names_parts.fail.en:17:5
+   |
+17 |     Err(e) => e.toString().length() as int, //~ EN0504 "`Err(e)` can't match a `Result<int>`"
+   |     ^^^^^^ an arm names the case alone: it takes nothing out of it
+   |
+help: write `Err`, and read `read.error` in the arm
+   = explain: run `enrang explain EN0504`
+
+error[EN0504]: `Ok(n)` can't match a `Result<int>`
+  --> tests/compile/EN0504/arm_names_parts.fail.en:24:5
+   |
+24 |     Ok(n) => n * 2, //~ EN0504
+   |     ^^^^^ an arm names the case alone: it takes nothing out of it
+   |
+help: keep the subject in a variable `x`, write `Ok`, and read `x.value` in the arm
+   = explain: run `enrang explain EN0504`
+
+error: aborting due to 4 previous errors

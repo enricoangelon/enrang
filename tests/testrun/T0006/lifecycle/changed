@@ -1,0 +1,9 @@
+private class User {
+  public constructor(public name: string, public tags: string[]) {}
+}
+
+test("a user", () => {
+  expect(new User("Ada", ["math", "poems"])).toMatchSnapshot();
+});
+
+test("inline", () => { expect([1, 2, 4]).toMatchInlineSnapshot(raw`[1, 2, 3]`); });

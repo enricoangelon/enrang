@@ -1,0 +1,18 @@
+//! vm: fault misaligned
+fn main() -> int {
+  let _1: u32[2] temp;
+  let _2: *u32 temp;
+  let _3: *u8 temp;
+  let _4: &Slice<u32> temp;
+  region r0: whole;
+  bb0: {
+    _1 = repeat(const 3: u32; 2);
+    _2 = addr_of _1[0];
+    _3 = cast(raw_to_raw, copy _2, *u8);
+    _3 = intrinsic PtrAdd(copy _3, const 2: isize);
+    _2 = cast(raw_to_raw, copy _3, *u32);
+    _4 = intrinsic SliceFromRaw<u32>(copy _2, const 1: isize) @ r0; //~
+    _0 = const 0: int;
+    return;
+  }
+}

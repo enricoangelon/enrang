@@ -1,0 +1,71 @@
+$ enrang test --ci toMatchSnapshot.test.en
+[exit 1]
+[stdout]
+FAIL toMatchSnapshot.test.en
+  toMatchSnapshot  FAILED
+  toMatchInlineSnapshot  FAILED
+  not  FAILED
+  not, and nothing to differ from  FAILED
+
+fail[T0006]: there is no snapshot of this value, and `--ci` writes none
+ --> toMatchSnapshot.test.en:1:40
+  |
+1 | test("toMatchSnapshot", () => { expect([1, 2]).toMatchSnapshot(); });
+  |                                        ^^^^^^ actual
+  |
+  = note: actual: [1, 2]
+  = note: ran on vm64, used N of 200000000 fuel
+help: accept the new value
+  |
+  | enrang test toMatchSnapshot.test.en -u
+help: rerun this test
+  |
+  | enrang test toMatchSnapshot.test.en -t "toMatchSnapshot"
+  = explain: run `enrang explain T0006`
+
+fail[T0006]: the value is not the same as its snapshot
+ --> toMatchSnapshot.test.en:4:10
+  |
+4 |   expect(["one", "two"]).toMatchInlineSnapshot(raw`['one', 'three']`);
+  |          ^^^^^^^^^^^^^^ actual
+  |
+  = note: difference, `-` the snapshot and `+` the value:
+          - ['one', 'three']
+          + ['one', 'two']
+  = note: ran on vm64, used N of 200000000 fuel
+help: accept the new value
+  |
+  | enrang test toMatchSnapshot.test.en -u
+help: rerun this test
+  |
+  | enrang test toMatchSnapshot.test.en -t "toMatchInlineSnapshot"
+  = explain: run `enrang explain T0006`
+
+fail[T0006]: the value is the same as its snapshot
+ --> toMatchSnapshot.test.en:7:28
+  |
+7 | test("not", () => { expect("x").not.toMatchInlineSnapshot(raw`'x'`); });
+  |                            ^^^ actual
+  |
+  = note: actual: 'x'
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test toMatchSnapshot.test.en -t "not"
+  = explain: run `enrang explain T0006`
+
+fail[T0006]: there is no snapshot for this value to differ from
+ --> toMatchSnapshot.test.en:9:56
+  |
+9 | test("not, and nothing to differ from", () => { expect("x").not.toMatchSnapshot(); });
+  |                                                        ^^^ actual
+  |
+  = note: actual: 'x'
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test toMatchSnapshot.test.en -t "not, and nothing to differ from"
+  = explain: run `enrang explain T0006`
+
+Tests  4 failed, 0 passed, 4 total
+[stderr]

@@ -1,0 +1,5 @@
+//! panic: "index 4 is out of bounds for length 4" at 4:46
+const xs: i64[4] = [1, 2, 3, 4];
+let sum = 0;
+for (let i: isize = 0; i <= 4; i++) { sum += xs[i]; }
+console.log(sum);

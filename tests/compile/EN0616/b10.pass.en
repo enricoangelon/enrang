@@ -1,3 +1,4 @@
+//! stdout: 9
 let s = new Stack();
 *s.top() = 9;
 console.log(*s.top());

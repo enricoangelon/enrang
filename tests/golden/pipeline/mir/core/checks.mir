@@ -3,12 +3,12 @@
   private len: usize;
   private cap: usize;
 }
-fn "alloc/array"::Array<T>::length(_1: &Array<T>) -> isize;
+@mustUse fn "alloc/array"::Array<T>::length(_1: &T[]) -> isize;
 @lang("box") @final class "alloc/box"::Box<T> {
   private p: *T;
 }
 fn "alloc/box"::Box<T>::#ctor(_1: &Box<T>, _2: T) -> void;
-fn "alloc/box"::Box<T>::clone(_1: &Box<T>) -> Box<T> where T extends Clone;
+@mustUse fn "alloc/box"::Box<T>::clone(const _1: &Box<T>) -> Box<T> where T extends Clone;
 move fn "alloc/box"::Box<T>::unbox(_1: &Box<T>) -> T;
 @lang("clone") interface "core/prelude"::Clone { }
 class Animal {
@@ -117,8 +117,23 @@ statements (_1: string[]) -> int {
     storage_dead(_8);
     drop(_2);
     storage_dead(_2);
+    _0 = const 0: int;
     drop(_1);
     return;
+  }
+}
+
+shim implicit_ctor(Animal) (_1: &Animal) -> void {
+  let _1: &Animal; // this
+  bb0: {
+    switch const overridden(n): bool [0: bb2, otherwise: bb1];
+  }
+  bb1: {
+    return;
+  }
+  bb2: {
+    field_init((*_1).n, const 1: i64);
+    goto bb1;
   }
 }
 

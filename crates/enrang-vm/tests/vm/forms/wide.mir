@@ -1,0 +1,27 @@
+//! vm: exit 247
+// A 64-bit product and quotient, in halves of 32 bits.
+@final class Pair {
+  a: u32;
+  b: u32;
+}
+fn main() -> int {
+  let _1: Pair temp;
+  let _2: int temp;
+  let _3: int temp;
+  let _4: int temp;
+  region r0: whole;
+  bb0: {
+    _1 = intrinsic MulWideU32(const 4294967295: u32, const 3: u32);
+    _2 = cast(int_to_int, copy _1.b, int);
+    _0 = copy _2;
+    _1 = intrinsic DivWideU32(const 1: u32, const 6: u32, const 1000000000: u32) @ r0;
+    _3 = cast(int_to_int, copy _1.a, int);
+    _0 = checked_mul(copy _0, const 10: int);
+    _0 = checked_add(copy _0, copy _3);
+    _1 = intrinsic DivWideU32(const 1: u32, const 6: u32, const 4294967295: u32) @ r0;
+    _4 = cast(int_to_int, copy _1.b, int);
+    _0 = checked_mul(copy _0, const 10: int);
+    _0 = checked_add(copy _0, copy _4);
+    return;
+  }
+}

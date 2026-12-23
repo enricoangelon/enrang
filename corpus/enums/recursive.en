@@ -1,0 +1,29 @@
+//! stdout: -2 (4 + -6)\nExpr.Add { a: Expr.Num { n: 4 }, b: Expr.Neg { x: Expr.Num { n: 6 } } }
+const e = Expr.Add {
+  a: new Box(Expr.Num { n: 4 }),
+  b: new Box(Expr.Neg { x: new Box(Expr.Num { n: 6 }) }),
+};
+console.log(eval(&e), show(&e));
+console.log(e);
+
+private function eval(e: &Expr): i64 {
+  return match (e) {
+    Expr.Num => e.n,
+    Expr.Neg => -eval(&*e.x),
+    Expr.Add => eval(&*e.a) + eval(&*e.b),
+  };
+}
+
+private function show(e: &Expr): string {
+  return match (e) {
+    Expr.Num => `${e.n}`,
+    Expr.Neg => `-${show(&*e.x)}`,
+    Expr.Add => `(${show(&*e.a)} + ${show(&*e.b)})`,
+  };
+}
+
+public enum Expr {
+  Num { n: i64 },
+  Neg { x: Box<Expr> },
+  Add { a: Box<Expr>, b: Box<Expr> },
+}

@@ -43,6 +43,8 @@ struct Top {
     /// The first statement and the first item, for EN0110's and EN0115's labels.
     first_stmt: Option<Span>,
     first_item: Option<Span>,
+    /// The statements after the first item.
+    late: Vec<Span>,
 }
 
 /// A local function of the top level, as `Top::local_fns` keeps it.
@@ -114,6 +116,7 @@ impl Parser<'_> {
             local_fns: Vec::new(),
             first_stmt: None,
             first_item: None,
+            late: Vec::new(),
         };
         while !self.at_eof() {
             let before = self.pos;
@@ -129,6 +132,7 @@ impl Parser<'_> {
             mut items,
             local_fns,
             first_item,
+            mut late,
             ..
         } = top;
         let program = stmts.iter().any(|stmt| {
@@ -139,12 +143,16 @@ impl Parser<'_> {
         });
         for local in local_fns {
             if program && local.after_item {
-                self.statement_after_item(local.span, first_item);
+                late.push(local.span);
             } else if !program {
                 // SPEC 3.1: an unmarked function in a file with no statements is a
                 // declaration with no visibility, never EN0115.
                 self.missing_item_visibility(local.keyword);
             }
+        }
+        if let Some(first) = first_item {
+            late.sort_by_key(|span| span.lo);
+            self.statements_after_item(&late, first);
         }
         if !program && !stmts.is_empty() {
             let moved: Vec<Item> = stmts.drain(..).filter_map(stmt_to_item).collect();
@@ -175,7 +183,7 @@ impl Parser<'_> {
         }
         if self.placement == super::Placement::TestPart && hints::at_lifecycle_hook(self) {
             self.decorators_dropped(&decorators, "a statement");
-            hints::lifecycle_hook(self);
+            hints::lifecycle_hook(self, false);
             return;
         }
         if self.at_test_item() {
@@ -240,10 +248,11 @@ impl Parser<'_> {
         let after_item = top.stage == Stage::Items;
         if let Some(stmt) = self.parse_stmt() {
             if after_item {
-                self.statement_after_item(stmt.span, top.first_item);
+                top.late.push(stmt.span);
             }
             top.stage = top.stage.max(Stage::Stmts);
             top.first_stmt.get_or_insert(stmt.span);
+            top.stmts.append(&mut self.earlier);
             top.stmts.push(stmt);
         }
     }
@@ -301,22 +310,33 @@ impl Parser<'_> {
         }
     }
 
-    /// EN0115 at a top-level statement written after a declaration, the first of
-    /// which is at `first_item`.
-    fn statement_after_item(&mut self, span: Span, first_item: Option<Span>) {
-        let mut diag = Diagnostic::new(
-            Code::EN0115,
-            "top-level statement after a declaration",
-            span,
-            "this statement comes after a declaration",
-        )
-        .note("a file lists its imports, then its statements and local functions, then its classes and other declarations");
-        if let Some(first) = first_item {
-            diag = diag.with_secondary(first, "the first declaration is here");
-        }
-        self.emit(diag.with_help(Help::text(
-            "move the statement before the first declaration",
-        )));
+    /// EN0115, once for a file, at the first of its top-level statements written after
+    /// a declaration, `late`, in order; the first declaration is at `item`.
+    fn statements_after_item(&mut self, late: &[Span], item: Span) {
+        let Some((&first, more)) = late.split_first() else {
+            return;
+        };
+        let (label, help) = match more.len() {
+            0 => (
+                "this statement comes after a declaration".to_owned(),
+                "move the statement before the first declaration",
+            ),
+            n => (
+                format!("this statement and {n} more come after a declaration"),
+                "move the statements before the first declaration",
+            ),
+        };
+        self.emit(
+            Diagnostic::new(
+                Code::EN0115,
+                "top-level statement after a declaration",
+                first,
+                label,
+            )
+            .with_secondary(item, "the first declaration is here")
+            .note("a file lists its imports, then its statements and local functions, then its classes and other declarations")
+            .with_help(Help::text(help)),
+        );
     }
 
     /// EN0226 at `at`, where a top-level declaration's visibility goes.
@@ -677,6 +697,7 @@ impl Parser<'_> {
                 ret: None,
                 body: Block {
                     stmts: Vec::new(),
+                    braces: true,
                     span: Span { lo: end, hi: end },
                 },
                 span: self.span_from(lo),
@@ -1553,6 +1574,10 @@ impl Parser<'_> {
                 if self.at(Punct::RBrace) || self.at(Punct::Semi) || self.at_eof() {
                     break;
                 }
+                if self.member_among_cases() {
+                    self.enum_methods(&mut methods);
+                    break;
+                }
                 let before = self.pos;
                 if let Some(variant) = self.parse_variant() {
                     variants.push(variant);
@@ -1570,19 +1595,7 @@ impl Parser<'_> {
                 }
             }
             if self.eat(Punct::Semi) {
-                while !self.at(Punct::RBrace) && !self.at_eof() {
-                    let before = self.pos;
-                    if let Some(method) = self.parse_enum_method() {
-                        methods.push(method);
-                    }
-                    if self.pos == before {
-                        self.expected("a method");
-                        recover::skip_stmt(self);
-                        if self.pos == before {
-                            self.bump();
-                        }
-                    }
-                }
+                self.enum_methods(&mut methods);
             }
             self.expect(Punct::RBrace);
         }
@@ -1592,6 +1605,45 @@ impl Parser<'_> {
             variants,
             methods,
             span: self.span_from(lo),
+        }
+    }
+
+    /// Reports a method where a case is due: the `;` that ends the cases is missing.
+    fn member_among_cases(&mut self) -> bool {
+        let member = self.peek().span;
+        let visibility = [Keyword::Public, Keyword::Private, Keyword::Protected];
+        if !visibility.iter().any(|&k| self.at_kw(k)) {
+            return false;
+        }
+        let last = self.tokens[self.pos - 1];
+        let edit = match last.kind {
+            TokenKind::Punct(Punct::Comma) => Edit::replace(last.span, ";"),
+            _ => Edit::insert(last.span.hi, ";"),
+        };
+        self.emit(
+            Diagnostic::new(
+                Code::EN0100,
+                "expected `;` between an enum's cases and its methods",
+                member,
+                "the first method starts here",
+            )
+            .with_help(Help::machine("end the cases with `;`", vec![edit])),
+        );
+        true
+    }
+
+    /// The methods after an enum's cases.
+    fn enum_methods(&mut self, methods: &mut Vec<MethodDecl>) {
+        while !self.at(Punct::RBrace) && !self.at_eof() {
+            let before = self.pos;
+            methods.extend(self.parse_enum_method());
+            if self.pos == before {
+                self.expected("a method");
+                recover::skip_stmt(self);
+                if self.pos == before {
+                    self.bump();
+                }
+            }
         }
     }
 
@@ -1881,6 +1933,17 @@ impl Parser<'_> {
     /// TestDecl | CompileCase } "}" [ "," ] ")" ";"`.
     fn parse_describe(&mut self) -> DescribeItem {
         self.bump();
+        if self.eat(Punct::Dot) {
+            let word = self.bump().span;
+            let text = format!("`describe` has no `{}`", self.text(word));
+            self.emit(
+                Diagnostic::new(Code::EN0100, text, word, "not a part of `describe`").with_help(
+                    Help::text(
+                        "say it of its tests: `test.only`, `test.skip`, `test.todo` or `test.each`",
+                    ),
+                ),
+            );
+        }
         self.expect(Punct::LParen);
         let name = self.str_lit_or_error();
         self.expect(Punct::Comma);
@@ -1895,9 +1958,17 @@ impl Parser<'_> {
                     items.push(self.parse_test_item(true));
                     self.leave();
                 } else if hints::at_lifecycle_hook(self) {
-                    hints::lifecycle_hook(self);
+                    hints::lifecycle_hook(self, true);
                 } else {
-                    let first = self.peek().span;
+                    let token = self.peek();
+                    let first = token.span;
+                    let help = match is_named(token, "it") && self.nth_is(1, Punct::LParen) {
+                        true => Help::machine(
+                            "a test is declared with `test`",
+                            vec![Edit::replace(first, "test")],
+                        ),
+                        false => Help::text("move it into a test's body, or out of the `describe`"),
+                    };
                     recover::skip_stmt(self);
                     let span = self.span_from(first.lo).to(first);
                     self.emit(
@@ -1907,9 +1978,7 @@ impl Parser<'_> {
                             span,
                             "not a test item",
                         )
-                        .with_help(Help::text(
-                            "move it into a test's body, or out of the `describe`",
-                        )),
+                        .with_help(help),
                     );
                 }
                 if self.pos == before {
@@ -1950,6 +2019,9 @@ impl Parser<'_> {
             None
         };
         self.expect(Punct::LParen);
+        if mode == Some(TestMode::Each) && self.at(Punct::LBracket) {
+            return self.cases_first();
+        }
         let name = self.str_lit_or_error();
         let mut extra = None;
         let mut body = None;
@@ -2005,6 +2077,21 @@ impl Parser<'_> {
                         }
                         (1, ok)
                     }
+                    ExprKind::Array(_) if mode == Some(TestMode::Each) && reached < 1 => {
+                        self.emit(
+                            Diagnostic::new(
+                                Code::EN0100,
+                                "the cases of a `test.each` are made by a function",
+                                arg.span,
+                                "each case runs with cases of its own",
+                            )
+                            .with_help(Help::machine(
+                                "make them in a function",
+                                vec![Edit::insert(arg.span.lo, "() => ")],
+                            )),
+                        );
+                        (1, true)
+                    }
                     _ => {
                         self.unexpected(
                             arg.span,
@@ -2017,11 +2104,12 @@ impl Parser<'_> {
             };
             if !ok {
                 let span = self.span_from(token.span.lo);
-                self.unexpected(
-                    span,
-                    "this argument of `test` is out of place",
-                    "the order is name, extra, body, options",
-                );
+                let order = match mode {
+                    Some(TestMode::Each) => "the order is name, cases, body, options",
+                    Some(TestMode::Panics) => "the order is name, message, body, options",
+                    _ => "the order is name, body, options",
+                };
+                self.unexpected(span, "this argument of `test` is out of place", order);
             }
             reached = reached.max(place);
         }
@@ -2033,6 +2121,34 @@ impl Parser<'_> {
             extra,
             body,
             options,
+        }
+    }
+
+    /// `test.each([...])("name", ...)`, as Jest has it: read past its `;`.
+    fn cases_first(&mut self) -> TestDecl {
+        let name = StrLit {
+            value: enrang_base::intern(""),
+            span: self.here(),
+        };
+        let at = self.peek().span;
+        self.emit(
+            Diagnostic::new(
+                Code::EN0100,
+                "the name of a `test.each` comes before its cases",
+                at,
+                "expected its name, a string",
+            )
+            .with_help(Help::text(
+                "write `test.each(\"name\", () => [...], (c: &Case) => { ... });`",
+            )),
+        );
+        recover::skip_stmt(self);
+        TestDecl {
+            mode: Some(TestMode::Each),
+            name,
+            extra: None,
+            body: None,
+            options: None,
         }
     }
 

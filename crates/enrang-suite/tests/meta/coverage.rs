@@ -7,7 +7,7 @@ use enrang_cli::{ALIASES, DEFERRED, LATER, WORKING};
 use enrang_testkit::{Harness, workspace_root};
 
 use crate::support::{
-    Golden, PROJECT_TRANSCRIPTS, files_under, golden_args, goldens_in, transcripts,
+    Golden, PROJECT_TRANSCRIPTS, files_under, golden_args, goldens_in, parse_command, transcripts,
 };
 
 /// Every flag the command line accepts, each with the arguments that show it. The
@@ -47,6 +47,116 @@ const FLAGS: &[(&str, &[&str])] = &[
     ("init -h", &["init", "-h"]),
     ("init --kernel", &["init", "--kernel"]),
 ];
+
+/// The flags of the commands that build and run programs, which the scenarios show, each in
+/// some command line of [`SCENARIO_TRANSCRIPTS`].
+const RUNNING_FLAGS: &[(&str, &[&str])] = &[
+    (
+        "build",
+        &[
+            "--help",
+            "-h",
+            "-o",
+            "--format",
+            "--symbols",
+            "--trace",
+            "--opt",
+            "--regalloc",
+            "--alloc-stats",
+            "--target",
+            "--cpu",
+            "--float",
+            "--color",
+            "--error-format",
+            "--emit",
+            "--image",
+            "--base",
+            "--stack-size",
+            "--no-stack-limit",
+        ],
+    ),
+    (
+        "run",
+        &[
+            "--vm",
+            "--allow-read",
+            "--allow-write",
+            "--allow-env",
+            "--allow-clock",
+            "--allow-net",
+            "--deny-read",
+            "--deny-write",
+            "--deny-env",
+            "--deny-clock",
+            "--deny-net",
+            "-A",
+            "--layout",
+            "--allocator",
+            "--oracle",
+            "--fuel",
+            "--max-memory",
+            "--max-stack",
+            "--color",
+            "--error-format",
+            "--target",
+            "--cpu",
+            "--float",
+            "--trace",
+            "--opt",
+            "--regalloc",
+            "--emit",
+        ],
+    ),
+    (
+        "test",
+        &[
+            "-t",
+            "--only-failed",
+            "--bail",
+            "-u",
+            "--ci",
+            "--strict",
+            "--reporter",
+            "--fuel",
+            "--allow-read",
+            "--allow-write",
+            "--layout",
+            "--oracle",
+            "--jobs",
+            "--shuffle",
+            "--color",
+            "--error-format",
+            "--target",
+            "--cpu",
+            "--float",
+            "--matrix",
+            "--watch",
+            "--emit",
+        ],
+    ),
+];
+
+/// Where the goldens of the scenarios are, each a list of commands and their output.
+const SCENARIO_TRANSCRIPTS: [&str; 3] = [
+    "tests/golden/build",
+    "tests/golden/run",
+    "tests/golden/testrun",
+];
+
+/// The arguments of every `enrang` a scenario's golden runs.
+fn scenario_commands() -> Vec<Vec<String>> {
+    let mut commands = Vec::new();
+    for dir in SCENARIO_TRANSCRIPTS {
+        let dir = workspace_root().join(dir);
+        for name in files_under(&dir) {
+            let text = fs::read_to_string(dir.join(&name)).expect("UTF-8");
+            for line in text.lines().filter(|line| line.starts_with("$ enrang ")) {
+                commands.push(parse_command(line).unwrap_or_else(|e| panic!("{name}: {e}")));
+            }
+        }
+    }
+    commands
+}
 
 /// The transcripts of `cli` and of `cli-project`. A flag or message shown in
 /// `cli-project` has a golden as much as one shown in `cli`, though those need files
@@ -159,13 +269,20 @@ pub fn fixed_pieces(message: &str) -> Vec<String> {
 }
 
 /// The flags a source compares against or suggests: its literals that are one word
-/// starting with a dash.
+/// starting with a dash, without the `[=<value>]` of a help line. `--`, which ends the
+/// flags, is none, nor is a prefix such as `--allow-{what}`.
 pub fn flags_in_source(source: &str) -> BTreeSet<String> {
     messages_in_source(source)
         .into_iter()
-        .filter(|literal| {
-            literal.len() > 1 && literal.starts_with('-') && !literal.contains(char::is_whitespace)
+        .filter(|literal| literal.starts_with('-') && !literal.contains(char::is_whitespace))
+        .map(|literal| {
+            literal
+                .split(['[', '=', '{'])
+                .next()
+                .unwrap_or("")
+                .to_owned()
         })
+        .filter(|flag| !flag.ends_with('-'))
         .collect()
 }
 
@@ -190,10 +307,11 @@ pub fn register(h: &mut Harness) {
         h.case(
             format!("coverage/the command {name} has a golden"),
             move || {
-                let goldens = transcripts();
-                let any = goldens.iter().any(|golden| {
-                    golden_args(golden).is_ok_and(|args| args.first().is_some_and(|a| a == name))
-                });
+                let single = transcripts();
+                let single = single.iter().filter_map(|golden| golden_args(golden).ok());
+                let any = single
+                    .chain(scenario_commands())
+                    .any(|args| args.first().is_some_and(|first| first == name));
                 assert!(any, "no golden runs `enrang {name}`");
             },
         );
@@ -221,8 +339,23 @@ pub fn register(h: &mut Harness) {
             },
         );
     }
+    for (command, flags) in RUNNING_FLAGS {
+        for flag in *flags {
+            h.case(
+                format!("coverage/the flag {command} {flag} has a golden"),
+                move || {
+                    let named = |arg: &String| arg.split('=').next() == Some(flag);
+                    let any = scenario_commands().iter().any(|args| {
+                        let own = args.split(|arg| arg == "--").next().unwrap_or(args);
+                        own.first().is_some_and(|first| first == command) && own.iter().any(named)
+                    });
+                    assert!(any, "no scenario runs `enrang {command}` with `{flag}`");
+                },
+            );
+        }
+    }
     h.case(
-        "coverage/the flags in the source are exactly the flag table's",
+        "coverage/the flags in the source are exactly the flag tables'",
         || {
             let root = workspace_root().join("crates/enrang-cli/src");
             let mut found = BTreeSet::new();
@@ -232,15 +365,21 @@ pub fn register(h: &mut Harness) {
             }
             let listed: BTreeSet<String> = FLAGS
                 .iter()
-                .map(|(flag, _)| flag.rsplit(' ').next().expect("a word").to_owned())
+                .map(|(flag, _)| flag.rsplit(' ').next().expect("a word"))
+                .chain(
+                    RUNNING_FLAGS
+                        .iter()
+                        .flat_map(|(_, flags)| flags.iter().copied()),
+                )
+                .map(str::to_owned)
                 .collect();
             assert_eq!(found, listed);
         },
     );
     h.case("coverage/the flag scan sees a new flag", || {
-        let source = r#"match arg { "--secret" | "-s" => 1, "-" => 2, "a b" => 3, "--a b" => 4 }"#;
+        let source = r#"match arg { "--secret" | "-s" => 1, "-" => 2, "a b" => 3, "--a b" => 4, "--of[=<n>]" => 5, "--" => 6 }"#;
         let found: Vec<String> = flags_in_source(source).into_iter().collect();
-        assert_eq!(found, ["--secret", "-s"]);
+        assert_eq!(found, ["--of", "--secret", "-s"]);
     });
     h.case("coverage/every kind of output has its golden", || {
         let goldens = transcripts();
@@ -250,7 +389,8 @@ pub fn register(h: &mut Harness) {
             &[],
             &["explain", "EN1301"],
             &["explain", "EN1302"],
-            &["explain", "EN0414"],
+            &["explain", "EN0901"],
+            &["explain", "EN0809"],
             &["explain", "EN9999"],
             &["explain", "EN0704"],
             &["explain"],
@@ -282,7 +422,10 @@ pub fn register(h: &mut Harness) {
                 "tests/golden/cli",
                 "tests/golden/cli-inprocess",
                 PROJECT_TRANSCRIPTS,
-            ] {
+            ]
+            .into_iter()
+            .chain(SCENARIO_TRANSCRIPTS)
+            {
                 let golden_dir = root.join(dir);
                 for name in files_under(&golden_dir) {
                     corpus.push_str(&fs::read_to_string(golden_dir.join(name)).expect("UTF-8"));

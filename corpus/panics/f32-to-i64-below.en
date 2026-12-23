@@ -1,0 +1,6 @@
+//! stdout: -9223372036854775808
+//! panic: "conversion out of range: -9223373000000000000 as i64" at 6:46
+console.log(whole(-9.223372036854776e18));
+console.log(whole(-9.223373136366404e18));
+
+private function whole(x: f32): i64 { return x as i64; }

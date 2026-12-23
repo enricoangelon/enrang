@@ -1,0 +1,18 @@
+//! stdout: file
+const values: i32[] = [-2147483648, -32768, -128, -1, 0, 1, 127, 255, 32767, 65535, 2147483647];
+for (const x of &values) { console.log(casts(*x)); }
+
+private function casts(x: i32): string {
+  let line = `${x}:`;
+  if (fits(x, -128, 127)) { line += ` i8 ${x as i8}`; }
+  if (fits(x, 0, 255)) { line += ` u8 ${x as u8}`; }
+  if (fits(x, -32768, 32767)) { line += ` i16 ${x as i16}`; }
+  if (fits(x, 0, 65535)) { line += ` u16 ${x as u16}`; }
+  if (fits(x, -2147483648, 2147483647)) { line += ` i32 ${x as i32}`; }
+  if (fits(x, 0, 2147483647)) { line += ` u32 ${x as u32}`; }
+  if (fits(x, -2147483648, 2147483647)) { line += ` i64 ${x as i64}`; }
+  if (fits(x, 0, 2147483647)) { line += ` u64 ${x as u64}`; }
+  return line;
+}
+
+private function fits(x: i32, low: i32, high: i32): bool { return x >= low && x <= high; }

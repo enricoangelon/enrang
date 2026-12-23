@@ -1,0 +1,6 @@
+import { os } from "os";
+
+const xs = [3, 1, 2];
+let sum = 0;
+for (const x of &xs) { sum += x; }
+console.log(sum, xs[os.args().length()]);

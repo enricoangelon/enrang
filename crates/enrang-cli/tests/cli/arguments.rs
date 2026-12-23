@@ -135,6 +135,9 @@ pub fn register(h: &mut Harness) {
         "working/the commands and milestones are those of ARCHITECTURE 11, by hand",
         || {
             let expected: &[(&str, &str)] = &[
+                ("build", "M5"),
+                ("run", "M4"),
+                ("test", "M4"),
                 ("check", "M1"),
                 ("fmt", "M1"),
                 ("explain", "M0"),
@@ -155,12 +158,7 @@ pub fn register(h: &mut Harness) {
     h.case(
         "later/the milestones are those of ARCHITECTURE 11, by hand",
         || {
-            let expected: &[(&str, &str)] = &[
-                ("build", "M5"),
-                ("run", "M4"),
-                ("dev", "M6"),
-                ("test", "M4"),
-            ];
+            let expected: &[(&str, &str)] = &[("dev", "M6")];
             assert_eq!(LATER.len(), expected.len());
             for ((name, milestone), command) in expected.iter().zip(LATER) {
                 assert_eq!(command.name, *name);
@@ -196,14 +194,8 @@ pub fn register(h: &mut Harness) {
     let alias_helps: &[(&str, &str)] = &[
         ("tsc", "the command for this is `enrang check`"),
         ("lint", "the command for this is `enrang check`"),
-        (
-            "compile",
-            "the command for this is `enrang build`, which arrives with milestone M5",
-        ),
-        (
-            "start",
-            "the command for this is `enrang run`, which arrives with milestone M4",
-        ),
+        ("compile", "the command for this is `enrang build`"),
+        ("start", "the command for this is `enrang run`"),
     ];
     for (name, help) in alias_helps {
         let (name, help) = (*name, *help);

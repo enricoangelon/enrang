@@ -1,0 +1,47 @@
+$ enrang check tests/compile/EN0432/null_beside_a_reference.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0432]: the branches have different types: `int` and `&string`
+ --> tests/compile/EN0432/null_beside_a_reference.fail.en:4:19
+  |
+4 | who = short ? 1 : &ada; //~ EN0432 "the branches have different types: `int` and `&string`"
+  |                   ^^^^ this is `&string`
+  |
+help: annotate the expected type, or make every branch give one type
+  = explain: run `enrang explain EN0432`
+
+error[EN0612]: missing `&`: a reference is expected here
+ --> tests/compile/EN0432/null_beside_a_reference.fail.en:5:15
+  |
+5 | who = short ? ada : null; //~ EN0612 "missing `&`: a reference is expected here"
+  |               ^^^ expected `&string | null`, found `string`
+  |
+  = note: a reference is only ever made by writing `&`; with no `&`, a value is moved or copied.
+help: write `&ada`
+  |
+5 | who = short ? &ada : null; //~ EN0612 "missing `&`: a reference is expected here"
+  |               +
+  = explain: run `enrang explain EN0612`
+
+error[EN0401]: mismatched types: expected `&string`, found `&string | null`
+ --> tests/compile/EN0432/null_beside_a_reference.fail.en:7:8
+  |
+7 | sure = short ? &ada : null; //~ EN0401 "mismatched types: expected `&string`, found `&string | null`"
+  |        ^^^^^^^^^^^^^^^^^^^ this is `&string | null`
+  |
+  = explain: run `enrang explain EN0401`
+
+error[EN0422]: `who` is a reference: write through it with `*who`
+ --> tests/compile/EN0432/null_beside_a_reference.fail.en:8:1
+  |
+8 | who = short ? ada : ada; //~ EN0422 "`who` is a reference: write through it with `*who`"
+  | ^^^^^^^^^^^^^^^^^^^^^^^ `who` is `&string | null`
+  |
+help: write through it once it is not `null`: `*who`
+  |
+8 | *who = short ? ada : ada; //~ EN0422 "`who` is a reference: write through it with `*who`"
+  | +
+  = explain: run `enrang explain EN0422`
+
+error: aborting due to 4 previous errors

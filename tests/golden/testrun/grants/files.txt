@@ -1,0 +1,83 @@
+$ enrang test --ci
+[exit 1]
+[stdout]
+FAIL a.test.en
+  reads what it asks for  (allowed read: notes.txt)
+  reads what it was not given  FAILED
+  writes in its own directory
+  writes what it was not given  FAILED
+
+fail[T0001]: `toBeOk` does not hold
+ --> a.test.en:8:52
+  |
+8 | test("reads what it was not given", () => { expect(fs.readFile(&"notes.txt")).toBeOk(); });
+  |                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^ actual
+  |
+  = note: expected: `Ok`
+  = note: actual: Err { error: IoError.PermissionDenied }
+  = note: it printed:
+          capability denied: read "notes.txt" (a.test.en:8:52); grant it with --allow-read
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test a.test.en -t "reads what it was not given"
+  = explain: run `enrang explain T0001`
+
+fail[T0001]: `toBeOk` does not hold
+  --> a.test.en:16:53
+   |
+16 | test("writes what it was not given", () => { expect(fs.writeFile(&"new.txt", &"new")).toBeOk(); });
+   |                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ actual
+   |
+   = note: expected: `Ok`
+   = note: actual: Err { error: IoError.PermissionDenied }
+   = note: it printed:
+           capability denied: write "new.txt" (a.test.en:16:53); grant it with --allow-write
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test a.test.en -t "writes what it was not given"
+   = explain: run `enrang explain T0001`
+
+Tests  2 failed, 2 passed, 4 total
+[stderr]
+$ enrang test --ci --allow-read=notes.txt
+[exit 1]
+[stdout]
+FAIL a.test.en
+  reads what it asks for  (allowed read: notes.txt)
+  reads what it was not given  (allowed read: notes.txt)
+  writes in its own directory  (allowed read: notes.txt)
+  writes what it was not given  FAILED  (allowed read: notes.txt)
+
+fail[T0001]: `toBeOk` does not hold
+  --> a.test.en:16:53
+   |
+16 | test("writes what it was not given", () => { expect(fs.writeFile(&"new.txt", &"new")).toBeOk(); });
+   |                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ actual
+   |
+   = note: expected: `Ok`
+   = note: actual: Err { error: IoError.PermissionDenied }
+   = note: it printed:
+           capability denied: write "new.txt" (a.test.en:16:53); grant it with --allow-write
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test a.test.en -t "writes what it was not given" --allow-read=notes.txt
+   = explain: run `enrang explain T0001`
+
+Tests  1 failed, 3 passed, 4 total
+[stderr]
+$ enrang test --ci --allow-read --allow-write
+[exit 0]
+[stdout]
+PASS a.test.en
+  reads what it asks for  (allowed read: everything; write: everything)
+  reads what it was not given  (allowed read: everything; write: everything)
+  writes in its own directory  (allowed read: everything; write: everything)
+  writes what it was not given  (allowed read: everything; write: everything)
+
+Tests  4 passed, 4 total
+[stderr]
+$ cat new.txt
+new

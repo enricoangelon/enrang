@@ -94,10 +94,15 @@ pub fn register(h: &mut Harness) {
             );
             let flag = ClassContract {
                 writes_through_fields: true,
+                handed_by: None,
             };
-            assert_eq!(w.tcx.class_contract_or_insert_with(pad, || flag), flag);
+            assert_eq!(
+                w.tcx.class_contract_or_insert_with(pad, || flag.clone()),
+                flag
+            );
             let kept = w.tcx.class_contract_or_insert_with(pad, || ClassContract {
                 writes_through_fields: false,
+                handed_by: None,
             });
             assert_eq!(kept, flag);
             assert_eq!(w.tcx.class_contract_memo(pad), Some(flag));

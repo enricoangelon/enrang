@@ -1,0 +1,52 @@
+//! stdout: file
+//! covers: H17
+// The result must not be written into a place that the callee still reads.
+let v = new Vec { x: 1, y: 2, z: 3 };
+v = turned(v);
+console.log(v);
+v = turnedRef(&v);
+console.log(v);
+v = plus(v, v);
+console.log(v);
+v = plus(turned(v), turnedRef(&v));
+console.log(v);
+let r = new Pair { a: v, b: new Vec { x: 9, y: 8, z: 7 }, n: 4 };
+r.a = mixed(&r);
+console.log(r);
+r.b = turned(r.b);
+r = flipped(r);
+console.log(r);
+r = flippedRef(&r);
+console.log(r);
+let grid: Vec[3] = [v, r.a, r.b];
+grid[1] = plus(grid[0], grid[1]);
+grid[0] = turnedRef(&grid[0]);
+grid = rolled(grid);
+console.log(grid);
+let t: [i64, i64, i64] = [1, 2, 3];
+t = [t[2], t[0], t[1]];
+t = rolledTuple(t);
+console.log(t);
+
+private final class Vec implements Copy {
+  public x: i64;
+  public y: i64;
+  public z: i64;
+}
+
+private final class Pair implements Copy {
+  public a: Vec;
+  public b: Vec;
+  public n: i64;
+}
+
+private function turned(v: Vec): Vec { return new Vec { x: v.z, y: v.x, z: v.y }; }
+private function turnedRef(v: &Vec): Vec { return new Vec { x: v.y, y: v.z, z: v.x }; }
+private function plus(a: Vec, b: Vec): Vec {
+  return new Vec { x: a.x + b.y, y: a.y + b.z, z: a.z + b.x };
+}
+private function mixed(p: &Pair): Vec { return new Vec { x: p.b.x, y: p.a.x * p.n, z: p.a.y }; }
+private function flipped(p: Pair): Pair { return new Pair { a: p.b, b: p.a, n: -p.n }; }
+private function flippedRef(p: &Pair): Pair { return new Pair { a: p.b, b: p.a, n: p.n * 3 }; }
+private function rolled(g: Vec[3]): Vec[3] { return [g[1], g[2], g[0]]; }
+private function rolledTuple(t: [i64, i64, i64]): [i64, i64, i64] { return [t[1], t[2], t[0]]; }

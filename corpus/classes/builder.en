@@ -1,0 +1,26 @@
+//! stdout: users[age > 3 and name] 5
+let q = new Query("users");
+q.where("age > 3").where("name").limit(5);
+console.log(q.build());
+
+public final class Query {
+  private filters: string[] = [];
+  private most: i64 | null = null;
+
+  public constructor(private table: string) {}
+
+  public where(filter: &string): &Query {
+    this.filters.push(filter.toString());
+    return this;
+  }
+
+  public limit(n: i64): &Query {
+    this.most = n;
+    return this;
+  }
+
+  public build(): string {
+    const most = this.most;
+    return `${this.table}[${this.filters.join(" and ")}] ${most ?? 0}`;
+  }
+}

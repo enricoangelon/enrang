@@ -13,10 +13,14 @@
 //! `Mutants` generator, one violation inserted into each accepted program, which
 //! `check` must reject with its intended code (`mutants`); and the close audit's
 //! programs, the holes catch-all arms left and each specially lowered form's
-//! effects (`audit`).
+//! effects (`audit`). M4's part: every fixture that passes, run on the VM, which
+//! judges the borrow checker (`soundness`), the programs written to get past it
+//! (`attack`), GenOwn's (`genown`), the library's own bodies (`library`) and what its
+//! slices and its heap do (`gen_lib`).
 
 #![forbid(unsafe_code)]
 
+mod attack;
 mod audit;
 mod build_control;
 mod build_core;
@@ -24,9 +28,13 @@ mod determinism;
 mod drops;
 mod fixes;
 mod fixits;
+mod forged;
+mod gen_lib;
+mod genown;
 mod goldens;
 mod integrate;
 mod interface;
+mod library;
 mod mutants;
 mod no_panic;
 mod programs;
@@ -34,7 +42,11 @@ mod review3;
 mod roundtrip;
 mod scc;
 mod soundfix;
+mod soundness;
+mod speed;
+mod stored;
 mod support;
+mod twins;
 mod verify_all;
 mod wording;
 
@@ -84,6 +96,8 @@ fn main() -> ExitCode {
     wording::register(&mut h);
     drops::register(&mut h);
     interface::register(&mut h);
+    stored::register(&mut h);
+    forged::register(&mut h);
     no_panic::register(&mut h);
     verify_all::register(&mut h);
     roundtrip::register(&mut h);
@@ -96,5 +110,13 @@ fn main() -> ExitCode {
             assert!(m3 >= M3_SHARE, "{m3} cases, short of {M3_SHARE}");
         },
     );
+    // M4's.
+    library::register(&mut h);
+    soundness::register(&mut h);
+    attack::register(&mut h);
+    genown::register(&mut h);
+    twins::register(&mut h);
+    gen_lib::register(&mut h);
+    speed::register(&mut h);
     h.run()
 }

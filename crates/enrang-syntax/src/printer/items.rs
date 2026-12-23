@@ -606,19 +606,21 @@ impl Printer<'_> {
                 SeqEl::row(span, EnumEl::Variant(variant))
             })
             .collect();
-        if !decl.methods.is_empty() {
+        if els.is_empty() && !decl.methods.is_empty() {
             els.push(SeqEl::row(Span::DUMMY, EnumEl::Semi));
-            els.extend(
-                decl.methods
-                    .iter()
-                    .map(|method| SeqEl::new(method.span, EnumEl::Method(method))),
-            );
         }
+        els.extend(
+            decl.methods
+                .iter()
+                .map(|method| SeqEl::new(method.span, EnumEl::Method(method))),
+        );
+        // The `;` that ends the cases when methods follow them.
+        let last = decl.variants.last().filter(|_| !decl.methods.is_empty());
         let (open, close) = self.body_braces(header_end);
         let seq = self.seq(open, close, &els, true, |p, el| match el {
             EnumEl::Variant(variant) => {
-                let doc = p.variant(variant);
-                concat(vec![doc, text(",")])
+                let ends = last.is_some_and(|l| std::ptr::eq(l, *variant));
+                concat(vec![p.variant(variant), text(if ends { ";" } else { "," })])
             }
             EnumEl::Semi => text(";"),
             EnumEl::Method(method) => p.method(method),

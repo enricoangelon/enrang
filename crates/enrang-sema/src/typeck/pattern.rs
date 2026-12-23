@@ -61,7 +61,7 @@ impl FnCtxt<'_, '_> {
         b: &ast::Binding,
         init: hir::Expr,
     ) -> (Pat, BindingMode) {
-        let mode = match self.sema.tcx.kind(self.shallow(init.ty)) {
+        let mode = match self.kind(init.ty) {
             TyKind::Ref(_) => BindingMode::Ref,
             _ => BindingMode::Owned,
         };
@@ -148,7 +148,7 @@ impl FnCtxt<'_, '_> {
         if !matches!(part, AssignPart::Object(..)) {
             return (value, ty);
         }
-        match self.sema.tcx.kind(ty) {
+        match self.kind(ty) {
             TyKind::Ref(inner) => {
                 let inner = self.shallow(inner);
                 let span = value.span;
@@ -170,7 +170,7 @@ impl FnCtxt<'_, '_> {
                     match elem {
                         ast::ArrayElem::Item(item) => parts.push(self.assign_part(item)),
                         ast::ArrayElem::Spread { expr, .. } => {
-                            let _ = self.check_expr(expr, Expect::None);
+                            let _ = self.check_expr(expr, self.after_error());
                             broken = true;
                         }
                     }
@@ -256,7 +256,7 @@ impl FnCtxt<'_, '_> {
                 })
             }
             AssignPart::Tuple(parts, span) => {
-                let elems = match self.sema.tcx.kind(ty) {
+                let elems = match self.kind(ty) {
                     TyKind::Tuple(elems) if self.sema.tcx.list(elems).len() == parts.len() => {
                         self.sema.tcx.list(elems).to_vec()
                     }
@@ -314,13 +314,13 @@ impl FnCtxt<'_, '_> {
             return false;
         };
         let t = self.shallow(ty);
-        let inner = match self.sema.tcx.kind(t) {
+        let inner = match self.kind(t) {
             TyKind::Ref(inner) => self.shallow(inner),
             _ => t,
         };
-        match self.sema.tcx.kind(inner) {
+        match self.kind(inner) {
             TyKind::Array(_) | TyKind::Fixed(..) | TyKind::Slice(_) => {
-                self.array_pattern(target.span, inner);
+                self.array_pattern(target.span, elems.len(), inner);
                 true
             }
             TyKind::Tuple(parts) => {
@@ -345,7 +345,7 @@ impl FnCtxt<'_, '_> {
             return self.adjusted_path(inner);
         }
         let mut path = self.adjusted_path(init)?;
-        if let TyKind::Ref(_) = self.sema.tcx.kind(self.shallow(init.ty)) {
+        if let TyKind::Ref(_) = self.kind(init.ty) {
             path.steps.push(PathStep::Deref);
         }
         Some(path)
@@ -399,8 +399,7 @@ impl FnCtxt<'_, '_> {
                         p.steps.push(PathStep::Field(field));
                         p
                     });
-                    let field_is_ref =
-                        matches!(self.sema.tcx.kind(self.shallow(field_ty)), TyKind::Ref(_));
+                    let field_is_ref = matches!(self.kind(field_ty), TyKind::Ref(_));
                     let part = match by_ref {
                         true => self.ref_to(field_ty),
                         false => field_ty,
@@ -445,9 +444,9 @@ impl FnCtxt<'_, '_> {
                 if self.is_error(inner) || self.refutable(inner, *span) {
                     return self.bind_errors(b, cx);
                 }
-                let parts = match self.sema.tcx.kind(inner) {
+                let parts = match self.kind(inner) {
                     TyKind::Array(_) | TyKind::Fixed(..) | TyKind::Slice(_) => {
-                        self.array_pattern(*span, inner);
+                        self.array_pattern(*span, elems.len(), inner);
                         return self.bind_errors(b, cx);
                     }
                     TyKind::Tuple(parts) => self.sema.tcx.list(parts).to_vec(),
@@ -510,7 +509,7 @@ impl FnCtxt<'_, '_> {
         origin: Option<&hir::Expr>,
     ) -> (bool, Ty) {
         let t = self.shallow(ty);
-        match self.sema.tcx.kind(t) {
+        match self.kind(t) {
             TyKind::Ref(inner) => {
                 if let (Some(place), Some(origin)) = (place, origin) {
                     self.record_binding(place, origin);
@@ -605,7 +604,7 @@ impl FnCtxt<'_, '_> {
     /// `span`: a nullable, or an enum, `Result` included (plan d.11).
     fn refutable(&mut self, t: Ty, span: Span) -> bool {
         let tcx = &*self.sema.tcx;
-        let (head, label) = match tcx.kind(t) {
+        let (head, label) = match self.kind(t) {
             TyKind::Nullable(_) => ("test it first", "it may be `null`"),
             TyKind::Adt(adt, _) if tcx.adt(adt).as_enum().is_some() => {
                 ("match it first", "it may hold another case")
@@ -625,18 +624,29 @@ impl FnCtxt<'_, '_> {
         true
     }
 
-    /// EN1042 at the tuple pattern `span` over the array type `t` (S:996, SPEC 16).
-    pub(crate) fn array_pattern(&mut self, span: Span, t: Ty) {
+    /// EN1042 at the tuple pattern `span` of `parts` parts over the array type `t`
+    /// (S:996, SPEC 16).
+    pub(crate) fn array_pattern(&mut self, span: Span, parts: usize, t: Ty) {
         let shown = self.ty_str(t);
         // The note fits the kind of array (`t` is the array, past any `&`): a
         // fixed array's length is known.
-        let note = match self.sema.tcx.kind(self.shallow(t)) {
+        let note = match self.kind(t) {
             TyKind::Fixed(..) => {
                 "only a tuple is destructured by position; a fixed array's elements are read by index"
             }
             _ => {
                 "an array's length is known only when the program runs, so a pattern can't name its elements"
             }
+        };
+        let help = "index the array, or give the value a tuple type";
+        let help = match self.kind(t) {
+            TyKind::Array(e) | TyKind::Fixed(e, _) | TyKind::Slice(e)
+                if (1..=4).contains(&parts) =>
+            {
+                let tuple = vec![self.ty_str(e); parts].join(", ");
+                format!("{help}, `[{tuple}]`")
+            }
+            _ => help.to_owned(),
         };
         self.sema.emit(
             Diagnostic::new(
@@ -646,13 +656,13 @@ impl FnCtxt<'_, '_> {
                 format!("the value is `{shown}`, an array"),
             )
             .note(note)
-            .with_help(Help::text("Index the array, or return a tuple")),
+            .with_help(Help::text(help)),
         );
     }
 
     /// `&t`, or `t` itself when it is already a reference (O7).
     fn ref_to(&self, t: Ty) -> Ty {
-        match self.sema.tcx.kind(self.shallow(t)) {
+        match self.kind(t) {
             TyKind::Ref(_) => t,
             _ => self.sema.tcx.mk_ref(t),
         }

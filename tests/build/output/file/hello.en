@@ -1,0 +1,4 @@
+import { os } from "os";
+
+console.log(`hello from ${os.args().length()} arguments`);
+os.exit(os.args().length() as i32);

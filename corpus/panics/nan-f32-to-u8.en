@@ -1,0 +1,5 @@
+//! stdout: 0
+//! panic: "conversion out of range: NaN as u8" at 5:13
+const zero: f32 = 0.0;
+console.log((zero / 1.0) as u8);
+console.log((-zero / zero) as u8);

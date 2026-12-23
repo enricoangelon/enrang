@@ -1,0 +1,8 @@
+//! row: `@globalAllocator private const heap: Evil = ...;`
+@globalAllocator //~ EN0825
+private const heap: Evil = new Evil();
+
+private final class Evil implements GlobalAllocator {
+  public let unsafe alloc(size: usize, align: usize): *u8 { return 0 as *u8; }
+  public let unsafe dealloc(p: *u8, size: usize, align: usize): void {}
+}

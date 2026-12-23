@@ -1,2 +1,2 @@
-// SPEC 8.4, `pit`: `os/none/pit`. Signatures with explicit marks; bodies arrive at M4 (ARCHITECTURE 10).
+// SPEC 8.4, `pit`: `os/none/pit`. Signatures; bodies arrive with the target's backend.
 public function setHz(hz: u32): void { unreachable(); }

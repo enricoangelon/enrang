@@ -1,3 +1,6 @@
+//! stdout: ['it\\'s', 'a\\\\b', 'x\\ny', '\\x01', '\\0']\n{ quote: 'say "hi"' }\ntop level: Ada\nhole: Ada\nPacketError.Bad { msg: 'a, b: c' }
+//! stderr: error: disk, full
+//! exit: 1
 private function main(): Result<void> {
   console.log(["it's", "a\\b", "x\ny", "\x01", "\0"]);
   console.log({ quote: 'say "hi"' });

@@ -1,0 +1,3 @@
+public unsafe function f(register: &string): void {
+  asm(`mov ${register}, 1`, { clobbers: ["eax"] }); //~ EN0915
+}

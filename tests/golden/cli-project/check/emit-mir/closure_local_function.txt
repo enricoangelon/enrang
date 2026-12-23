@@ -17,13 +17,13 @@ statements (_1: string[]) -> int {
     storage_live(_2);
     _2 = const 0: i64;
     storage_live(_3);
-    _4 = &_2 [closure-capture];
+    _4 = &_2 [closure-capture] excl;
     _5 = env(move _4);
     _3 = closure(arrow#0, _5);
     _6 = closure _3(const 2: i64) -> bb1;
   }
   bb1: {
-    _8 = &_3 [hidden-arg];
+    _8 = &_3 [hidden-arg] excl;
     _7 = twice(move _8) -> bb2;
   }
   bb2: {
@@ -33,6 +33,7 @@ statements (_1: string[]) -> int {
   bb3: {
     storage_dead(_3);
     storage_dead(_2);
+    _0 = const 0: int;
     drop_glue(_1);
     return;
   }

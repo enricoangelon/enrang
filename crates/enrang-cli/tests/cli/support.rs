@@ -85,15 +85,9 @@ pub const RETIRED: [(&str, &str); 18] = [
     ),
 ];
 
-pub const BIN: &str = env!("CARGO_BIN_EXE_enrang");
+pub use enrang_testkit::{Ran, transcript};
 
-/// A finished process.
-#[derive(Clone, Eq, PartialEq, Debug)]
-pub struct Ran {
-    pub stdout: String,
-    pub stderr: String,
-    pub code: i32,
-}
+pub const BIN: &str = env!("CARGO_BIN_EXE_enrang");
 
 pub fn finished(command: &mut Command) -> Ran {
     let output = command.output().expect("the binary runs");
@@ -152,50 +146,10 @@ pub fn inproc_at(dir: &Path, args: &[&str], stdin: &[u8]) -> Outcome {
         &mut Env {
             dir,
             stdin: &mut io::Cursor::new(stdin),
+            live: false,
+            stdout_is_terminal: false,
         },
     )
-}
-
-/// A golden's whole text: the command, then what it did. Nothing about it is
-/// normalised, and an output with no final newline shows on the next marker's line.
-pub fn transcript(args: &[String], ran: &Ran) -> String {
-    let mut text = String::from("$ enrang");
-    for arg in args {
-        text.push(' ');
-        text.push_str(&quote(arg));
-    }
-    text.push_str(&format!(
-        "\n[exit {}]\n[stdout]\n{}[stderr]\n{}",
-        ran.code, ran.stdout, ran.stderr
-    ));
-    text
-}
-
-/// Shell quoting, so that a golden's first line is a command one can paste, and one
-/// `enrang-suite` can run again.
-fn quote(arg: &str) -> String {
-    let plain = |c: char| c.is_ascii_alphanumeric() || "-_./=:+,@%".contains(c);
-    if !arg.is_empty() && arg.chars().all(plain) {
-        return arg.to_owned();
-    }
-    assert!(
-        !arg.contains(['\'', '\\']),
-        "no golden needs a quote or a backslash in an argument: {arg:?}"
-    );
-    if arg.chars().any(char::is_control) {
-        let escaped: String = arg
-            .chars()
-            .map(|c| {
-                if c.is_control() {
-                    format!("\\x{:02x}", u32::from(c))
-                } else {
-                    c.to_string()
-                }
-            })
-            .collect();
-        return format!("$'{escaped}'");
-    }
-    format!("'{arg}'")
 }
 
 /// The rows of a table in the listing: the lines after `heading` and a blank line

@@ -60,6 +60,7 @@ use crate::lower::ItemAstKind;
 use crate::passes::views::ViewUse;
 use crate::resolve::scope::ScopeStack;
 use crate::typeck::call::CallSite;
+use crate::typeck::expr::strip_parens;
 use crate::typeck::iface::iface_unsupported;
 use crate::typeck::infer::{InferTable, VarKind};
 use crate::typeck::narrow::{FlowState, Prescan};
@@ -401,7 +402,7 @@ impl FnCtxt<'_, '_> {
         }
         let result = match tcx.def(def).kind {
             DefKind::Ctor => match tcx.def(def).parent.and_then(|p| tcx.adt_of(p)) {
-                Some(adt) => self.class_ty(adt, &args[..parent.len()]),
+                Some(adt) => self.sema.tcx.class_ty(adt, &args[..parent.len()]),
                 None => error,
             },
             _ => tcx.subst(sig.ret, &params, &args),
@@ -455,24 +456,11 @@ impl FnCtxt<'_, '_> {
         let Some(sig) = tcx.sig_opt(def) else {
             return false;
         };
-        match tcx.kind(sig.ret) {
+        match self.kind(sig.ret) {
             TyKind::Adt(adt, args) if adt == result => {
                 tcx.list(args).get(1).copied() == Some(tcx.mk_param(p))
             }
             _ => false,
-        }
-    }
-
-    /// Class `adt` at `args`, a lang class normalised to its kind (A:758).
-    pub(crate) fn class_ty(&self, adt: AdtId, args: &[Ty]) -> Ty {
-        let tcx = &*self.sema.tcx;
-        let first = args.first().copied().unwrap_or(tcx.common().error);
-        match tcx.lang_item_of(tcx.adt(adt).def) {
-            Some(LangItem::Str) => tcx.common().str,
-            Some(LangItem::Slice) => tcx.mk_slice(first),
-            Some(LangItem::Array) => tcx.mk_array(first),
-            Some(LangItem::Boxed) => tcx.mk_box(first),
-            _ => tcx.mk_adt(adt, args),
         }
     }
 
@@ -493,7 +481,10 @@ impl FnCtxt<'_, '_> {
         };
         let p = self.probe();
         let hinted = self.type_args(target, args, Some(hint), span);
-        if !hinted.misfit {
+        // An interface is no type of a value: at `Box<Animal>`, `new Box(new Dog())`
+        // is a `Box<Dog>`, which C22 converts.
+        let iface = (target.args.iter()).any(|&t| self.sema.tcx.is_interface_ty(self.resolve(t)));
+        if !hinted.misfit && !iface {
             self.commit(p);
             return hinted;
         }
@@ -526,7 +517,7 @@ impl FnCtxt<'_, '_> {
             Expect::Coerce(to, site) => (to, site),
             Expect::Has(to) => {
                 let (t, to) = (self.shallow(t), self.shallow(to));
-                match (self.sema.tcx.kind(t), self.sema.tcx.kind(to)) {
+                match (self.kind(t), self.kind(to)) {
                     (TyKind::Adt(a, _), TyKind::Adt(b, _)) if a == b => (to, Site::Init),
                     _ => return true,
                 }
@@ -539,6 +530,33 @@ impl FnCtxt<'_, '_> {
         let ok = !self.probe_failed();
         self.rollback(p);
         ok
+    }
+
+    /// Whether a parameter of type `t` takes a function.
+    fn takes_function(&self, t: Ty) -> bool {
+        let kind = self.kind(t);
+        matches!(kind, TyKind::Closure(_) | TyKind::FnPtr(..))
+    }
+
+    /// EN0401 for `xs.reduce(f, 0)`, TypeScript's order, where the function is last.
+    fn report_function_first(&mut self, name: &str, function: &ast::Expr, value: &ast::Expr) {
+        let (f, v) = (self.snippet(function.span), self.snippet(value.span));
+        self.sema.emit(
+            Diagnostic::new(
+                Code::EN0401,
+                format!("`{name}` takes its function last"),
+                function.span,
+                "this is the function",
+            )
+            .with_secondary(value.span, "this value goes first")
+            .with_help(Help::machine(
+                "exchange the two arguments",
+                vec![
+                    Edit::replace(function.span, v),
+                    Edit::replace(value.span, f),
+                ],
+            )),
+        );
     }
 
     /// The three steps over `args` against `target`, `hint` first if any.
@@ -577,11 +595,21 @@ impl FnCtxt<'_, '_> {
                 Some(target.def),
             );
         }
+        if let [first, last] = args
+            && let [(to_first, ..), (to_last, ..)] = params[..]
+            && is_arrow(first)
+            && is_value(last)
+            && !self.takes_function(to_first)
+            && self.takes_function(to_last)
+        {
+            self.report_function_first(&target.name, first, last);
+            return self.type_args(target, &[last.clone(), first.clone()], hint, span);
+        }
         // Step 1: the hint.
         if let Some(hint) = hint {
             let hint = self.shallow(hint);
             if !self.unify(target.result, hint)
-                && let TyKind::Nullable(payload) = self.sema.tcx.kind(hint)
+                && let TyKind::Nullable(payload) = self.kind(hint)
             {
                 let _ = self.unify(target.result, payload);
             }
@@ -614,7 +642,7 @@ impl FnCtxt<'_, '_> {
             let p = params[i].0;
             let var = self.shallow(p);
             if self.var_kind(var) == Some(VarKind::Any)
-                && let TyKind::Ref(u) = self.sema.tcx.kind(self.shallow(e.ty))
+                && let TyKind::Ref(u) = self.kind(e.ty)
                 && self.copy_now(u)
             {
                 let _ = self.unify(var, u);
@@ -666,15 +694,14 @@ impl FnCtxt<'_, '_> {
             return ArgOut::Done(self.implicit_arg(arg, p, var, behind_ref, implicit, target));
         }
         let p_now = self.shallow(p);
-        if let TyKind::Ref(inner) = self.sema.tcx.kind(p_now)
+        if let TyKind::Ref(inner) = self.kind(p_now)
             && self.var_kind(inner) == Some(VarKind::Any)
         {
             // `&?T` against a non-reference `U` binds `T := U`; the coercion then
             // reports the missing `&` (EN0612).
             let e = self.check_expr(arg, Expect::Has(p));
             let t = self.shallow(e.ty);
-            let tcx = &*self.sema.tcx;
-            if !matches!(tcx.kind(t), TyKind::Ref(_) | TyKind::Error | TyKind::Never)
+            if !matches!(self.kind(t), TyKind::Ref(_) | TyKind::Error | TyKind::Never)
                 && self.var_kind(t) != Some(VarKind::Any)
             {
                 let _ = self.unify(inner, t);
@@ -683,7 +710,7 @@ impl FnCtxt<'_, '_> {
         }
         if self.var_kind(p_now) == Some(VarKind::Any) {
             let e = self.check_expr(arg, Expect::Has(p));
-            if matches!(self.sema.tcx.kind(self.shallow(e.ty)), TyKind::Ref(_)) {
+            if matches!(self.kind(e.ty), TyKind::Ref(_)) {
                 return ArgOut::Pending(e);
             }
             return ArgOut::Done(self.coerce(e, p, Site::Arg));
@@ -695,11 +722,11 @@ impl FnCtxt<'_, '_> {
     /// whether it is behind `&`.
     fn implicit_of(&self, declared: Ty) -> Option<(ParamId, bool, Implicit)> {
         let tcx = &*self.sema.tcx;
-        let (inner, behind_ref) = match tcx.kind(declared) {
+        let (inner, behind_ref) = match self.kind(declared) {
             TyKind::Ref(inner) => (inner, true),
             _ => (declared, false),
         };
-        let TyKind::Param(x) = tcx.kind(inner) else {
+        let TyKind::Param(x) = self.kind(inner) else {
             return None;
         };
         let implicit = tcx.param(x).implicit?;
@@ -752,13 +779,13 @@ impl FnCtxt<'_, '_> {
         };
         let t = self.shallow(e.ty);
         let tcx = &*self.sema.tcx;
-        let inner = match (behind_ref, tcx.kind(t)) {
+        let inner = match (behind_ref, self.kind(t)) {
             // C04 for a `Box<I>` alone (S:672's C22 row): `&Box<Speaker>` passes
             // the interface value. `&Box<C>` binds `Box<C>`, never `C`: C04 then
             // C22 would be two reference steps at one site (S:656).
             (true, TyKind::Ref(u)) => {
                 let u = self.shallow(u);
-                match (implicit, tcx.kind(u)) {
+                match (implicit, self.kind(u)) {
                     (Implicit::Interface(_), TyKind::Boxed(v))
                         if tcx.is_interface_ty(self.shallow(v)) =>
                     {
@@ -796,7 +823,7 @@ impl FnCtxt<'_, '_> {
     /// names of a class's private ones.
     fn public_fields(&self, t: Ty) -> (Vec<(Symbol, Ty)>, Vec<Symbol>) {
         let tcx = &*self.sema.tcx;
-        match tcx.kind(self.shallow(t)) {
+        match self.kind(t) {
             TyKind::Object(s) => (tcx.shape(s).fields.clone(), Vec::new()),
             TyKind::Adt(adt, args) => match tcx.adt(adt).as_class() {
                 Some(class) => {
@@ -818,15 +845,6 @@ impl FnCtxt<'_, '_> {
             },
             _ => (Vec::new(), Vec::new()),
         }
-    }
-
-    /// Whether `t`, resolved, is Copy: a number variable is.
-    fn copy_now(&self, t: Ty) -> bool {
-        let t = self.resolve(t);
-        if matches!(self.var_kind(t), Some(VarKind::Int | VarKind::Float)) {
-            return true;
-        }
-        !self.sema.tcx.has_infer(t) && self.sema.tcx.is_copy(t, &self.env)
     }
 
     // ---------------------------------------------------------------------------
@@ -852,13 +870,15 @@ impl FnCtxt<'_, '_> {
             },
             _ => None,
         };
-        let bound_param = call.at.and_then(|at| match tcx.kind(self.shallow(at)) {
+        let bound_param = call.at.and_then(|at| match self.kind(at) {
             TyKind::Param(p) => Some(p),
             _ => None,
         });
         let callee = if is_super {
             Callee::Super(FnRef { def: f, args: inst })
-        } else if let (Some(param), Some(member)) = (bound_param, member) {
+        } else if let (Some(param), Some(member)) = (bound_param, member)
+            && !self.in_extend(f)
+        {
             let owner = call
                 .methods
                 .iter()
@@ -899,7 +919,7 @@ impl FnCtxt<'_, '_> {
         if call.optional {
             let tcx = &*self.sema.tcx;
             let shown = self.shallow(ret);
-            let (ty, void_result) = match tcx.kind(shown) {
+            let (ty, void_result) = match self.kind(shown) {
                 TyKind::Void => (ret, true),
                 TyKind::Nullable(_) | TyKind::Error => (ret, false),
                 _ => (tcx.mk_nullable(ret), false),
@@ -1022,6 +1042,7 @@ impl FnCtxt<'_, '_> {
                 slots[i] = target.args[i];
                 self.deferred.push(Deferred::Bounds {
                     span: primary,
+                    call: span,
                     callee: target.def,
                     args: slots,
                 });
@@ -1053,7 +1074,13 @@ impl FnCtxt<'_, '_> {
     /// type becomes `Failure`, then each argument the entry holds is checked, its
     /// diagnostics at `span` (plan choice: a `where` clause or volatile access whose
     /// type argument waited reports there too, not at the whole call).
-    pub(crate) fn check_deferred_bounds(&mut self, span: Span, callee: DefId, args: &[Ty]) {
+    pub(crate) fn check_deferred_bounds(
+        &mut self,
+        span: Span,
+        call: Span,
+        callee: DefId,
+        args: &[Ty],
+    ) {
         let (params, where_params) = self.generics_of(callee);
         for (i, &p) in params.iter().enumerate() {
             let Some(&arg) = args.get(i) else {
@@ -1071,7 +1098,7 @@ impl FnCtxt<'_, '_> {
                 continue;
             }
             self.check_type_arg(callee, p, t, span, &[], span, (&params, args));
-            self.record_view_use(callee, p, t, span);
+            self.record_view_use(callee, p, t, call);
             if where_params.contains(&p) {
                 self.check_where(callee, p, t, span);
             }
@@ -1176,9 +1203,9 @@ impl FnCtxt<'_, '_> {
         let name = pdef.name;
         let shown = self.ty_str(t);
         let tcx = &*self.sema.tcx;
-        let reference = match tcx.kind(t) {
+        let reference = match self.kind(t) {
             TyKind::Ref(_) => true,
-            TyKind::Nullable(inner) => matches!(tcx.kind(inner), TyKind::Ref(_)),
+            TyKind::Nullable(inner) => matches!(self.kind(inner), TyKind::Ref(_)),
             _ => false,
         };
         if reference {
@@ -1189,6 +1216,18 @@ impl FnCtxt<'_, '_> {
                 format!("this makes `{name}` the reference `{shown}`"),
             );
             diag = self.nullable_method_help(diag, callee, args, call);
+            if diag.helps.is_empty()
+                && let TyKind::Ref(inner) = self.kind(t)
+            {
+                let how = match tcx.is_copy(inner, &self.env) {
+                    true => Some("read the value it points at, with `*`"),
+                    false if tcx.is_clone(inner, &self.env) => Some("make a copy, with `.clone()`"),
+                    false => None,
+                };
+                if let Some(how) = how {
+                    diag = diag.with_help(Help::text(how));
+                }
+            }
             self.sema.emit(diag);
             return true;
         }
@@ -1201,7 +1240,7 @@ impl FnCtxt<'_, '_> {
             self.sema.emit(diag);
             return true;
         }
-        if !tcx.is_value_type(t) && !matches!(tcx.kind(t), TyKind::Slice(_)) && !boxed_iface {
+        if !tcx.is_value_type(t) && !matches!(self.kind(t), TyKind::Slice(_)) && !boxed_iface {
             self.sema.emit(Diagnostic::new(
                 Code::EN0701,
                 format!(
@@ -1370,7 +1409,7 @@ impl FnCtxt<'_, '_> {
                 )
                 .note(
                     "volatile access takes `u8 u16 u32 i8 i16 i32 usize isize bool` and raw \
-                     pointers, and `u64 i64` on `x86_64-*`",
+                     pointers, and `u64 i64` on a 64-bit target",
                 ),
             );
             return;
@@ -1452,11 +1491,11 @@ impl FnCtxt<'_, '_> {
         let param = tcx.mk_param(p);
         tcx.sig_opt(callee).is_some_and(|sig| {
             sig.params.iter().any(|q| {
-                let inner = match tcx.kind(q.ty) {
+                let inner = match self.kind(q.ty) {
                     TyKind::Nullable(n) => n,
                     _ => q.ty,
                 };
-                matches!(tcx.kind(inner), TyKind::Ref(r) if r == param)
+                matches!(self.kind(inner), TyKind::Ref(r) if r == param)
             })
         })
     }
@@ -1474,8 +1513,7 @@ impl FnCtxt<'_, '_> {
         let iface_name = tcx.adt(iface).name;
         // A `&string` never becomes an `&I`; a by-value `string` does (S:631).
         let behind_ref = self.implicit_behind_ref(callee, p);
-        let tcx = &*self.sema.tcx;
-        match tcx.kind(t) {
+        match self.kind(t) {
             // A two-word `&I`; by value the interface itself has no size, even where
             // a by-value `I` parameter would take a class (S:631, 4C's EN1006).
             TyKind::Adt(adt, _) if adt == iface => {
@@ -1576,7 +1614,7 @@ impl FnCtxt<'_, '_> {
         primary: Span,
         (params, args): (&[ParamId], &[Ty]),
     ) {
-        if let TyKind::Param(_) = self.sema.tcx.kind(t) {
+        if let TyKind::Param(_) = self.kind(t) {
             return;
         }
         // The shape's field types at this call's type arguments (fix-5): a field
@@ -1620,7 +1658,7 @@ impl FnCtxt<'_, '_> {
         let fits = |name: Symbol| fitting.contains(&name);
         // S:600: a variable of an object type that lacks only optional fields of
         // the shape is EN0433, as at an annotation.
-        if let TyKind::Object(_) = tcx.kind(t) {
+        if let TyKind::Object(_) = self.kind(t) {
             let target = tcx.shape(shape).clone();
             let missing: Vec<Symbol> = want
                 .iter()
@@ -1898,6 +1936,24 @@ fn satisfy_written(
     let _ = satisfy::satisfy(sema, t, iface, env, span);
 }
 
+/// The type argument `t` against the bound `b` of its parameter, both read at the
+/// arguments `subst`: EN0419 when it is not met, and what it relies on recorded when
+/// it is. A stored call's or name's (`passes/stored.rs`).
+pub(crate) fn check_bound(
+    sema: &mut Sema,
+    t: Ty,
+    b: BoundId,
+    env: &ParamEnv,
+    subst: (&[ParamId], &[Ty]),
+    span: Span,
+) {
+    if decl_meets(sema.tcx, t, b, env, subst) {
+        return satisfy_written(sema, t, b, env, subst, span);
+    }
+    let text = format!("`{}` does not satisfy its bound", sema.ty_str(t));
+    sema.emit(Diagnostic::new(Code::EN0419, text, span, ""));
+}
+
 /// [`FnCtxt::meets_bound`] outside a body, under `env`, at the instance's
 /// arguments `subst`. A type argument outside `V` (a reference, a view, a
 /// borrowing class, an interface by value) is the position rules' (EN0701, EN0401,
@@ -1955,17 +2011,28 @@ pub(crate) fn bound_holds(
 // -------------------------------------------------------------------------------
 // AST shapes.
 
-/// `e` without the parentheses around it.
-pub(crate) fn strip_parens(mut e: &ast::Expr) -> &ast::Expr {
-    while let ast::ExprKind::Paren(inner) = &e.kind {
-        e = inner;
-    }
-    e
-}
-
 /// Whether `e` is an arrow, which step 3 types.
 pub(crate) fn is_arrow(e: &ast::Expr) -> bool {
     matches!(strip_parens(e).kind, ast::ExprKind::Arrow(_))
+}
+
+/// Whether `e` is written as a value no function is: a literal, or an operator's.
+fn is_value(e: &ast::Expr) -> bool {
+    use ast::ExprKind as E;
+    matches!(
+        strip_parens(e).kind,
+        E::Int { .. }
+            | E::Float(_)
+            | E::Str(_)
+            | E::Template(_)
+            | E::Bool(_)
+            | E::Array(_)
+            | E::ObjectLit(_)
+            | E::New { .. }
+            | E::CaseLit { .. }
+            | E::Unary(..)
+            | E::Binary(..)
+    )
 }
 
 /// Whether `e` is an object literal, or `&` of one.

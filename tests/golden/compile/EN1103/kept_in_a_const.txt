@@ -1,0 +1,23 @@
+$ enrang check tests/compile/EN1103/kept_in_a_const.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN1103]: `expect(...)` has no value of its own
+ --> tests/compile/EN1103/kept_in_a_const.fail.en:1:11
+  |
+1 | const e = expect(1); //~ EN1103 "`expect(...)` has no value of its own"
+  |           ^^^^^^ a matcher must follow it
+  |
+help: check it at once: `expect(x).toBe(y);`
+  = explain: run `enrang explain EN1103`
+
+error[EN1103]: `expect(...)` has no value of its own
+ --> tests/compile/EN1103/kept_in_a_const.fail.en:2:13
+  |
+2 | console.log(expect(2)); //~ EN1103
+  |             ^^^^^^ a matcher must follow it
+  |
+help: check it at once: `expect(x).toBe(y);`
+  = explain: run `enrang explain EN1103`
+
+error: aborting due to 2 previous errors

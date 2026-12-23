@@ -617,10 +617,12 @@ pub struct TypedParam {
 // ---------------------------------------------------------------------------------
 // SPEC 3.3: statements.
 
-/// `Block = "{" { Stmt } "}"`; the span covers both braces.
+/// `Block = "{" { Stmt } "}"`; the span covers both braces. After `if` and `else` it
+/// may be one `return` with no braces, and the span is the statement's.
 #[derive(Clone, Eq, PartialEq, Debug)]
 pub struct Block {
     pub stmts: Vec<Stmt>,
+    pub braces: bool,
     pub span: Span,
 }
 
@@ -753,6 +755,16 @@ pub enum Binding {
         elems: Vec<Binding>,
         span: Span,
     },
+}
+
+impl Binding {
+    /// Its name, or its whole pattern.
+    pub fn span(&self) -> Span {
+        match self {
+            Binding::Name(name) => name.span,
+            Binding::Object { span, .. } | Binding::Tuple { span, .. } => *span,
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------
@@ -942,7 +954,7 @@ pub enum SizeForm {
 /// `AsmExpr = "asm" "(" ( TemplateLit | StringLit ) [ "," AsmOptions ] [ "," ] ")"`.
 #[derive(Clone, Eq, PartialEq, Debug)]
 pub struct AsmExpr {
-    /// A `Template` or `Str` expression. A hole is EN0915 in phase 4, so it is kept.
+    /// A `Template` or `Str` expression. A hole is EN0915 in phase 2, so it is kept.
     pub template: Box<Expr>,
     /// `AsmOptions = "{" AsmOption % "," "}"`, in the order written; `None` when
     /// there is no options literal at all.

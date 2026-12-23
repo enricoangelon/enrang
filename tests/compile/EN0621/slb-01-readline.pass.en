@@ -1,3 +1,4 @@
+//! stdout: 5 LINE0\n5 LINE1
 let line: string | null = null;
 let i: i64 = 0;
 while ((line = next(i++)) != null) {

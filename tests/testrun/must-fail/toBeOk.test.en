@@ -1,0 +1,14 @@
+private function half(n: i32): Result<i32> {
+  if (n % 2 != 0) { return Err(`${n} is odd`); }
+  return Ok(n / 2);
+}
+
+test("toBeOk", () => { expect(half(3)).toBeOk(); });
+
+test("with a value", () => { expect(half(4)).toBeOk(3); });
+
+test("with a value, of an error", () => { expect(half(5)).toBeOk(3); });
+
+test("not", () => { expect(half(4)).not.toBeOk(); });
+
+test("not with a value", () => { expect(half(4)).not.toBeOk(2); });

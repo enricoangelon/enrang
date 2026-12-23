@@ -1,0 +1,9 @@
+const d = new Dog {};
+const f = introduce; //~ EN1006
+f(d);
+
+private function introduce(s: Speaker): void { console.log(s.speak()); }
+
+private interface Speaker { speak(): string; }
+
+private class Dog implements Speaker { public speak(): string { return "woof"; } }

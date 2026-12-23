@@ -1,0 +1,27 @@
+//! stdout: file
+// Each `?` that fails ends what was made before it.
+console.log(build(2));
+console.log("--");
+console.log(build(0));
+
+private function build(good: i64): Result<i64> {
+  const a = step("a", good)?;
+  const b = step("b", good - 1)?;
+  const c = step("c", good - 2)?;
+  return a.n + b.n + c.n;
+}
+
+private function step(name: string, n: i64): Result<Loud> {
+  if (n < 0) {
+    return Err(`no ${name}`);
+  }
+  return Ok(new Loud(name, n));
+}
+
+public class Loud {
+  public constructor(private name: string, public n: i64) {}
+
+  public destructor() {
+    console.log(`drop ${this.name}`);
+  }
+}

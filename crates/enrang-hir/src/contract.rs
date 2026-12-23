@@ -9,6 +9,8 @@
 
 use crate::ids::FieldIdx;
 use crate::path::ItemPath;
+use crate::tcx::Tcx;
+use crate::ty::{Ty, TyKind};
 
 /// The sources of a returned reference: none, or these parameters (sorted; index 0
 /// is `this` when there is a receiver).
@@ -65,9 +67,12 @@ pub enum Perm {
 
 /// One per borrowing class and borrowing tuple type, inferred with the contracts
 /// (A:314-320).
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ClassContract {
     pub writes_through_fields: bool,
+    /// For the diagnostic, the method that sets the flag when no body writes
+    /// through a reference field: it returns a part of one as a writable reference.
+    pub handed_by: Option<ItemPath>,
 }
 
 /// Whether a returned reference may be written (A:329): `ReadOnly` carries the
@@ -112,4 +117,70 @@ pub enum Reason {
     AliasedParts,
     /// A constant literal view, which may point at a constant (S:964; M3 plan K3).
     ConstLiteral,
+}
+
+// ---------------------------------------------------------------------------------
+// What a contract's permissions are of.
+
+/// Whether a value of `ty` carries loans (A:1036).
+pub fn carrying(tcx: &Tcx, ty: Ty) -> bool {
+    tcx.is_slot_type(ty) && !tcx.is_value_type(ty)
+}
+
+/// The paths of `ty`'s reference parts: `[[]]` for a reference, each tuple part's
+/// index path for a tuple, a nullable's payload looked through, none for a class.
+pub fn ref_parts(tcx: &Tcx, ty: Ty) -> Vec<Vec<u32>> {
+    fn go(tcx: &Tcx, ty: Ty, path: &mut Vec<u32>, out: &mut Vec<Vec<u32>>) {
+        match tcx.kind(ty) {
+            TyKind::Nullable(t) => go(tcx, t, path, out),
+            TyKind::Ref(_) => out.push(path.clone()),
+            TyKind::Tuple(parts) => {
+                for (k, &p) in tcx.list(parts).iter().enumerate() {
+                    path.push(k as u32);
+                    go(tcx, p, path, out);
+                    path.pop();
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    go(tcx, ty, &mut Vec::new(), &mut out);
+    out
+}
+
+fn is_tuple(tcx: &Tcx, ty: Ty) -> bool {
+    match tcx.kind(ty) {
+        TyKind::Nullable(t) => is_tuple(tcx, t),
+        k => matches!(k, TyKind::Tuple(_)),
+    }
+}
+
+/// What each permission is of, in `perms` order: each `&` argument `(i, [])`,
+/// then each reference part `(i, path)` of each by-value borrowing tuple argument.
+pub fn perm_slots(tcx: &Tcx, tys: &[Ty]) -> Vec<(usize, Vec<u32>)> {
+    let mut out: Vec<(usize, Vec<u32>)> = (0..tys.len())
+        .filter(|&i| is_ref_arg(tcx, tys[i]))
+        .map(|i| (i, Vec::new()))
+        .collect();
+    for (i, &t) in tys.iter().enumerate() {
+        if is_tuple(tcx, t) && carrying(tcx, t) {
+            out.extend(ref_parts(tcx, t).into_iter().map(|p| (i, p)));
+        }
+    }
+    out
+}
+
+/// The permission of `&` argument `i`.
+pub fn perm_of(slots: &[(usize, Vec<u32>)], perms: &[Perm], i: usize) -> Option<Perm> {
+    let k = slots.iter().position(|(j, p)| *j == i && p.is_empty())?;
+    perms.get(k).copied()
+}
+
+/// A `&` argument: a reference or a nullable one.
+pub fn is_ref_arg(tcx: &Tcx, ty: Ty) -> bool {
+    match tcx.kind(ty) {
+        TyKind::Nullable(t) => matches!(tcx.kind(t), TyKind::Ref(_)),
+        k => matches!(k, TyKind::Ref(_)),
+    }
 }

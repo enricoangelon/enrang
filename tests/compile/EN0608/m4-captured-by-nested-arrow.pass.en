@@ -1,0 +1,26 @@
+// the same, each marked `let`
+let it = new Item([1]);
+let t: [i64, i64] = [1, 2];
+let n = 1;
+let outer = () => {
+  let inner = () => { it.n = 4; };
+  inner();
+  grow(&it.xs);
+};
+outer();
+more();
+f([1]);
+console.log(it.n, t);
+function more(): void {
+  let g = () => { t[1] = 7; };
+  g();
+}
+private function f(let xs: i64[]): void {
+  let g = () => { xs[0] = 1; };
+  g();
+}
+private function grow(xs: &i64[]): void { xs.push(1); }
+private class Item {
+  public n: i64 = 0;
+  public constructor(public xs: i64[]) {}
+}

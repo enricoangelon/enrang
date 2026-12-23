@@ -1,0 +1,5 @@
+//! stdout: 3 7
+function sum(p: Point = new Point(1, 2)): i32 { return p.x + p.y; }
+console.log(sum(), sum(new Point(3, 4)));
+
+private class Point { public constructor(public x: i32, public y: i32) {} }

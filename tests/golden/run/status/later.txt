@@ -1,0 +1,6 @@
+$ enrang run --vm later.en
+[exit 1]
+[stdout]
+[stderr]
+error: not supported yet: a reference to a `Pet` as a `&{ name: string }`, outside a function's parameter
+  --> later.en:2:34

@@ -1,0 +1,5 @@
+test("reads a neighbour", () => {}, { allow: ["read:../secret"] });
+
+test("reads the home of someone", () => {}, { allow: ["read:/home/someone"] });
+
+test("reads anything", () => {}, { allow: ["read:"] });

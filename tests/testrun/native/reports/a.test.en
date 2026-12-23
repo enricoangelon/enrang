@@ -1,0 +1,21 @@
+import { mem } from "core";
+import { os } from "os";
+
+test("a value", () => { expect([1, 2]).toBe([1, 3]); });
+test("a panic", () => { inner(&[]); });
+test("a wild pointer", () => {
+  const p = 16 as usize as *i32;
+  unsafe { console.log(*p); }
+});
+test("an end of its own", () => { os.exit(0); });
+test("a leak", () => {
+  const xs = new Box([1, 2, 3]);
+  mem.forget(xs);
+});
+test("fine", () => {
+  console.log("not shown");
+  expect(2 + 2).toBe(4);
+});
+test.each("one of two", () => [1, 2], (n: &int) => { expect(*n).toBe(1); });
+
+private function inner(xs: &i32[]): i32 { return xs[0]; }

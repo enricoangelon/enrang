@@ -1,0 +1,200 @@
+// SPEC 8.4, what `core` and `alloc` ask of this layer (`core/sys`), and the start of a program: `os/linux_x64/rt`.
+import { FreeListHeap, __allocGrowing } from "../../alloc/heap";
+import { Console } from "../../core/fmt";
+import { __rt_start } from "../../core/mem";
+import { __part } from "../../core/string";
+import { __os_exit } from "../../core/sys";
+import { TraceMap, __TraceTable, __report } from "../../core/trace";
+
+private const READ: usize = 0;
+private const WRITE: usize = 1;
+private const MMAP: usize = 9;
+private const EXIT_GROUP: usize = 231;
+
+// The system's error for a call that a signal broke off (`EINTR`).
+private const INTERRUPTED: isize = -4;
+
+/// What the system answers, an error `e` as `-e`.
+private unsafe function __syscall(
+  call: usize,
+  a: usize,
+  b: usize,
+  c: usize,
+  d: usize,
+  e: usize,
+  f: usize,
+): isize {
+  let result: isize;
+  asm(`syscall`, {
+    in: { rax: call, rdi: a, rsi: b, rdx: c, r10: d, r8: e, r9: f },
+    out: { rax: result },
+    clobbers: ["rcx", "r11"],
+  });
+  return result;
+}
+
+private unsafe function __syscall3(call: usize, a: usize, b: usize, c: usize): isize {
+  return __syscall(call, a, b, c, 0, 0, 0);
+}
+
+// Where a program starts and ends.
+
+/// The first stack pointer: the number of arguments, their addresses, 0, the variables' addresses, 0.
+private unsafe let stack: *usize;
+
+private unsafe let map: TraceMap;
+
+private unsafe let panicking: bool;
+
+/// Whether this program is a test, whose runner listens at `REPORTS`.
+private unsafe let testing: bool;
+
+// Where a program tells how it went to whoever runs it to learn that: its standard input, then a socket (TESTING 5).
+private const REPORTS: i32 = 0;
+
+/// What `_start` calls, with where the code and its trace are; `table` is null in a program with no trace. With `counts`
+/// the program tells at the end what it allocated (`--alloc-stats`).
+@lang("os_start") private unsafe function __os_start(
+  sp: *usize,
+  table: *__TraceTable,
+  code: usize,
+  counts: bool,
+): never {
+  stack = sp;
+  map = new TraceMap { table, code, top: sp as usize };
+  counting = counts;
+  __os_exit(__rt_start());
+}
+
+private unsafe function __end(status: i32): never {
+  if (counting) { __sendCounts(); }
+  __syscall3(EXIT_GROUP, status as usize, 0, 0);
+  unreachable();
+}
+
+/// Ends the program with the report of a panic (SPEC 9.1).
+@lang("os_panic") private unsafe function __os_panic(p: *u8, n: usize): never {
+  // A panic while another is told says nothing more.
+  if (!panicking) {
+    panicking = true;
+    let frame: usize;
+    asm(`mov rax, rbp`, { out: { rax: frame } });
+    let out = Console.begin(testing ? REPORTS : 2);
+    let f = out.formatter();
+    __report(&map, frame, __part(p, n), &f);
+    out.end();
+  }
+  __os_exit(101);
+}
+
+/// The text at place `i` of the first stack, null at the end of the arguments and of the variables.
+private unsafe function __stackText(i: usize): *u8 { return *stack.add(i as isize) as *u8; }
+
+/// The bytes before the zero that ends a text of the system's.
+private unsafe function __textLength(p: *u8): usize {
+  let n: isize = 0;
+  while (*p.add(n) != 0) { n++; }
+  return n as usize;
+}
+
+/// Which test to run (0) and which case of it (1), as the runner's arguments say.
+@lang("os_test_pick") private function __os_testPick(which: isize): isize {
+  unsafe {
+    testing = true;
+    const text = __stackText(which as usize + 2);
+    let n: isize = 0;
+    for (let i: isize = 0; *text.add(i) != 0; i++) { n = 10 * n + (*text.add(i) - 48) as isize; }
+    return n;
+  }
+}
+
+@lang("os_test_frame") private unsafe function __os_testFrame(p: *u8, n: usize): void {
+  __os_write(REPORTS, p, n);
+}
+
+// Streams.
+
+/// Writes all of it, unless the system refuses.
+@lang("os_write") private unsafe function __os_write(fd: i32, p: *u8, n: usize): isize {
+  let done: usize = 0;
+  while (done < n) {
+    const r = __syscall3(WRITE, fd as usize, p as usize + done, n - done);
+    if (r > 0) {
+      done += r as usize;
+    } else if (r != INTERRUPTED) {
+      return r;
+    }
+  }
+  return n as isize;
+}
+
+/// Reads at most `n` bytes into `p`: how many, zero at the end, or a negative code.
+private unsafe function __read(fd: i32, p: *u8, n: usize): isize {
+  while (true) {
+    const r = __syscall3(READ, fd as usize, p as usize, n);
+    if (r != INTERRUPTED) { return r; }
+  }
+}
+
+/// Adds everything left in `fd` to `bytes`; a negative code when a read fails.
+private unsafe function __readAll(fd: i32, let bytes: &u8[]): isize {
+  while (true) {
+    bytes.reserve(4096);
+    const n = __read(fd, bytes.ptr.add(bytes.length()), 4096);
+    if (n <= 0) { return n; }
+    bytes.len += n as usize;
+  }
+}
+
+// Memory.
+
+private unsafe let heap: FreeListHeap;
+
+/// Whether to count what is allocated.
+private unsafe let counting: bool;
+
+private unsafe let allocations: u64;
+
+private unsafe let liveBlocks: u64;
+
+private unsafe let liveBytes: u64;
+
+/// New memory of the system's, all zero, or null.
+private unsafe function __map(bytes: usize): *u8 {
+  // Readable and writable, private, of no file.
+  const r = __syscall(MMAP, 0, bytes, 3, 0x22, usize.MAX, 0);
+  return r < 0 && r > -4096 ? ptr.null<u8>() : r.wrap<usize>() as *u8;
+}
+
+@lang("os_alloc") private unsafe function __os_alloc(size: usize, align: usize): *u8 {
+  const p = __allocGrowing(&heap as *FreeListHeap, size, align, __map);
+  if (counting && !p.isNull()) {
+    allocations++;
+    liveBlocks++;
+    liveBytes += size as u64;
+  }
+  return p;
+}
+
+@lang("os_dealloc") private unsafe function __os_dealloc(p: *u8, size: usize, align: usize): void {
+  if (counting) {
+    liveBlocks--;
+    liveBytes -= size as u64;
+  }
+  heap.dealloc(p, size, align);
+}
+
+/// One frame of kind 5: how many allocations there were, then the blocks and the bytes never given back.
+private unsafe function __sendCounts(): void {
+  let bytes: u8[37] = [0; 37];
+  bytes[0] = 0x1E;
+  bytes[1] = 0x45;
+  bytes[2] = 0x4E;
+  bytes[3] = 5;
+  bytes[4] = 29;
+  const at = bytes.asPtr();
+  (at.add(13) as *u64).writeUnaligned(allocations);
+  (at.add(21) as *u64).writeUnaligned(liveBlocks);
+  (at.add(29) as *u64).writeUnaligned(liveBytes);
+  __os_testFrame(at, 37);
+}

@@ -1,33 +1,186 @@
-// SPEC 8.3, `T[]`: `alloc/array`. Signatures with explicit marks; bodies arrive at M4 (ARCHITECTURE 10).
+// SPEC 8.3, `T[]`: `alloc/array`.
+import { __indexPanic } from "../core/panic";
+import { __clampIndex } from "../core/slice";
+import { __regrow, __rt_dealloc } from "./heap";
+
 // `T[]` is this class's only spelling. It declares `slice`, `get` and `last` with their marks (ARCHITECTURE 10)
 // and reaches every other member of `Slice<T>` through C18.
 @lang("array") public final class Array<T> {
   private ptr: *T;
   private len: usize;
   private cap: usize;
-  public static withCapacity(n: isize): T[];
-  public length(): isize;
-  public capacity(): isize;
-  public isEmpty(): bool;
-  @mustUse public const slice(a: isize, b?: isize): &Slice<T>;
-  public get(i: isize): &T | null;
-  public last(): &T | null;
-  @lang("array_push") public let push(x: T): void;
-  public let pop(): T | null;
-  public let insert(i: isize, x: T): void;
-  public let remove(i: isize): T;
-  public let swapRemove(i: isize): T;
-  public let clear(): void;
-  public let truncate(n: isize): void;
-  public let extend(o: T[]): void;
-  @lang("array_extend_cloned") public let extendCloned(o: &Slice<T>): void where T extends Clone;
-  public let reserve(n: isize): void;
-  public clone(): T[] where T extends Clone;
+
+  public static withCapacity(n: isize): T[] {
+    let a: T[] = [];
+    a.reserve(n);
+    return a;
+  }
+
+  @mustUse public length(): isize { return this.len as isize; }
+
+  /// How many elements fit before the array moves to a larger buffer.
+  @mustUse public capacity(): isize { return sizeOf<T>() == 0 ? isize.MAX : this.cap as isize; }
+
+  @mustUse public isEmpty(): bool { return this.len == 0; }
+
+  @mustUse public const slice(a: isize, b?: isize): &Slice<T> {
+    const start = __clampIndex(a, this.length());
+    const end = b == null ? this.length() : __clampIndex(b, this.length());
+    unsafe { return Slice<T>.fromRaw(this.ptr.add(start), end > start ? end - start : 0); }
+  }
+
+  public get(i: isize): &T | null { return i < 0 || i >= this.length() ? null : &this[i]; }
+
+  public last(): &T | null { return this.get(this.length() - 1); }
+
+  @lang("array_push") public let push(x: T): void {
+    this.room(1);
+    unsafe { this.ptr.add(this.length()).write(x); }
+    this.len++;
+  }
+
+  public let pop(): T | null {
+    if (this.len == 0) { return null; }
+    this.len--;
+    unsafe { return this.ptr.add(this.length()).read(); }
+  }
+
+  public let insert(i: isize, x: T): void {
+    if (i < 0 || i > this.length()) { __indexPanic(i.wrap<u64>(), true, this.length()); }
+    this.room(1);
+    unsafe {
+      const p = this.ptr.add(i);
+      mem.copyOverlapping(p.add(1), p, this.len - i as usize);
+      p.write(x);
+    }
+    this.len++;
+  }
+
+  public let remove(i: isize): T {
+    if (i < 0 || i >= this.length()) { __indexPanic(i.wrap<u64>(), true, this.length()); }
+    this.len--;
+    unsafe {
+      const p = this.ptr.add(i);
+      const x = p.read();
+      mem.copyOverlapping(p, p.add(1), this.len - i as usize);
+      return x;
+    }
+  }
+
+  /// Takes element `i` out and puts the last one in its place.
+  public let swapRemove(i: isize): T {
+    if (i < 0 || i >= this.length()) { __indexPanic(i.wrap<u64>(), true, this.length()); }
+    this.len--;
+    unsafe {
+      const p = this.ptr.add(i);
+      const x = p.read();
+      mem.copyOverlapping(p, this.ptr.add(this.length()), 1);
+      return x;
+    }
+  }
+
+  public let clear(): void { this.truncate(0); }
+
+  /// Keeps the first `n` elements, or all of them when there are fewer.
+  public let truncate(n: isize): void {
+    while (this.length() > n.max(0)) { this.pop(); }
+  }
+
+  public let extend(let o: T[]): void {
+    this.room(o.len);
+    unsafe { mem.copy(this.ptr.add(this.length()), o.ptr, o.len); }
+    this.len += o.len;
+    // Its elements have moved here, so only its buffer is left to give back.
+    o.len = 0;
+  }
+
+  @lang("array_extend_cloned") public let extendCloned(o: &Slice<T>): void where T extends Clone {
+    this.room(o.length() as usize);
+    for (const x of o) { this.push(x.clone()); }
+  }
+
+  /// Makes room for `n` more elements.
+  public let reserve(n: isize): void {
+    if (n > 0) { this.room(n as usize); }
+  }
+
+  @mustUse public clone(): T[] where T extends Clone {
+    let a: T[] = [];
+    a.extendCloned(this);
+    return a;
+  }
+
+  private let room(more: usize): void {
+    if (more > isize.MAX as usize - this.len) { panic("capacity overflow"); }
+    const need = this.len + more;
+    if (need <= this.cap) { return; }
+    if (sizeOf<T>() == 0) {
+      // Elements of no size need no buffer: any place that is not null does.
+      this.ptr = alignOf<T>() as *T;
+      this.cap = usize.MAX;
+      return;
+    }
+    const cap = need
+      .max(this.cap.saturatingMul(2).min(isize.MAX as usize / sizeOf<T>()))
+      .max(sizeOf<T>() > 1024 ? 1 : 4);
+    unsafe { this.ptr = __regrow(this.ptr, this.len, this.cap, cap); }
+    this.cap = cap;
+  }
 }
 
 // On `T[]` and on `&Slice<T>` alike (SPEC 8.3).
 extend<T> Slice<T> {
-  public map<U>(f: (x: &T) => U): U[];
-  public filter(f: (x: &T) => bool): T[] where T extends Clone;
-  public join(sep: &string): string;
+  @mustUse public map<U>(f: (x: &T) => U): U[] {
+    let out = U[].withCapacity(this.length());
+    for (const x of this) { out.push(f(x)); }
+    return out;
+  }
+
+  @mustUse public filter(f: (x: &T) => bool): T[] where T extends Clone {
+    let out: T[] = [];
+    for (const x of this) {
+      if (f(x)) { out.push(x.clone()); }
+    }
+    return out;
+  }
+
+  @mustUse public join(sep: &string): string {
+    let out = "";
+    for (let i: isize = 0; i < this.length(); i++) {
+      if (i > 0) { out += sep; }
+      out += `${this[i]}`;
+    }
+    return out;
+  }
+}
+
+/// The elements of an array that a loop takes by value, in their order.
+@lang("array_into_iter") private final class ArrayIntoIter<T> {
+  private ptr: *T;
+  private at: usize;
+  private len: usize;
+  private cap: usize;
+
+  public static from(a: T[]): ArrayIntoIter<T> {
+    const iter = new ArrayIntoIter<T> { ptr: a.ptr, at: 0, len: a.len, cap: a.cap };
+    mem.forget(a);
+    return iter;
+  }
+
+  public let next(): T | null {
+    if (this.at == this.len) { return null; }
+    const i = this.at as isize;
+    this.at++;
+    unsafe { return this.ptr.add(i).read(); }
+  }
+
+  public destructor() {
+    while (this.at < this.len) {
+      this.len--;
+      unsafe { dispose(this.ptr.add(this.len as isize).read()); }
+    }
+    if (this.cap != 0 && sizeOf<T>() != 0) {
+      unsafe { __rt_dealloc(this.ptr as *u8, this.cap * sizeOf<T>(), alignOf<T>()); }
+    }
+  }
 }

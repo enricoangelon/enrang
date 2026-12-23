@@ -1,0 +1,45 @@
+$ enrang check tests/compile/EN0308/library.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0308]: `room` is private to the library
+ --> tests/compile/EN0308/library.fail.en:2:4
+  |
+2 | xs.room(8); //~ EN0308 "`room` is private to the library"
+  |    ^^^^ only the library can use it
+  |
+  = explain: run `enrang explain EN0308`
+
+error[EN0308]: `__room` is private to the library
+ --> tests/compile/EN0308/library.fail.en:4:3
+  |
+4 | s.__room(8); //~ EN0308 "`__room` is private to the library"
+  |   ^^^^^^ only the library can use it
+  |
+  = explain: run `enrang explain EN0308`
+
+error[EN0308]: `splits` is private to the library
+ --> tests/compile/EN0308/library.fail.en:5:17
+  |
+5 | console.log("a".splits(0)); //~ EN0308 "`splits` is private to the library"
+  |                 ^^^^^^ only the library can use it
+  |
+  = explain: run `enrang explain EN0308`
+
+error[EN0308]: `wide` is private to the library
+ --> tests/compile/EN0308/library.fail.en:6:19
+  |
+6 | console.log((2.5).wide()); //~ EN0308 "`wide` is private to the library"
+  |                   ^^^^ only the library can use it
+  |
+  = explain: run `enrang explain EN0308`
+
+error[EN0308]: `wide` is private to the library
+ --> tests/compile/EN0308/library.fail.en:8:15
+  |
+8 | console.log(x.wide()); //~ EN0308 "`wide` is private to the library"
+  |               ^^^^ only the library can use it
+  |
+  = explain: run `enrang explain EN0308`
+
+error: aborting due to 5 previous errors

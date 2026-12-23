@@ -1,3 +1,4 @@
+//! stdout: [0, 0, 0, 0, 7, 7, 7, 7] [5, 5, 5, 1] 28
 let sector: u8[8] = [0; 8];
 let list: u8[] = [1, 2, 3];
 fill(sector.slice(4, 8), 7);

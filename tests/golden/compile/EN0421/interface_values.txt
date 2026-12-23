@@ -1,0 +1,41 @@
+$ enrang check tests/compile/EN0421/interface_values.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0421]: `==` can't compare two `Shape` values
+ --> tests/compile/EN0421/interface_values.fail.en:4:13
+  |
+4 | console.log(p == p); //~ EN0421 "`==` can't compare two `Shape` values"
+  |             ^^^^^^ nothing says that both are of one class
+  |
+help: take both as one type, as `<T extends Eq>(a: &T, b: &T)` does
+  = explain: run `enrang explain EN0421`
+
+error[EN0421]: `==` can't compare two `&Shape | null` values
+ --> tests/compile/EN0421/interface_values.fail.en:5:13
+  |
+5 | console.log(q == q); //~ EN0421
+  |             ^^^^^^ nothing says that both are of one class
+  |
+help: take both as one type, as `<T extends Eq>(a: &T, b: &T)` does
+  = explain: run `enrang explain EN0421`
+
+error[EN0421]: `==` can't compare two `Shape` values
+ --> tests/compile/EN0421/interface_values.fail.en:8:48
+  |
+8 | private function one(a: &Shape): bool { return a == a; } //~ EN0421
+  |                                                ^^^^^^ nothing says that both are of one class
+  |
+help: take both as one type, as `<T extends Eq>(a: &T, b: &T)` does
+  = explain: run `enrang explain EN0421`
+
+error[EN0421]: `==` can't compare two `Shape` values
+  --> tests/compile/EN0421/interface_values.fail.en:10:59
+   |
+10 | private function two(a: &Shape, b: &Shape): bool { return a != b; } //~ EN0421
+   |                                                           ^^^^^^ nothing says that both are of one class
+   |
+help: take both as one type, as `<T extends Eq>(a: &T, b: &T)` does
+   = explain: run `enrang explain EN0421`
+
+error: aborting due to 4 previous errors

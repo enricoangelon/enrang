@@ -1,0 +1,14 @@
+$ enrang check tests/compile/EN0410/only_null.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0410]: cannot infer the type of `null`
+ --> tests/compile/EN0410/only_null.fail.en:2:40
+  |
+2 | const name = both ? "ann".toString() : null; //~ EN0410
+  |                                        ^^^^ nothing here decides its type
+  |
+help: say what it may be besides `null`, as in `const name: string | null = null;`
+  = explain: run `enrang explain EN0410`
+
+error: aborting due to 1 previous error

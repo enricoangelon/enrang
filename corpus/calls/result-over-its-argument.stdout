@@ -1,0 +1,9 @@
+Vec { x: 3, y: 1, z: 2 }
+Vec { x: 1, y: 2, z: 3 }
+Vec { x: 3, y: 5, z: 4 }
+Vec { x: 8, y: 6, z: 10 }
+Pair { a: Vec { x: 9, y: 32, z: 6 }, b: Vec { x: 9, y: 8, z: 7 }, n: 4 }
+Pair { a: Vec { x: 7, y: 9, z: 8 }, b: Vec { x: 9, y: 32, z: 6 }, n: -4 }
+Pair { a: Vec { x: 9, y: 32, z: 6 }, b: Vec { x: 7, y: 9, z: 8 }, n: -12 }
+[Vec { x: 40, y: 12, z: 19 }, Vec { x: 7, y: 9, z: 8 }, Vec { x: 6, y: 10, z: 8 }]
+[1, 2, 3]

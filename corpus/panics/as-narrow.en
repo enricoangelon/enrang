@@ -1,0 +1,3 @@
+//! panic: "conversion out of range: 300 as u8" at 3:24
+const x = 300;
+console.log(255 as u8, x as u8);

@@ -1,3 +1,4 @@
+//! stdout: 66\n8\n8
 onKey(66, k => console.log(k));
 console.log(widthOr(null));
 const o = new Opts {};

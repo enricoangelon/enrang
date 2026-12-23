@@ -1,0 +1,17 @@
+let head: Box<Node> | null = new Box(new Node("a", null));
+if (head != null && head.next != null) {
+  const v = head.next.v; //~ EN0605 "cannot move out of `head.next.v`"
+  console.log(v);
+}
+if (head != null && head.next != null) {
+  const { v } = *head.next; //~ EN0605 "cannot move out of `*head.next`"
+  console.log(v);
+}
+if (head != null) {
+  const rest = head.next; //~ EN0605 "cannot move out of `head.next`"
+  console.log(rest);
+}
+
+private class Node {
+  public constructor(public v: string, public next: Box<Node> | null) {}
+}

@@ -1,0 +1,4 @@
+//! panic: "index 5 is out of bounds for length 3" at 4:1
+let xs = [1, 2, 3];
+const at = xs.length() + 2;
+xs[at] = 9;

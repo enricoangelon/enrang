@@ -1,3 +1,4 @@
+//! stdout: ctor: ...\n...
 const d = new Dog();
 console.log(d.sound);
 

@@ -1,0 +1,12 @@
+//! stdout: true false true\ntrue false true\ntrue true\ntrue false
+// Integers of two types compare by their true values.
+const a: i32 = -1;
+const b: u32 = 4294967295;
+console.log(a < b, a == b, b > a);
+const c: u8 = 200;
+const d: i8 = -56;
+console.log(c > d, c == d, c != d);
+console.log(u64.MAX > i64.MIN, u64.MAX > i64.MAX);
+const xs = [1, 2, 3];
+const i: i32 = 3;
+console.log(i >= xs.length(), i > xs.length());

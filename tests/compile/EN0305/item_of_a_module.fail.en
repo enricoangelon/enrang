@@ -1,0 +1,1 @@
+import { IoError } from "os"; //~ EN0305 "`IoError` is neither an item nor a module of `os`"

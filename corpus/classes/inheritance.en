@@ -1,0 +1,53 @@
+//! stdout: file
+const d = new Dog("Rex", 3);
+console.log(d.describe());
+console.log(d.speak(), d.legs(), d.name);
+const p = new Puppy("Bit");
+console.log(p.describe());
+introduce(&d);
+introduce(&p);
+introduce(&new Animal("Some"));
+
+private function introduce(a: &Animal): void {
+  console.log(`${a.name}: ${a.speak()} (${a.describe()})`);
+}
+
+public class Animal {
+  public constructor(public name: string) {}
+
+  public speak(): string {
+    return "...";
+  }
+
+  public legs(): i64 {
+    return 4;
+  }
+
+  public describe(): string {
+    return `${this.name} says ${this.speak()}`;
+  }
+}
+
+public class Dog extends Animal {
+  public constructor(name: string, protected age: i64) {
+    super(name);
+  }
+
+  public override speak(): string {
+    return "woof";
+  }
+
+  public override describe(): string {
+    return `${super.describe()} at ${this.age}`;
+  }
+}
+
+public final class Puppy extends Dog {
+  public constructor(name: string) {
+    super(name, 0);
+  }
+
+  public override speak(): string {
+    return `${super.speak()}!`;
+  }
+}

@@ -1,0 +1,21 @@
+//! stdout: file
+const i8Values: i8[] = [-128, -1, 127];
+for (const x of &i8Values) {
+  console.log(x.wrap<i8>(), x.wrap<u8>(), x.wrap<i16>(), x.wrap<u16>());
+  console.log(x.wrap<i32>(), x.wrap<u32>(), x.wrap<i64>(), x.wrap<u64>());
+}
+const u8Values: u8[] = [128, 255, 85];
+for (const x of &u8Values) {
+  console.log(x.wrap<i8>(), x.wrap<u8>(), x.wrap<i16>(), x.wrap<u16>());
+  console.log(x.wrap<i32>(), x.wrap<u32>(), x.wrap<i64>(), x.wrap<u64>());
+}
+const i16Values: i16[] = [-32768, -1, 32767];
+for (const x of &i16Values) {
+  console.log(x.wrap<i8>(), x.wrap<u8>(), x.wrap<i16>(), x.wrap<u16>());
+  console.log(x.wrap<i32>(), x.wrap<u32>(), x.wrap<i64>(), x.wrap<u64>());
+}
+const u16Values: u16[] = [32768, 65535, 21845];
+for (const x of &u16Values) {
+  console.log(x.wrap<i8>(), x.wrap<u8>(), x.wrap<i16>(), x.wrap<u16>());
+  console.log(x.wrap<i32>(), x.wrap<u32>(), x.wrap<i64>(), x.wrap<u64>());
+}

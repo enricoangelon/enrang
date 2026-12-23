@@ -1,6 +1,9 @@
 //! Overloads (plan d.9; SPEC 4.14 S:829; A:888; owner 4A).
 //!
-//! A candidate matches a call when it takes that many arguments and every argument
+//! When only one candidate takes that many arguments it is the one, typed like a
+//! function with no overloads, so `Ok(null)` reads the type its context expects and
+//! a wrong argument reports its own error. Otherwise
+//! a candidate matches a call when it takes that many arguments and every argument
 //! fits its parameter as it is or through a chain of d.7, never a numeric
 //! conversion: each candidate's call is typed in a probe, from its arguments alone,
 //! and a number literal must keep its default type (`int`, `f64`), so with
@@ -28,7 +31,9 @@ use std::collections::BTreeMap;
 
 use enrang_base::{Span, Symbol};
 use enrang_diag::{Code, Diagnostic};
-use enrang_hir::{DefId, DefKind, ExprKind, ItemPath, ModulePath, ParamId, Receiver, Ty, TyKind};
+use enrang_hir::{
+    DefId, DefKind, ExprKind, FnSig, ItemPath, ModulePath, ParamId, Receiver, Ty, TyKind,
+};
 
 use crate::cx::Sema;
 use crate::typeck::call::CallSite;
@@ -44,9 +49,22 @@ struct Match {
     chain: bool,
 }
 
+/// Whether a function of signature `sig` may be called with `n` arguments.
+fn takes(sig: &FnSig, n: usize) -> bool {
+    (sig.required_params()..=sig.params.len()).contains(&n)
+}
+
 impl FnCtxt<'_, '_> {
     /// The overload of `cands` that `call` runs (S:829); `None` after EN0451.
     pub(crate) fn select_overload(&mut self, cands: &[DefId], call: &CallSite) -> Option<DefId> {
+        let takes = |&def: &DefId| {
+            let sig = self.sema.tcx.sig_opt(def);
+            sig.is_some_and(|sig| takes(sig, call.args.len()))
+        };
+        let mut counted = cands.iter().copied().filter(takes);
+        if let (Some(one), None) = (counted.next(), counted.next()) {
+            return Some(one);
+        }
         let span = call.expr.span;
         let mut errors = Vec::new();
         let mut matches = self.matching(cands, call, true, &mut errors);
@@ -87,7 +105,7 @@ impl FnCtxt<'_, '_> {
         // type parameters, the first stands for all.
         if call
             .at
-            .is_some_and(|at| matches!(self.sema.tcx.kind(self.shallow(at)), TyKind::Param(_)))
+            .is_some_and(|at| matches!(self.kind(at), TyKind::Param(_)))
             && self.one_signature(&tied)
         {
             return Some(tied[0]);
@@ -132,8 +150,7 @@ impl FnCtxt<'_, '_> {
             let Some(sig) = self.sema.tcx.sig_opt(def) else {
                 continue;
             };
-            let required = sig.required_params();
-            if call.args.len() < required || call.args.len() > sig.params.len() {
+            if !takes(sig, call.args.len()) {
                 continue;
             }
             let p = self.probe();
@@ -226,14 +243,23 @@ impl FnCtxt<'_, '_> {
         }
     }
 
-    /// Whether `def` has type parameters written on itself.
+    /// Whether `def` is generic: it, or any generic it is nested in — its
+    /// `extend`'s or class's — states a written type parameter. `abs(): I` on
+    /// `extend<I extends __Int> I` is generic because `I` is written on the extend
+    /// even though the member states none, so a concrete `extend i32 { abs }` wins
+    /// the overload rather than tying with it (EN0451).
     fn written_generic(&self, def: DefId) -> bool {
         let tcx = &*self.sema.tcx;
         tcx.sig_opt(def).is_some_and(|sig| {
-            tcx.generics(sig.generics)
-                .params
-                .iter()
-                .any(|&p| tcx.param(p).implicit.is_none())
+            let mut g = Some(sig.generics);
+            while let Some(gid) = g {
+                let gd = tcx.generics(gid);
+                if gd.params.iter().any(|&p| tcx.param(p).implicit.is_none()) {
+                    return true;
+                }
+                g = gd.parent;
+            }
+            false
         })
     }
 

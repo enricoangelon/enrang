@@ -1,0 +1,1 @@
+enrang test --ci --bail --jobs=1 => 1

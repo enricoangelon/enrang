@@ -1,0 +1,39 @@
+$ enrang check --target=i386-linux tests/compile/EN0917/64-bit-registers.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0917]: `rax` is a register of 64-bit code
+ --> tests/compile/EN0917/64-bit-registers.fail.en:3:12
+  |
+3 |   asm(`mov rax, 1`); //~ EN0917 "`rax` is a register of 64-bit code"
+  |            ^^^ this is 32-bit code
+  |
+help: its low half is `eax`
+  = explain: run `enrang explain EN0917`
+
+error[EN0917]: `sil` is a register of 64-bit code
+ --> tests/compile/EN0917/64-bit-registers.fail.en:4:12
+  |
+4 |   asm(`mov sil, 1`); //~ EN0917 "`sil`"
+  |            ^^^ this is 32-bit code
+  |
+help: its low half is `esi`
+  = explain: run `enrang explain EN0917`
+
+error[EN0917]: `r8d` is a register of 64-bit code
+ --> tests/compile/EN0917/64-bit-registers.fail.en:5:22
+  |
+5 |   asm(`nop`, { in: { r8d: x } }); //~ EN0917 "`r8d`"
+  |                      ^^^ this is 32-bit code
+  |
+  = explain: run `enrang explain EN0917`
+
+error[EN0917]: `xmm9` is a register of 64-bit code
+ --> tests/compile/EN0917/64-bit-registers.fail.en:6:27
+  |
+6 |   asm(`nop`, { clobbers: ["xmm9"] }); //~ EN0917 "`xmm9`"
+  |                           ^^^^^^ this is 32-bit code
+  |
+  = explain: run `enrang explain EN0917`
+
+error: aborting due to 4 previous errors

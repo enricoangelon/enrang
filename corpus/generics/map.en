@@ -1,0 +1,53 @@
+//! stdout: 37 41 null 2\n42 null 1\nTable { entries: [Entry { key: 'Ada', value: 37 }] }
+let ages = new Table<string, i64>();
+ages.set("Ada", 36);
+ages.set("Bob", 41);
+ages.set("Ada", 37);
+console.log(ages.get(&"Ada"), ages.get(&"Bob"), ages.get(&"Eve"), ages.size());
+const bob = ages.get(&"Bob");
+if (bob != null) {
+  *bob += 1;
+}
+console.log(ages.remove(&"Bob"), ages.remove(&"Bob"), ages.size());
+console.log(ages);
+
+public final class Entry<K, V> {
+  public key: K;
+  public value: V;
+}
+
+public final class Table<K extends Eq, V> {
+  private entries: Entry<K, V>[] = [];
+
+  public constructor() {}
+
+  public set(key: K, value: V): void {
+    const at = this.find(&key);
+    if (at >= 0) {
+      this.entries[at].value = value;
+    } else {
+      this.entries.push(new Entry { key, value });
+    }
+  }
+
+  public get(key: &K): &V | null {
+    const at = this.find(key);
+    return at < 0 ? null : &this.entries[at].value;
+  }
+
+  public remove(key: &K): V | null {
+    const at = this.find(key);
+    if (at < 0) {
+      return null;
+    }
+    return this.entries.swapRemove(at).value;
+  }
+
+  public size(): isize {
+    return this.entries.length();
+  }
+
+  private find(key: &K): isize {
+    return this.entries.findIndex(e => e.key.equals(key));
+  }
+}

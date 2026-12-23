@@ -1,0 +1,54 @@
+//! cells: lx64
+//! stdout: 5050 12 120
+unsafe { console.log(sum(100), length("hello, world"), factorial(5)); }
+
+private unsafe function sum(n: u32): u32 {
+  let r: u32;
+  asm(
+    `    xor eax, eax
+     next:
+         test ecx, ecx
+         jz done
+         add eax, ecx
+         dec ecx
+         jmp next
+     done:`,
+    { in: { ecx: n }, out: { eax: r }, clobbers: ["ecx"] },
+  );
+  return r;
+}
+
+// Bytes up to the end, one string instruction at a time.
+private unsafe function length(const s: &string): usize {
+  const start = s.asPtr();
+  let left: usize = s.length() as usize;
+  let end: usize;
+  asm(`again: lodsb; dec rcx; jnz again`, {
+    in: { rsi: start, rcx: left },
+    out: { rsi: end, rcx: left },
+    clobbers: ["al"],
+  });
+  return end - (start as usize);
+}
+
+// A call of its own, on the stack of the function around it.
+private unsafe function factorial(n: u64): u64 {
+  let r: u64;
+  asm(
+    `   mov eax, 1
+        call times
+        jmp out
+     times:
+        cmp rdi, 1
+        jbe end
+        push rdi
+        dec rdi
+        call times
+        pop rdi
+        imul rax, rdi
+     end: ret
+     out:`,
+    { in: { rdi: n }, out: { rax: r }, clobbers: ["rdi"] },
+  );
+  return r;
+}

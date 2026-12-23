@@ -1,3 +1,4 @@
+//! stdout: 1 1
 const k: i64[] = [1, 2];
 let p = new Pad(&k);
 const e = p.first();

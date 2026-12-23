@@ -1,0 +1,9 @@
+import { nth } from "./deep/nth";
+
+public class Bag {
+  private items: i32[] = [];
+
+  public put(x: i32): void { this.items.push(x); }
+
+  public at(i: isize): i32 { return nth(&this.items, i); }
+}

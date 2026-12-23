@@ -1,0 +1,20 @@
+//! vm: exit 14
+// Two shared borrows and the owner, read in any order.
+fn main() -> int {
+  let _1: int temp;
+  let _2: &int temp;
+  let _3: &int temp;
+  let _4: int temp;
+  let _5: int temp;
+  bb0: {
+    _1 = const 7: int;
+    _2 = &_1 [explicit];
+    _3 = &_1 [explicit];
+    _4 = copy *_2;
+    _5 = copy *_3;
+    _4 = copy _1;
+    _4 = copy *_2;
+    _0 = checked_add(copy _4, copy _5);
+    return;
+  }
+}

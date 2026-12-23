@@ -4,7 +4,7 @@
 use enrang_hir::{FloatTy, IntTy, Ty, TyKind};
 use enrang_target::DataLayout;
 
-use crate::{Layout, LayoutCx, LayoutError};
+use crate::{Layout, LayoutCx, LayoutError, StrForm};
 
 /// An integer: its width, aligned to itself, but `i64` and `u64` at the target's
 /// `i64` alignment (4 when `P == 4`) and `isize`, `usize` at `P`.
@@ -56,7 +56,11 @@ pub(crate) fn descriptor(dl: DataLayout) -> Layout {
 /// `&T[]` included, which always points at the whole array (S:1632).
 pub(crate) fn reference(cx: &LayoutCx<'_>, ty: Ty, inner: Ty) -> Result<Layout, LayoutError> {
     match cx.tcx.kind(inner) {
-        TyKind::Str => Err(LayoutError::DependsOnContracts { ty }),
+        TyKind::Str => match cx.forms.first() {
+            None => Err(LayoutError::DependsOnContracts { ty }),
+            Some(StrForm::Whole) => Ok(words(cx.dl, 1)),
+            Some(StrForm::Part | StrForm::Either) => Ok(words(cx.dl, 2)),
+        },
         TyKind::Slice(_) => Ok(words(cx.dl, 2)),
         TyKind::Param(_) | TyKind::Infer(_) => Err(LayoutError::Generic { ty }),
         TyKind::Error => Err(LayoutError::ErrorType { ty: inner }),

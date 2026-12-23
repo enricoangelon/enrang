@@ -1,0 +1,37 @@
+$ enrang check tests/compile/EN0601/m4-arrow-in-field-initialiser.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0601]: `s` was moved into `t`
+ --> tests/compile/EN0601/m4-arrow-in-field-initialiser.fail.en:8:12
+  |
+6 |     const t = s;
+  |               - `s` moves here
+7 |     console.log(t);
+8 |     return s; //~ EN0601 "`s` was moved into `t`"
+  |            ^ used here, after the move
+  |
+help: if `t` only needs to look at it, borrow it: `&s`
+help: to keep your own, take a copy: `s.clone()`
+  |
+6 |     const t = s.clone();
+  |                ++++++++
+  = explain: run `enrang explain EN0601`
+
+error[EN0601]: `s` was moved into `t`
+  --> tests/compile/EN0601/m4-arrow-in-field-initialiser.fail.en:16:12
+   |
+14 |     const t = s;
+   |               - `s` moves here
+15 |     console.log(t);
+16 |     return s; //~ EN0601 "`s` was moved into `t`"
+   |            ^ used here, after the move
+   |
+help: if `t` only needs to look at it, borrow it: `&s`
+help: to keep your own, take a copy: `s.clone()`
+   |
+14 |     const t = s.clone();
+   |                ++++++++
+   = explain: run `enrang explain EN0601`
+
+error: aborting due to 2 previous errors

@@ -1,0 +1,10 @@
+//! stdout: [1, 2, 2] 6
+let xs = [1, 2];
+const r = &xs[1];
+xs.push(*r);
+let n = 3;
+const m = &n;
+grow(*m, &n);
+console.log(xs, n);
+
+private function grow(by: i64, n: &i64): void { *n += by; }

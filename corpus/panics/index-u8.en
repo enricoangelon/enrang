@@ -1,0 +1,4 @@
+//! panic: "index 200 is out of bounds for length 3" at 4:13
+const xs = [1, 2, 3];
+const i: u8 = 200;
+console.log(xs[i as isize]);

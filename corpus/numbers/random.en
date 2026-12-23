@@ -1,0 +1,9 @@
+//! stdout: 33554433 5180492295206395165\n1126174793148417 12380297144915551517\n3659449627584515 13389498078930870103
+// xorshift64*, whose outputs for the seed 1 were computed apart from Enrang.
+let state: u64 = 1;
+for (let i = 0; i < 3; i++) {
+  state ^= state >> 12;
+  state ^= state << 25;
+  state ^= state >> 27;
+  console.log(state, state.wrappingMul(0x2545F4914F6CDD1D));
+}

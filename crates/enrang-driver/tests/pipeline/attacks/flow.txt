@@ -1,0 +1,548 @@
+=== fact kept over a call that only reads
+let s: string | null = "abc".toString();
+if (s != null) {
+  look(&s);
+  console.log(s.length());
+}
+
+private function look(s: &(string | null)): void { console.log(s == null); }
+--- exit 0
+false
+3
+
+=== fact on a field over a method that writes another field
+let h = new H("abc");
+h.run();
+
+private class H {
+  public v: string | null;
+  public n: i64 = 0;
+  public constructor(v: string) { this.v = v; }
+  public tick(): void { this.n += 1; }
+  public run(): void {
+    if (this.v != null) {
+      this.n += 1;
+      console.log(this.v.length(), this.n);
+    }
+  }
+}
+--- exit 0
+3 1
+
+=== fact on a nested path and its prefix replaced
+let o = new O(new H("abc"));
+if (o.h.v != null) {
+  o.h = new H(null);
+  console.log(o.h.v);
+}
+
+private class H {
+  public constructor(public v: string | null) {}
+}
+private class O {
+  public constructor(public h: H) {}
+}
+--- exit 0
+null
+
+=== fact through a reference replaced through another
+let o = new O(new H("abc"));
+swap(&o);
+
+private function swap(o: &O): void {
+  const h = &o.h;
+  if (h.v != null) {
+    h.v = null;
+    if (o.h.v == null) { console.log("gone"); }
+  }
+}
+private class H {
+  public constructor(public v: string | null) {}
+}
+private class O {
+  public constructor(public h: H) {}
+}
+--- exit 0
+gone
+
+=== loop that clears its own narrowed cursor
+let at: Box<N> | null = new Box(new N(1, new Box(new N(2, null))));
+while (at != null) {
+  console.log(at.v);
+  const n = at.unbox();
+  at = n.next;
+  if (at != null) { at.v += 10; }
+}
+
+private class N {
+  public constructor(public v: i64, public next: Box<N> | null) {}
+}
+--- exit 0
+1
+12
+
+=== cursor by reference through a list with a write at the end
+let head = new N(1, new Box(new N(2, null)));
+let cur = &head;
+while (cur.next != null) { cur = &*cur.next; }
+cur.next = new Box(new N(3, null));
+console.log(head);
+
+private class N {
+  public constructor(public v: i64, public next: Box<N> | null) {}
+}
+--- exit 0
+N { v: 1, next: N { v: 2, next: N { v: 3, next: null } } }
+
+=== cursor kept from before the write
+let head = new N(1, new Box(new N(2, null)));
+let cur = &head;
+while (cur.next != null) { cur = &*cur.next; }
+head.next = null;
+console.log(cur.v);
+
+private class N {
+  public constructor(public v: i64, public next: Box<N> | null) {}
+}
+--- EN0706@4
+
+=== narrowed subject freed inside its own arm by unbox
+let b: Box<string> | null = new Box("abc".repeat(3));
+if (b != null) {
+  const r = &*b;
+  const s = b.unbox();
+  console.log(s);
+  b = null;
+}
+console.log(b);
+--- exit 0
+abcabcabc
+null
+
+=== logical chain that narrows and moves
+let a: string | null = "abc".toString();
+const n = a != null && eat(a) > 2 ? 1 : 0;
+console.log(n);
+
+private function eat(s: string): isize { return s.length(); }
+--- exit 0
+1
+
+=== the same moved again after
+let a: string | null = "abc".toString();
+if (a != null && eat(a) > 2) { console.log(a); }
+
+private function eat(s: string): isize { return s.length(); }
+--- EN0601@2
+
+=== compound on a narrowed field
+let h = new H("abc");
+h.add();
+console.log(h.v);
+
+private class H {
+  public v: string | null;
+  public constructor(v: string) { this.v = v; }
+  public let add(): void {
+    if (this.v != null) { this.v += this.n(); }
+  }
+  public n(): string { return "x".repeat(20); }
+}
+--- exit 0
+abcxxxxxxxxxxxxxxxxxxxx
+
+=== two loops over one source one after another with a kept ref
+let xs = [new T("a"), new T("b")];
+let kept: &T | null = null;
+for (const x of &xs) {
+  if (kept == null) { kept = x; }
+}
+for (const x of &xs) { console.log(x.n, kept?.n); }
+xs.push(new T("c"));
+console.log(xs.length());
+
+private class T {
+  public constructor(public n: string) {}
+}
+--- exit 0
+a a
+b a
+3
+
+=== kept writer from an earlier turn and this turn's
+let xs = [new T("a"), new T("b"), new T("c")];
+let prev: &T | null = null;
+for (const x of &xs) {
+  if (prev != null) {
+    prev.n += x.n;
+    x.n += prev.n;
+  }
+  prev = x;
+}
+console.log(xs);
+
+private class T {
+  public constructor(public n: string) {}
+}
+--- exit 0
+[T { n: 'ab' }, T { n: 'babc' }, T { n: 'cbabc' }]
+
+=== kept writer into the next run
+let xs = [new T("a"), new T("b")];
+let prev: &T | null = null;
+for (const k of 0..2) {
+  for (const x of &xs) {
+    if (prev != null) { prev.n += x.n; }
+    prev = x;
+  }
+}
+console.log(xs);
+
+private class T {
+  public constructor(public n: string) {}
+}
+--- EN0707@4
+
+=== pairs of one loop returned
+let xs = [new T("a"), new T("b"), new T("c")];
+const p = ends(&xs);
+if (p != null) {
+  p[0].n += "!";
+  p[1].n += "?";
+}
+console.log(xs);
+
+private function ends(xs: &T[]): [&T, &T] | null {
+  let first: &T | null = null;
+  for (const x of xs) {
+    if (first == null) {
+      first = x;
+    } else if (x.n == "c") {
+      return [first, x];
+    }
+  }
+  return null;
+}
+private class T {
+  public constructor(public n: string) {}
+}
+--- exit 0
+[T { n: 'a!' }, T { n: 'b' }, T { n: 'c?' }]
+
+=== pair whose parts may be one element
+let xs = [new T("a"), new T("b"), new T("c")];
+const p = ends(&xs);
+if (p != null) {
+  p[0].n += "!";
+  p[1].n += "?";
+}
+console.log(xs);
+
+private function ends(xs: &T[]): [&T, &T] | null {
+  let first: &T | null = null;
+  for (const x of xs) {
+    if (first == null) { first = x; }
+    const f = first!;
+    if (x.n == "a") { return [f, x]; }
+  }
+  return null;
+}
+private class T {
+  public constructor(public n: string) {}
+}
+--- EN0616@4 EN0616@5
+
+=== loop that shrinks its view field in the body
+const xs = [1, 2, 3, 4];
+let v = new V(&xs);
+console.log(v.sum());
+
+private class V {
+  private s: &Slice<int>;
+  public constructor(s: &Slice<int>) { this.s = s; }
+  public sum(): int {
+    let t = 0;
+    for (const x of this.s) {
+      t += x;
+      this.s = this.s.slice(1);
+    }
+    return t;
+  }
+}
+--- EN0706@12
+
+=== loop that shrinks its view field between loops
+const xs = [1, 2, 3, 4];
+let v = new V(&xs);
+console.log(v.sum());
+
+private class V {
+  private s: &Slice<int>;
+  public constructor(s: &Slice<int>) { this.s = s; }
+  public sum(): int {
+    let t = 0;
+    while (!this.s.isEmpty()) {
+      for (const x of this.s) { t += x; }
+      this.s = this.s.slice(1);
+    }
+    return t;
+  }
+}
+--- exit 0
+30
+
+=== spread into itself and over a view of itself
+let xs = ["a".repeat(3), "b".repeat(3)];
+xs = [...xs, ...xs.slice(1), ...xs];
+console.log(xs);
+--- exit 0
+['aaa', 'bbb', 'bbb', 'aaa', 'bbb']
+
+=== spread argument that reads what an earlier element moved
+let s = "a".repeat(3);
+let xs = ["b".repeat(3)];
+const ys = [s, ...xs, ...xs.slice(0, 1), xs[0].clone()];
+xs.clear();
+console.log(ys, xs);
+--- exit 0
+['aaa', 'bbb', 'bbb', 'bbb'] []
+
+=== destructured parts written both
+let p = new P("a".repeat(2), "b".repeat(2));
+const { a, b } = &p;
+*a += *b;
+*b += *a;
+console.log(p);
+
+private class P {
+  public constructor(public a: string, public b: string) {}
+}
+--- exit 0
+P { a: 'aabb', b: 'bbaabb' }
+
+=== splitAt halves written at once
+let xs = ["a".repeat(2), "b".repeat(2), "c".repeat(2)];
+const [l, r] = xs.slice(0).splitAt(1);
+l[0] += r[0];
+r[1] += l[0];
+console.log(xs);
+--- exit 0
+['aabb', 'bb', 'ccaabb']
+
+=== splitAt half kept over a push
+let xs = ["a".repeat(2), "b".repeat(2), "c".repeat(2)];
+const [l, r] = xs.slice(0).splitAt(1);
+xs.push("d".repeat(40));
+console.log(r);
+--- EN0706@3
+
+=== element refs found by find written then array grown
+let xs = [new T("a"), new T("b")];
+const f = xs.slice(0).find(x => x.n == "b");
+if (f != null) { f.n += "!"; }
+xs.push(new T("c"));
+console.log(xs);
+
+private class T {
+  public constructor(public n: string) {}
+}
+--- exit 0
+[T { n: 'a' }, T { n: 'b!' }, T { n: 'c' }]
+
+=== find's result used after the push
+let xs = [new T("a"), new T("b")];
+const f = xs.slice(0).find(x => x.n == "b");
+xs.push(new T("c"));
+console.log(f);
+
+private class T {
+  public constructor(public n: string) {}
+}
+--- EN0706@3
+
+=== mutual recursion where only one member writes through a field
+let xs = ["a".repeat(3)];
+let w = new W(&xs);
+const f = w.first();
+w.a(3);
+console.log(f);
+
+private class W {
+  private v: &string[];
+  public constructor(v: &string[]) { this.v = v; }
+  public first(): readonly &string { return &this.v[0]; }
+  public a(n: int): void {
+    if (n > 0) { this.b(n - 1); }
+  }
+  public b(n: int): void {
+    if (n == 0) { this.v.push("z".repeat(40)); }
+    this.a(n - 1);
+  }
+}
+--- EN0706@4
+
+=== mutual recursion that returns a part or a store
+let s = "abcdef".repeat(2);
+let w = new W("");
+const r = w.a(&s, 3);
+console.log(r);
+s += "!".repeat(40);
+console.log(w.show());
+
+private class W {
+  private v: readonly &string;
+  public constructor(v: &string) { this.v = v; }
+  public a(s: &string, n: int): readonly &string { return n == 0 ? this.v : this.b(s, n - 1); }
+  public b(s: &string, n: int): readonly &string {
+    this.v = s.slice(1);
+    return this.a(s, n);
+  }
+  public show(): readonly &string { return this.v; }
+}
+--- EN0706@5
+
+=== a base that only reads and a subclass that writes
+let data = [1, 2, 3];
+let d = new Writer(&data);
+const f = d.first();
+d.poke();
+console.log(*f);
+
+private class Reader {
+  private v: &i32[];
+  public constructor(v: &i32[]) { this.v = v; }
+  public all(): &i32[] { return this.v; }
+  public first(): readonly &i32 { return &this.v[0]; }
+}
+private class Writer extends Reader {
+  public constructor(v: &i32[]) { super(v); }
+  public poke(): void { this.all().push(9); }
+}
+--- EN0706@4
+
+=== an override that keeps more than the base says
+let k = new Sub();
+console.log(k.n);
+
+private class Holder {
+  private s: &string = "";
+  public set(s: &string): void { this.s = s; }
+}
+private class Base {
+  public n: i64 = 0;
+  public take(h: &Holder, s: &string): void {}
+}
+private class Sub extends Base {
+  public override take(h: &Holder, s: &string): void { h.set(s); }
+}
+--- EN0615@13
+
+=== a destructor that runs through a base after fields moved on
+{
+  const d = new D("base", "own");
+  console.log(d);
+}
+const b: Box<B> = new Box(new D("base2", "own2"));
+console.log(b);
+
+private class B {
+  public b: T;
+  public constructor(b: string) { this.b = new T(b); }
+  public destructor() { console.log("~B", this); }
+}
+private class D extends B {
+  public d: T;
+  public constructor(b: string, d: string) {
+    this.d = new T(d);
+    super(b);
+  }
+  public destructor() { console.log("~D", this); }
+}
+private class T {
+  public constructor(public n: string) {}
+  public destructor() { console.log("drop", this.n); }
+}
+--- exit 0
+D { b: T { n: 'base' }, d: T { n: 'own' } }
+~D D { b: T { n: 'base' }, d: T { n: 'own' } }
+drop own
+~B B { b: T { n: 'base' } }
+drop base
+D { b: T { n: 'base2' }, d: T { n: 'own2' } }
+~D D { b: T { n: 'base2' }, d: T { n: 'own2' } }
+drop own2
+~B B { b: T { n: 'base2' } }
+drop base2
+
+=== a nullable field taken and put back
+import { mem } from "core";
+
+let h = new H("a".repeat(3));
+h.turn();
+h.turn();
+console.log(h.v);
+
+private class H {
+  public v: string | null;
+  public constructor(v: string) { this.v = v; }
+  public turn(): void {
+    const old = mem.replace(&this.v, null);
+    this.v = old == null ? "none" : old + "!";
+  }
+}
+--- exit 0
+aaa!!
+
+=== writer kept through one run only, both written
+let xs = ["a".repeat(3), "b".repeat(3)];
+for (const round of 0..2) {
+  let kept: &string | null = null;
+  for (const x of &xs) {
+    if (kept != null) { both(kept, x); }
+    kept = x;
+  }
+}
+console.log(xs);
+
+private function both(a: &string, b: &string): void { *a += "!"; *b += "?"; }
+--- exit 0
+['aaa!!', 'bbb??']
+
+=== writer kept from two runs ago
+let xs = ["a".repeat(3), "b".repeat(3)];
+let none = "none";
+let first: &string = &none;
+for (const round of 0..3) {
+  for (const x of &xs) {
+    if (round == 0) { first = x; }
+    if (round == 2) { both(first, x); }
+  }
+}
+console.log(xs);
+
+private function both(a: &string, b: &string): void { *a += "!"; *b += "?"; }
+--- EN0707@5 EN0707@7
+
+=== pair of a run's element and the last run's
+let xs = [new T("a"), new T("b")];
+const p = pick(&xs);
+if (p != null) {
+  p[0].n += "!";
+  p[1].n += "?";
+}
+console.log(xs);
+
+private function pick(xs: &T[]): [&T, &T] | null {
+  let last: &T | null = null;
+  for (const round of 0..2) {
+    for (const x of xs) {
+      if (round == 1 && last != null) { return [last, x]; }
+      last = x;
+    }
+  }
+  return null;
+}
+private class T {
+  public constructor(public n: string) {}
+}
+--- EN0616@4 EN0616@5

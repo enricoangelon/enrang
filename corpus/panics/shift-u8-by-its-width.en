@@ -1,0 +1,6 @@
+//! stdout: 64 128
+//! panic: "shift count 8 out of range for 8 bits" at 6:52
+console.log(shift(1, 6), shift(1, 7).wrap<u8>());
+console.log(shift(1, 8));
+
+private function shift(x: u8, n: u32): u8 { return x << n; }

@@ -1,0 +1,21 @@
+let q: &string = "lit";
+add(); //~ EN0616 "cannot change a string literal"
+let s = "some text".toUpperCase();
+const v = s.slice(0, 2);
+let f = () => { *v += "x"; }; //~ EN0616 "a part of a string can't grow; copy it with `.toString()`"
+f();
+let t: [&string, i64] = [s.slice(0, 1), 1];
+const r = &t;
+*r[0] += "x"; //~ EN0616 "a part of a string can't grow; copy it with `.toString()`"
+const it = new Item("a");
+const w = it.get();
+let g = () => { *w += "x"; }; //~ EN0616 "cannot change the object returned by `get`"
+g();
+console.log(s, q);
+
+function add(): void { *q += "x"; }
+
+private class Item {
+  public constructor(private name: string) {}
+  public get(): readonly &string { return &this.name; }
+}

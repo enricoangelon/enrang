@@ -1,0 +1,10 @@
+//! stdout: +
+//! panic: "unreachable code reached" at 9:3
+console.log(sign(4));
+console.log(sign(0));
+
+private function sign(x: i64): string {
+  if (x > 0) { return "+"; }
+  if (x < 0) { return "-"; }
+  unreachable();
+}

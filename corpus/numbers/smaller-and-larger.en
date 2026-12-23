@@ -1,0 +1,14 @@
+//! stdout: file
+show8(-128, 127);
+show8(-1, -1);
+showU64(9223372036854775808, 1);
+showU32(4294967295, 0);
+console.log((-128 as i16).abs(), i64.MAX.min(-1), u64.MAX.max(1), u8.MAX.min(128));
+
+private function show8(a: i8, b: i8): void { console.log(a.min(b), a.max(b), b.min(a), b.max(a)); }
+private function showU32(a: u32, b: u32): void {
+  console.log(a.min(b), a.max(b), b.min(a), b.max(a));
+}
+private function showU64(a: u64, b: u64): void {
+  console.log(a.min(b), a.max(b), b.min(a), b.max(a));
+}

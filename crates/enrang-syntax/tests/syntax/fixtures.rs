@@ -105,7 +105,7 @@ fn phase_one(path: &str, bytes: &[u8]) -> Vec<Reported> {
     let file = map.file(id).clone();
     let mut dcx = DiagCtx::new();
     report_invalid_utf8(&file, &decoded.invalid, &mut dcx);
-    parse_file(&file, &mut NodeIdGen::new(), ParseMode::Test, &mut dcx);
+    parse_file(&file, &mut NodeIdGen::new(), ParseMode::Check, &mut dcx);
     dcx.take()
         .into_iter()
         .map(|diag| {

@@ -1,42 +1,115 @@
-// SPEC 8.2, the floats (9.3): `core/float`. Signatures with explicit marks; bodies arrive at M4 (ARCHITECTURE 10).
+// SPEC 8.2, the floats (9.3): `core/float`.
 // `f64.PI`, `E`, `INFINITY` and `NAN` are constants the compiler reads through the type's name (SPEC 3.1).
+// Every member does what JavaScript's `Math` does, since `Math.f(x)` is written `x.f()` here (EN1026).
+import { __fmtFloat } from "./dragon4";
+import { __atan, __atan2, __cos, __exp, __log, __log2, __pow, __sin, __sqrt, __tan } from "./math";
+
 // A sealed interface (SPEC 4.4): its implementers are the compiler's table.
 @lang("float") public interface __Float {}
 
+/// `x` at another float type, rounded when it is narrower.
+@intrinsic("FloatCast") private declare function __to<F extends __Float, G extends __Float>(
+  x: F,
+): G;
+
+private const SIGN: u64 = 1 << 63;
+
+private const EXPONENT: u64 = 2047 << 52;
+
+/// `x` with no fraction. An integer below, as is `floor`: no instruction of the floor does it (SPEC 9.3).
+private function __trunc(x: f64): f64 {
+  const bits = x.toBits();
+  const e = (bits >> 52 & 2047) as i32 - 1023;
+  // Whole already, not finite, or NaN.
+  if (e >= 52) { return x; }
+  if (e < 0) { return f64.fromBits(bits & SIGN); }
+  return f64.fromBits(bits & ~((1 << 52) - 1 >> e as u32));
+}
+
+private function __floor(x: f64): f64 {
+  const t = __trunc(x);
+  return t > x ? t - 1.0 : t;
+}
+
+/// `x`'s size with the sign of `s`.
+private function withSign(x: f64, s: f64): f64 {
+  return f64.fromBits((x.toBits() & ~SIGN) | (s.toBits() & SIGN));
+}
+
+// An `f32` is exact as an `f64`, and each of these, rounded once to `f64` and once to `f32`, is what one rounding
+// gives: `sqrt` since 53 bits are more than twice 24 and two, the others since they are exact.
 // On the sealed bound, so that the variable of a float literal finds them (SPEC 4.7).
 extend<F extends __Float> F {
-  public sqrt(): F;
-  public floor(): F;
-  public ceil(): F;
-  public trunc(): F;
-  public round(): F;
-  public abs(): F;
-  public sign(): F;
-  public sin(): F;
-  public cos(): F;
-  public tan(): F;
-  public atan(): F;
-  public exp(): F;
-  public log(): F;
-  public log2(): F;
-  public min(o: F): F;
-  public max(o: F): F;
-  public atan2(o: F): F;
-  public pow(e: F): F;
-  public isNaN(): bool;
-  public isFinite(): bool;
-  public isInfinite(): bool;
-  public equals(other: &F): bool;
-  public compare(other: &F): i32;
-  public fmt(let f: &Formatter): void;
+  private wide(): f64 { return __to<F, f64>(*this); }
+
+  @mustUse public sqrt(): F { return __to(__sqrt(this.wide())); }
+  @mustUse public floor(): F { return __to(__floor(this.wide())); }
+  @mustUse public ceil(): F {
+    const x = this.wide();
+    const t = __trunc(x);
+    return __to(t < x ? t + 1.0 : t);
+  }
+  @mustUse public trunc(): F { return __to(__trunc(this.wide())); }
+  /// The nearest whole number; halfway, the greater.
+  @mustUse public round(): F {
+    const x = this.wide();
+    const t = __floor(x);
+    return __to(withSign(x - t >= 0.5 ? t + 1.0 : t, x));
+  }
+  @mustUse public abs(): F { return __to(withSign(this.wide(), 0.0)); }
+  /// -1, 1, or the zero or NaN itself.
+  @mustUse public sign(): F {
+    const x = this.wide();
+    return __to(x > 0.0 ? 1.0 : x < 0.0 ? -1.0 : x);
+  }
+  /// The smaller, `-0` being below `0`; NaN when either is.
+  @mustUse public min(o: F): F {
+    const [a, b] = [this.wide(), __to<F, f64>(o)];
+    if (a != a || (a == b && a.toBits() >> 63 == 1)) { return *this; }
+    return a < b ? *this : o;
+  }
+  @mustUse public max(o: F): F {
+    const [a, b] = [this.wide(), __to<F, f64>(o)];
+    if (a != a || (a == b && a.toBits() >> 63 == 0)) { return *this; }
+    return a > b ? *this : o;
+  }
+  @mustUse public isNaN(): bool { return this.wide() != this.wide(); }
+  @mustUse public isFinite(): bool { return (this.wide().toBits() & EXPONENT) != EXPONENT; }
+  @mustUse public isInfinite(): bool { return (this.wide().toBits() & ~SIGN) == EXPONENT; }
+
+  @mustUse public equals(other: &F): bool { return this.wide() == __to<F, f64>(*other); }
+  /// The order of numbers, with every NaN equal and after them.
+  @mustUse public compare(other: &F): i32 {
+    const [a, b] = [this.wide(), __to<F, f64>(*other)];
+    if (a < b) { return -1; }
+    if (a > b) { return 1; }
+    return (a != a ? 1 : 0) - (b != b ? 1 : 0);
+  }
+  public fmt(let f: &Formatter): void {
+    const single = sizeOf<F>() == 4;
+    __fmtFloat(this.wide(), single ? 24 : 53, single ? -149 : -1074, f);
+  }
 }
 
 extend f64 {
-  public toBits(): u64;
-  public static fromBits(b: u64): f64;
+  /// The bits, with one NaN for all.
+  @mustUse @intrinsic("ToBitsCanon") public toBits(): u64;
+  @intrinsic("FromBits") public static fromBits(b: u64): f64;
+
+  @mustUse public sin(): f64 { return __sin(*this); }
+  @mustUse public cos(): f64 { return __cos(*this); }
+  @mustUse public tan(): f64 { return __tan(*this); }
+  @mustUse public atan(): f64 { return __atan(*this); }
+  /// The angle of the point `(x, this)`, from `-PI` to `PI`.
+  @mustUse public atan2(x: f64): f64 { return __atan2(*this, x); }
+  @mustUse public exp(): f64 { return __exp(*this); }
+  @mustUse public log(): f64 { return __log(*this); }
+  @mustUse public log2(): f64 { return __log2(*this); }
+  @mustUse public pow(e: f64): f64 { return __pow(*this, e); }
 }
 
 extend f32 {
-  public toBits(): u32;
-  public static fromBits(b: u32): f32;
+  /// The bits, with one NaN for all.
+  @mustUse @intrinsic("ToBitsCanon") public toBits(): u32;
+  @intrinsic("FromBits") public static fromBits(b: u32): f32;
 }

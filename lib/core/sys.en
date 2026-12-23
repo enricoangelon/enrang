@@ -1,0 +1,19 @@
+// SPEC 8.4, what `core` and `alloc` ask of the OS layer, which they do not import: `core/sys`. Each `declare` stands
+// for the function of the target's layer with the same `@lang` name.
+
+/// Writes `n` bytes to standard output (1) or standard error (2); how many it wrote, or a negative code.
+@lang("os_write") private declare function __os_write(fd: i32, p: *u8, n: usize): isize;
+
+/// Ends the program with the panic message at `p`.
+@lang("os_panic") private declare function __os_panic(p: *u8, n: usize): never;
+
+/// A new block, or null when there is no memory.
+@lang("os_alloc") private declare function __os_alloc(size: usize, align: usize): *u8;
+
+@lang("os_dealloc") private declare function __os_dealloc(p: *u8, size: usize, align: usize): void;
+
+/// Ends the program with `status`.
+@lang("os_exit") private declare function __os_exit(status: i32): never;
+
+/// Sends one frame of a test's results to its runner.
+@lang("os_test_frame") private declare function __os_testFrame(p: *u8, n: usize): void;

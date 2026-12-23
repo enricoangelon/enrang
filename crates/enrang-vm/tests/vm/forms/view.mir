@@ -1,0 +1,22 @@
+//! vm: exit 32
+// A view of the last two elements: its length read, and an element written through it.
+fn main() -> int {
+  let _1: int[3] temp;
+  let _2: *int temp;
+  let _3: &Slice<int> temp;
+  let _4: isize temp;
+  let _5: isize temp;
+  region r0: whole;
+  bb0: {
+    _1 = fixed<int>[const 1: int, const 2: int, const 3: int];
+    _2 = addr_of _1[1];
+    _3 = intrinsic SliceFromRaw<int>(copy _2, const 2: isize) @ r0;
+    _4 = len(*_3);
+    _5 = const 0: isize;
+    check_bounds(copy _5, copy _4);
+    (*_3)[_5] = const 30: int;
+    _0 = cast(int_to_int, copy _4, int);
+    _0 = checked_add(copy _0, copy _1[1]);
+    return;
+  }
+}

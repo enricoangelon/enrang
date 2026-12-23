@@ -1,0 +1,32 @@
+public enum Shape {
+  Empty,
+  Circle { radius: f64 },
+}
+
+public function area(s: Shape): f64 {
+  return match (s) {
+    Shape.Circle { radius } => radius * 3.0, //~ EN0504 "can't match a `Shape`"
+    Shape.Empty => 0.0,
+  };
+}
+
+public function size(s: &string): int {
+  const read = parse(s);
+  return match (read) {
+    Ok(n) if (n > 0) => n, //~ EN0504 "`Ok(n)` can't match a `Result<int>`"
+    Err(e) => e.toString().length() as int, //~ EN0504 "`Err(e)` can't match a `Result<int>`"
+    default => 0,
+  };
+}
+
+public function twice(s: &string): int {
+  return match (parse(s)) {
+    Ok(n) => n * 2, //~ EN0504
+    default => 0,
+  };
+}
+
+private function parse(s: &string): Result<int> {
+  if (s == "") { return Err("nothing to read"); }
+  return Ok(s.length() as int);
+}

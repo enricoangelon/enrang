@@ -1,0 +1,6 @@
+public unsafe function f(p: *f32, x: f64): f64 {
+  let r: f64;
+  asm(`addsd xmm0, xmm1`, { in: { xmm0: x, xmm1: 1.5 }, out: { xmm0: r } });
+  asm(`addss xmm2, dword ptr [rcx]`, { in: { rcx: p }, clobbers: ["xmm2"] });
+  return r;
+}

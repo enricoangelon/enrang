@@ -1,0 +1,9 @@
+//! stdout: Ev { a: 'x' }\nEv { a: 'x' }
+const e: Ev | null = new Ev { a: "x" };
+show(&e);
+show(&e);
+
+private function show(e: &(Ev | null)): void { console.log(e); }
+private class Ev {
+  public a: string;
+}

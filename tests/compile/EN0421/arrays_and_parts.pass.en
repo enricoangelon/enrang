@@ -1,0 +1,18 @@
+//! stdout: true\ntrue\ntrue\ntrue
+const xs = [1, 2];
+const t: [int, string] = [1, "a"];
+console.log(alike(&xs, &[1, 2]));
+console.log(t[0] == 1 && t[1] == "a");
+const o = { a: 1 };
+console.log(o.a == 1);
+console.log(same(1, 1));
+
+private function alike(a: &int[], b: &int[]): bool {
+  if (a.length() != b.length()) { return false; }
+  for (let i = 0; i < a.length(); i++) {
+    if (a[i] != b[i]) { return false; }
+  }
+  return true;
+}
+
+private function same<T extends Eq>(a: T, b: T): bool { return a == b; }

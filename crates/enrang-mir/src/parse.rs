@@ -16,8 +16,8 @@ use std::sync::Arc;
 
 use enrang_base::{BytePos, FileOrigin, Idx, SourceMap, Span, Symbol, intern};
 use enrang_hir::{
-    ArrowId, ConstValue, Fact, FactId, FieldIdx, IntrinsicKind, IntrinsicName, LoopId, Mark,
-    PathStep, Tcx, Ty, TyKind, VariantIdx,
+    ArrowId, AsmText, ConstValue, Fact, FactId, FieldIdx, IntrinsicKind, IntrinsicName, LoopId,
+    Mark, Matcher, ModulePath, PathStep, Tcx, Ty, TyKind, VariantIdx,
 };
 
 use crate::body::{
@@ -63,11 +63,16 @@ pub(crate) struct Err0 {
 pub(crate) type PResult<T> = Result<T, Err0>;
 
 pub(crate) fn err<T>(at: u32, message: impl Into<String>) -> PResult<T> {
-    Err(Err0 {
-        message: message.into(),
-        at,
-    })
+    let mut message = message.into();
+    // It may quote a number or a text as long as the file.
+    if let Some((end, _)) = message.char_indices().nth(MAX_MESSAGE) {
+        message.truncate(end);
+        message.push('…');
+    }
+    Err(Err0 { message, at })
 }
+
+const MAX_MESSAGE: usize = 200;
 
 fn locate(text: &str, e: Err0) -> MirParseError {
     let at = (e.at as usize).min(text.len());
@@ -96,6 +101,43 @@ pub fn redefine_adts(tcx: &mut Tcx, text: &str) -> Result<(), MirParseError> {
         let mut p = Parser::new(&toks, BytePos(0));
         let top = p.module()?;
         decls::redefine(tcx, &top)
+    };
+    run().map_err(|e| locate(text, e))
+}
+
+/// Reads stored bodies of `module` ([`print_stored_body`](crate::print_stored_body)),
+/// against the declarations `tcx` has now. Every span points into `text`, which
+/// starts at `base` of the source map, until the caller sets the stored ones
+/// ([`Body::spans_mut`]).
+pub fn parse_stored_bodies(
+    tcx: &mut Tcx,
+    module: ModulePath,
+    text: &str,
+    base: BytePos,
+) -> Result<Vec<Body>, MirParseError> {
+    let mut run = || -> PResult<Vec<Body>> {
+        let toks = lex(text)?;
+        let mut p = Parser::new(&toks, base);
+        let names = decls::stored_names(tcx, module);
+        let mut bodies = Vec::new();
+        while !matches!(p.peek(), Tok::Eof) {
+            let start = p.pos;
+            let ast = match p.other_owner()? {
+                Some(owner) => p.other_body(owner, start)?,
+                None => {
+                    p.expect_kw("fn")?;
+                    BodyAst {
+                        owner: OwnerAst::Fn(p.path()?),
+                        params: Vec::new(),
+                        ret: None,
+                        range: p.skip_body()?,
+                        start,
+                    }
+                }
+            };
+            bodies.push(BodyParser::new(&toks, base, tcx, &names, &ast)?.body()?);
+        }
+        Ok(bodies)
     };
     run().map_err(|e| locate(text, e))
 }
@@ -154,6 +196,12 @@ const PUNCTS: [&str; 24] = [
     "|", "@", "!", "#", "-", "?",
 ];
 
+/// Whether a name may start with `b`. Of what is not ASCII, only names stand outside
+/// texts and comments, and the lexer of sources decided which letters those take.
+fn starts_name(b: u8) -> bool {
+    b.is_ascii_alphabetic() || matches!(b, b'_' | b'$') || !b.is_ascii()
+}
+
 pub(crate) fn lex(text: &str) -> PResult<Vec<Token>> {
     let bytes = text.as_bytes();
     let scan = |mut k: usize, f: fn(&u8) -> bool| {
@@ -186,8 +234,8 @@ pub(crate) fn lex(text: &str) -> PResult<Vec<Token>> {
             continue;
         }
         line_of_last = line;
-        let (tok, end) = if c.is_ascii_alphabetic() || c == b'_' {
-            let end = scan(i, |b| b.is_ascii_alphanumeric() || *b == b'_');
+        let (tok, end) = if starts_name(c) {
+            let end = scan(i, |&b| starts_name(b) || b.is_ascii_digit());
             (Tok::Ident(text[i..end].to_owned()), end)
         } else if text[i..].starts_with("0x") {
             let end = scan(i + 2, u8::is_ascii_hexdigit);
@@ -300,11 +348,50 @@ pub(crate) struct Parser<'a> {
     toks: &'a [Token],
     pub pos: usize,
     base: BytePos,
+    /// How deep in a type, a constant or a place the cursor is.
+    depth: u32,
+    /// The suffixes, as `[]`, of the outermost type so far: each nests it too.
+    suffixes: u32,
 }
+
+/// How deep a type, a constant or a place may nest, and how many suffixes a type may
+/// have. The compiler follows both down the stack, so text that no compiler wrote must
+/// not go deeper than the stack does.
+const MAX_DEPTH: u32 = 512;
 
 impl<'a> Parser<'a> {
     pub fn new(toks: &'a [Token], base: BytePos) -> Parser<'a> {
-        Parser { toks, pos: 0, base }
+        Parser {
+            toks,
+            pos: 0,
+            base,
+            depth: 0,
+            suffixes: 0,
+        }
+    }
+
+    /// `inner`, one level deeper.
+    fn deeper<T>(&mut self, inner: impl FnOnce(&mut Self) -> PResult<T>) -> PResult<T> {
+        if self.depth == 0 {
+            self.suffixes = 0;
+        }
+        self.depth += 1;
+        self.within(self.depth)?;
+        let out = inner(self);
+        self.depth -= 1;
+        out
+    }
+
+    fn within(&self, levels: u32) -> PResult<()> {
+        match levels > MAX_DEPTH {
+            true => err(self.at(), "this is nested too deeply"),
+            false => Ok(()),
+        }
+    }
+
+    fn suffix(&mut self) -> PResult<()> {
+        self.suffixes += 1;
+        self.within(self.suffixes)
     }
 
     pub fn peek(&self) -> &Tok {
@@ -496,8 +583,9 @@ impl<'a> Parser<'a> {
     // Types.
 
     pub fn ty(&mut self) -> PResult<TyAst> {
-        let mut t = self.ty_unary()?;
+        let mut t = self.deeper(Self::ty_unary)?;
         while self.is("|") && matches!(self.peek_at(1), Tok::Ident(s) if s == "null") {
+            self.suffix()?;
             self.bump();
             self.bump();
             t = TyAst::Nullable(Box::new(t));
@@ -507,13 +595,14 @@ impl<'a> Parser<'a> {
 
     fn ty_unary(&mut self) -> PResult<TyAst> {
         if self.eat("&") {
-            return Ok(TyAst::Ref(Box::new(self.ty_unary()?)));
+            return Ok(TyAst::Ref(Box::new(self.deeper(Self::ty_unary)?)));
         }
         if self.eat("*") {
-            return Ok(TyAst::Raw(Box::new(self.ty_unary()?)));
+            return Ok(TyAst::Raw(Box::new(self.deeper(Self::ty_unary)?)));
         }
         let mut t = self.ty_atom()?;
         while self.is("[") {
+            self.suffix()?;
             if self.is_at(1, "]") {
                 self.bump();
                 self.bump();
@@ -587,17 +676,22 @@ impl<'a> Parser<'a> {
             self.bump();
             return self.fn_ty(None, false);
         }
-        if self.is_kw("_") {
-            self.bump();
-            return Ok(TyAst::Error);
+        if self.eat("#") {
+            return Ok(TyAst::Param(self.u32()?, at));
         }
+        let module = self.module_prefix()?;
         let name = intern(&self.ident()?);
         let args = if self.eat("<") {
             self.comma_list(">", |p| p.ty())?
         } else {
             Vec::new()
         };
-        Ok(TyAst::Named { name, args, at })
+        Ok(TyAst::Named {
+            module,
+            name,
+            args,
+            at,
+        })
     }
 
     fn fn_ty(&mut self, abi: Option<String>, unsafety: bool) -> PResult<TyAst> {
@@ -644,16 +738,23 @@ impl<'a> Parser<'a> {
     // -----------------------------------------------------------------------------
     // Paths.
 
+    /// The `"src/b"::` before a name of another module, or the bare `::` before one of
+    /// this module in stored code, as an empty path.
+    fn module_prefix(&mut self) -> PResult<Option<String>> {
+        if self.eat("::") {
+            return Ok(Some(String::new()));
+        }
+        if !matches!(self.peek(), Tok::Str(_)) || !self.is_at(1, "::") {
+            return Ok(None);
+        }
+        let module = self.string()?;
+        self.bump();
+        Ok(Some(module))
+    }
+
     pub fn path(&mut self) -> PResult<PathAst> {
         let at = self.at();
-        let module = match self.peek() {
-            Tok::Str(_) if self.is_at(1, "::") => {
-                let m = self.string()?;
-                self.bump();
-                Some(m)
-            }
-            _ => None,
-        };
+        let module = self.module_prefix()?;
         let mut segs = Vec::new();
         loop {
             let name = if self.eat("#") {
@@ -711,6 +812,10 @@ impl<'a> Parser<'a> {
 
     /// A scalar or a constant tree.
     pub fn const_ast(&mut self) -> PResult<ConstAst> {
+        self.deeper(Self::const_here)
+    }
+
+    fn const_here(&mut self) -> PResult<ConstAst> {
         let at = self.at();
         if self.eat("-") {
             return match self.peek().clone() {
@@ -890,7 +995,12 @@ impl<'a> Parser<'a> {
         std::mem::take(&mut seg.args)
             .into_iter()
             .map(|a| match a.ty {
-                TyAst::Named { name, args, at } if args.is_empty() && !a.implicit => Ok(GenParam {
+                TyAst::Named {
+                    module: None,
+                    name,
+                    args,
+                    at,
+                } if args.is_empty() && !a.implicit => Ok(GenParam {
                     name,
                     bounds: a.bounds,
                     at,
@@ -1080,6 +1190,7 @@ impl<'a> Parser<'a> {
         let k = match word.as_str() {
             "fn_as_closure" => ShimAst::Fn(true, self.path()?),
             "string_form" => ShimAst::Fn(false, self.path()?),
+            "implicit_ctor" => ShimAst::Ctor(self.path()?),
             "string_form_env" => {
                 let from = self.ty()?;
                 self.expect(",")?;
@@ -1096,13 +1207,13 @@ impl<'a> Parser<'a> {
         let at = self.at();
         let mut vis = None;
         let mut readonly = false;
-        loop {
+        // Each is a field's name too.
+        while !self.is_at(1, ":") && !self.is_at(1, "?") {
             if self.eat_kw("private") {
                 vis = Some(enrang_hir::Vis::Private);
             } else if self.eat_kw("protected") {
                 vis = Some(enrang_hir::Vis::Protected);
-            } else if self.is_kw("readonly") && !self.is_at(1, ":") && !self.is_at(1, "?") {
-                self.bump();
+            } else if self.eat_kw("readonly") {
                 readonly = true;
             } else {
                 break;
@@ -1349,10 +1460,13 @@ impl<'a> Parser<'a> {
 #[derive(Clone, Debug)]
 pub(crate) enum TyAst {
     Named {
+        module: Option<String>,
         name: Symbol,
         args: Vec<TyAst>,
         at: u32,
     },
+    /// `#0`: a type parameter by its place in the scope.
+    Param(u32, u32),
     Ref(Box<TyAst>),
     Raw(Box<TyAst>),
     Nullable(Box<TyAst>),
@@ -1368,7 +1482,6 @@ pub(crate) enum TyAst {
         readonly: bool,
         closure: bool,
     },
-    Error,
 }
 
 #[derive(Clone, Debug)]
@@ -1571,6 +1684,8 @@ pub(crate) enum ShimAst {
     /// `true`: `fn_as_closure`, `false`: `string_form`.
     Fn(bool, PathAst),
     Env(TyAst, TyAst),
+    /// Of a class at its own type parameters.
+    Ctor(PathAst),
 }
 
 #[derive(Clone, Debug)]
@@ -2014,12 +2129,12 @@ impl<'a, 't> BodyParser<'a, 't> {
 
     fn place_raw(&mut self) -> PResult<(Local, Vec<Proj>)> {
         if self.p.eat("*") {
-            let (l, mut projs) = self.place_raw()?;
+            let (l, mut projs) = self.inner_place()?;
             projs.push(Proj::Deref);
             return Ok((l, projs));
         }
         let (local, mut projs) = if self.p.eat("(") {
-            let (l, mut projs) = self.place_raw()?;
+            let (l, mut projs) = self.inner_place()?;
             if self.p.eat_kw("as") {
                 let at = self.p.at();
                 let name = self.p.name()?;
@@ -2063,6 +2178,15 @@ impl<'a, 't> BodyParser<'a, 't> {
             }
         }
         Ok((local, projs))
+    }
+
+    /// A place in another, one level deeper.
+    fn inner_place(&mut self) -> PResult<(Local, Vec<Proj>)> {
+        self.p.depth += 1;
+        self.p.within(self.p.depth)?;
+        let place = self.place_raw();
+        self.p.depth -= 1;
+        place
     }
 
     fn place(&mut self) -> PResult<Place> {
@@ -2158,10 +2282,17 @@ impl<'a, 't> BodyParser<'a, 't> {
                 return err(at, format!("no borrow origin `{word}`"));
             };
             self.p.expect("]")?;
-            return Ok(Rvalue::Ref { place, origin });
+            let excl = self.p.eat_kw("excl");
+            return Ok(Rvalue::Ref {
+                place,
+                origin,
+                excl,
+            });
         }
-        let Tok::Ident(word) = self.p.peek().clone() else {
-            return self.p.unexpected("an rvalue");
+        let word = match self.p.peek() {
+            Tok::Ident(word) => word.clone(),
+            Tok::Str(_) | Tok::Punct("::") => String::new(),
+            _ => return self.p.unexpected("an rvalue"),
         };
         if self.p.is_at(1, "(")
             && let Some(rv) = self.paren_rvalue(&word)?
@@ -2185,7 +2316,12 @@ impl<'a, 't> BodyParser<'a, 't> {
             return Ok(Rvalue::Aggregate(AggregateKind::Fixed(elem), ops));
         }
         match word.as_str() {
-            "object" if !self.p.is_at(1, "{") || matches!(self.p.peek_at(2), Tok::Ident(_)) => {
+            // An object type and its parts, unless a class is named `object`.
+            "object"
+                if !self.p.is_at(1, "{")
+                    || matches!(self.p.peek_at(2), Tok::Ident(_))
+                    || self.p.is_at(3, "{") =>
+            {
                 self.p.bump();
                 let tat = self.p.at();
                 let ty = self.ty()?;
@@ -2455,19 +2591,22 @@ impl<'a, 't> BodyParser<'a, 't> {
             return self.close(S::DropGlue(place));
         }
         if self.p.eat_kw_then("asm", "(") {
-            let template = intern(&self.p.string()?);
+            let text = |s: String| AsmText {
+                text: intern(&s),
+                span: Span::DUMMY,
+            };
             let mut asm = AsmStmt {
-                template,
+                template: text(self.p.string()?),
                 ins: Vec::new(),
                 outs: Vec::new(),
                 clobbers: Vec::new(),
             };
             while self.p.eat(",") {
                 if self.p.eat_kw("clobber") {
-                    asm.clobbers.push(intern(&self.p.string()?));
+                    asm.clobbers.push(text(self.p.string()?));
                     continue;
                 }
-                let name = intern(&self.p.ident()?);
+                let name = text(self.p.ident()?);
                 if self.p.eat_kw("in") {
                     asm.ins.push((name, self.operand()?));
                 } else {
@@ -2661,7 +2800,10 @@ impl<'a, 't> BodyParser<'a, 't> {
             let word = self.p.ident()?;
             if word == "expect" {
                 let negated = self.p.eat_kw("not");
-                let matcher = intern(&self.p.ident()?);
+                let (at, word) = (self.p.at(), self.p.ident()?);
+                let Some(matcher) = Matcher::from_name(&word) else {
+                    return err(at, format!("no matcher `{word}`"));
+                };
                 return Ok(Callee::Form(FormCall::Expect { matcher, negated }));
             }
             let Some(form) = named(FORMS, &word) else {
@@ -2719,9 +2861,10 @@ macro_rules! kinds {
 }
 
 /// The intrinsic kinds a call decides nothing for.
-const PLAIN_INTRINSICS: [IntrinsicKind; 17] = kinds! { VolatileRead VolatileWrite ReadUnaligned
+const PLAIN_INTRINSICS: [IntrinsicKind; 29] = kinds! { MemRead MemWrite PtrAdd VolatileRead VolatileWrite ReadUnaligned
 WriteUnaligned MemCopy MemCopyOverlap MemSet AtomicLoad AtomicStore AtomicExchange AtomicFence
-AtomicCompareExchange AtomicFetchAdd MulWideU32 DivWideU32 ToBitsCanon FromBits };
+AtomicCompareExchange AtomicFetchAdd MulWideU32 DivWideU32 ToBitsCanon FromBits StrFromRaw
+IntWrap IntAdd IntSub IntMul IntShl IntShr IntLess FloatCast };
 
 /// The shim of a parsed `shim` head.
 pub(crate) fn shim_of(word: &str, t: Ty) -> ShimKind {
@@ -2734,6 +2877,7 @@ pub(crate) fn shim_of(word: &str, t: Ty) -> ShimKind {
 
 /// The text of a `ConstValue` an operand of type `ty` may hold, from its syntax.
 pub(crate) fn scalar(tcx: &Tcx, c: &ConstAst, ty: Ty) -> Option<ConstValue> {
+    let str = tcx.common().str;
     Some(match *c {
         ConstAst::Int(n, _) => match tcx.kind(ty) {
             TyKind::Int(int) => {
@@ -2749,10 +2893,14 @@ pub(crate) fn scalar(tcx: &Tcx, c: &ConstAst, ty: Ty) -> Option<ConstValue> {
             _ => return None,
         },
         ConstAst::Float(f) => return float(tcx, f, ty),
-        ConstAst::Nan(bits) => ConstValue::Float(bits, ty),
-        ConstAst::Bool(b) => ConstValue::Bool(b),
-        ConstAst::Void => ConstValue::Void,
-        ConstAst::Str(ref s) => ConstValue::Str(tcx.intern_str(s)),
+        ConstAst::Nan(bits) if matches!(tcx.kind(ty), TyKind::Float(_)) => {
+            ConstValue::Float(bits, ty)
+        }
+        ConstAst::Bool(b) if tcx.kind(ty) == TyKind::Bool => ConstValue::Bool(b),
+        ConstAst::Void if tcx.kind(ty) == TyKind::Void => ConstValue::Void,
+        ConstAst::Str(ref s) if ty == str || ty == tcx.mk_ref(str) => {
+            ConstValue::Str(tcx.intern_str(s))
+        }
         _ => return None,
     })
 }

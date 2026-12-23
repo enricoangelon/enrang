@@ -1,0 +1,9 @@
+//! stdout: Window { area: 12, width: 3 }
+//! panic: "conversion out of range: 70000 as u16" at 8:68
+console.log(new Window(3, 4));
+console.log(new Window(70000, 1));
+
+private final class Window {
+  private area: u16;
+  public constructor(public width: i32, height: i32) { this.area = (width * height) as u16; }
+}

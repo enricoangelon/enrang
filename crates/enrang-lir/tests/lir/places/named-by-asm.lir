@@ -1,0 +1,8 @@
+; `rbx` is saved though no value is in it, and `v0` keeps clear of what the `asm` names.
+fn named(v0) {
+  regs gg
+b0:
+  asm "cpuid" in(rax: v0) out(rdi: v1) clobber(rbx, rcx, rdx, rsi)
+  v1 = add.q v1, v0
+  ret v1
+}

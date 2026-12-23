@@ -1,0 +1,10 @@
+//! stdout: 30\n20\n10\ndone
+const xs = [10, 20, 30];
+for (let i = xs.length() - 1; i >= 0; i--) {
+  console.log(xs[i]);
+}
+const none: i64[] = [];
+for (let i = none.length() - 1; i >= 0; i--) {
+  console.log(none[i]);
+}
+console.log("done");

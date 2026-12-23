@@ -1,0 +1,3 @@
+//! panic: "byte index 5 is not a char boundary" at 3:31
+const s = "città";
+console.log(s.codePointAt(4), s.codePointAt(5));

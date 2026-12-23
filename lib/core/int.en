@@ -1,6 +1,8 @@
-// SPEC 8.2, the integers (4.6, 9.2): `core/int`. Signatures with explicit marks; bodies arrive at M4 (ARCHITECTURE 10).
+// SPEC 8.2, the integers (4.6, 9.2): `core/int`.
 // `i64.MAX`, `i32.MIN` and the like are constants the compiler reads through the type's name (SPEC 3.1).
 // A sealed interface (SPEC 4.4): its implementers are the compiler's table.
+import { __fmtDecimal, __fmtHex } from "./fmt";
+
 @lang("int") public interface __Int {}
 
 @lang("overflowing") public final class Overflowing<T> {
@@ -8,50 +10,223 @@
   public overflowed: bool;
 }
 
+/// What `x.hex()` prints: the bits of `x`, as a hexadecimal number with no prefix.
+public final class Hex {
+  private bits: u64;
+  public fmt(let f: &Formatter): void { __fmtHex(this.bits, f); }
+}
+
+// The operators do not reach a type parameter (SPEC 4.10), so the bodies below use these, which never check.
+@intrinsic("IntAdd") private declare function __add<I extends __Int>(a: I, b: I): I;
+
+@intrinsic("IntSub") private declare function __sub<I extends __Int>(a: I, b: I): I;
+
+@intrinsic("IntMul") private declare function __mul<I extends __Int>(a: I, b: I): I;
+
+@intrinsic("IntShl") private declare function __shl<I extends __Int>(a: I, n: u32): I;
+
+@intrinsic("IntShr") private declare function __shr<I extends __Int>(a: I, n: u32): I;
+
+@intrinsic("IntLess") private declare function __less<I extends __Int>(a: I, b: I): bool;
+
+private function __width<I extends __Int>(): u32 { return sizeOf<I>() as u32 * 8; }
+
+private function __zero<I extends __Int>(): I { return 0.wrap<I>(); }
+
+private function __negative<I extends __Int>(x: I): bool { return __less(x, __zero<I>()); }
+
+private function __max<I extends __Int>(): I {
+  const sign: u32 = __negative((-1).wrap<I>()) ? 1 : 0;
+  return (u64.MAX >> (64 - __width<I>() + sign)).wrap<I>();
+}
+
+// One past the greatest is the least, of a signed type and of an unsigned one.
+private function __min<I extends __Int>(): I { return __add(__max<I>(), 1.wrap<I>()); }
+
+/// The bits of `x`, with zeros above them.
+private function __bits<I extends __Int>(x: I): u64 {
+  return x.wrap<u64>() & u64.MAX >> (64 - __width<I>());
+}
+
+/// How far `x` is from zero.
+private function __size<I extends __Int>(x: I): u64 {
+  const all = x.wrap<u64>();
+  return __negative(x) ? all.wrappingNeg() : all;
+}
+
+private function __checked<I extends __Int>(r: Overflowing<I>): I | null {
+  return r.overflowed ? null : r.value;
+}
+
 extend<I extends __Int> I {
-  @mustUse public wrap<U extends __Int>(): U;
-  @mustUse public wrappingAdd(o: I): I;
-  @mustUse public wrappingSub(o: I): I;
-  @mustUse public wrappingMul(o: I): I;
-  @mustUse public wrappingNeg(): I;
-  @mustUse public wrappingShl(n: u32): I;
-  @mustUse public wrappingShr(n: u32): I;
-  @mustUse public checkedAdd(o: I): I | null;
-  @mustUse public checkedSub(o: I): I | null;
-  @mustUse public checkedMul(o: I): I | null;
-  @mustUse public checkedNeg(): I | null;
-  @mustUse public checkedShl(n: u32): I | null;
-  @mustUse public checkedShr(n: u32): I | null;
-  @mustUse public saturatingAdd(o: I): I;
-  @mustUse public saturatingSub(o: I): I;
-  @mustUse public saturatingMul(o: I): I;
-  @mustUse public saturatingNeg(): I;
-  @mustUse public saturatingShl(n: u32): I;
-  @mustUse public saturatingShr(n: u32): I;
-  @mustUse public overflowingAdd(o: I): Overflowing<I>;
-  @mustUse public overflowingSub(o: I): Overflowing<I>;
-  @mustUse public overflowingMul(o: I): Overflowing<I>;
-  @mustUse public overflowingNeg(): Overflowing<I>;
-  @mustUse public overflowingShl(n: u32): Overflowing<I>;
-  @mustUse public overflowingShr(n: u32): Overflowing<I>;
-  public min(o: I): I;
-  public max(o: I): I;
-  public abs(): I;
-  public pow(e: u32): I;
-  public isPowerOfTwo(): bool;
-  public leadingZeros(): u32;
-  public trailingZeros(): u32;
-  public countOnes(): u32;
-  public rotateLeft(n: u32): I;
-  public rotateRight(n: u32): I;
-  public swapBytes(): I;
-  public toBits(): I;
-  public equals(other: &I): bool;
-  public compare(other: &I): i32;
-  public fmt(let f: &Formatter): void;
+  @mustUse @intrinsic("IntWrap") public wrap<U extends __Int>(): U;
+
+  @mustUse public wrappingAdd(o: I): I { return __add(*this, o); }
+  @mustUse public wrappingSub(o: I): I { return __sub(*this, o); }
+  @mustUse public wrappingMul(o: I): I { return __mul(*this, o); }
+  @mustUse public wrappingNeg(): I { return __sub(__zero<I>(), *this); }
+  @mustUse public wrappingShl(n: u32): I { return __shl(*this, n & __width<I>() - 1); }
+  @mustUse public wrappingShr(n: u32): I { return __shr(*this, n & __width<I>() - 1); }
+
+  @mustUse public checkedAdd(o: I): I | null { return __checked(this.overflowingAdd(o)); }
+  @mustUse public checkedSub(o: I): I | null { return __checked(this.overflowingSub(o)); }
+  @mustUse public checkedMul(o: I): I | null { return __checked(this.overflowingMul(o)); }
+  @mustUse public checkedNeg(): I | null { return __checked(this.overflowingNeg()); }
+  @mustUse public checkedShl(n: u32): I | null { return __checked(this.overflowingShl(n)); }
+  @mustUse public checkedShr(n: u32): I | null { return __checked(this.overflowingShr(n)); }
+
+  @mustUse public saturatingAdd(o: I): I {
+    const r = this.overflowingAdd(o);
+    return !r.overflowed ? r.value : __negative(o) ? __min<I>() : __max<I>();
+  }
+
+  @mustUse public saturatingSub(o: I): I {
+    const r = this.overflowingSub(o);
+    return !r.overflowed ? r.value : __negative(o) ? __max<I>() : __min<I>();
+  }
+
+  @mustUse public saturatingMul(o: I): I {
+    const r = this.overflowingMul(o);
+    return !r.overflowed ? r.value : __negative(*this) != __negative(o) ? __min<I>() : __max<I>();
+  }
+
+  @mustUse public saturatingNeg(): I { return __zero<I>().saturatingSub(*this); }
+
+  /// `this` times two to the `n`, or the end of the range it passes.
+  @mustUse public saturatingShl(n: u32): I {
+    if (this.equals(&__zero<I>())) { return *this; }
+    if (n < __width<I>()) {
+      const r = __shl(*this, n);
+      if (__shr(r, n).equals(this)) { return r; }
+    }
+    return __negative(*this) ? __min<I>() : __max<I>();
+  }
+
+  /// `this` divided by two to the `n`, rounded down.
+  @mustUse public saturatingShr(n: u32): I {
+    if (n < __width<I>()) { return __shr(*this, n); }
+    return __negative(*this) ? (-1).wrap<I>() : __zero<I>();
+  }
+
+  @mustUse public overflowingAdd(o: I): Overflowing<I> {
+    const value = __add(*this, o);
+    return new Overflowing { value, overflowed: __less(value, *this) != __negative(o) };
+  }
+
+  @mustUse public overflowingSub(o: I): Overflowing<I> {
+    const value = __sub(*this, o);
+    return new Overflowing { value, overflowed: __less(*this, value) != __negative(o) };
+  }
+
+  @mustUse public overflowingMul(o: I): Overflowing<I> {
+    const a = __size(*this);
+    const b = __size(o);
+    // The least of a signed type is one further from zero than the greatest.
+    const down = __negative(*this) != __negative(o);
+    const most = __bits(__max<I>()) + (down ? 1 : 0);
+    // A division is slow, and two numbers of 32 bits need none.
+    const small = (a | b) >> 32 == 0;
+    return new Overflowing {
+      value: __mul(*this, o),
+      overflowed: small ? a * b > most : a != 0 && b > most / a,
+    };
+  }
+
+  @mustUse public overflowingNeg(): Overflowing<I> { return __zero<I>().overflowingSub(*this); }
+
+  @mustUse public overflowingShl(n: u32): Overflowing<I> {
+    return new Overflowing { value: this.wrappingShl(n), overflowed: n >= __width<I>() };
+  }
+
+  @mustUse public overflowingShr(n: u32): Overflowing<I> {
+    return new Overflowing { value: this.wrappingShr(n), overflowed: n >= __width<I>() };
+  }
+
+  @mustUse public min(o: I): I { return __less(o, *this) ? o : *this; }
+
+  @mustUse public max(o: I): I { return __less(*this, o) ? o : *this; }
+
+  @mustUse public abs(): I {
+    if (!__negative(*this)) { return *this; }
+    return this.checkedNeg() ?? panic(`integer overflow: neg ${*this}`);
+  }
+
+  @mustUse public pow(e: u32): I {
+    let result = 1.wrap<I>();
+    let square = *this;
+    let rest = e;
+    while (true) {
+      if ((rest & 1) == 1) { result = __times(result, square); }
+      rest = rest >> 1;
+      if (rest == 0) { return result; }
+      square = __times(square, square);
+    }
+  }
+
+  @mustUse public isPowerOfTwo(): bool { return !__negative(*this) && this.countOnes() == 1; }
+
+  @mustUse public leadingZeros(): u32 {
+    let n = __width<I>();
+    let x = __bits(*this);
+    for (let half: u32 = 32; half > 0; half = half >> 1) {
+      if (x >> half != 0) {
+        x = x >> half;
+        n -= half;
+      }
+    }
+    return n - x as u32;
+  }
+
+  @mustUse public trailingZeros(): u32 {
+    const x = __bits(*this);
+    return x == 0 ? __width<I>() : 63 - (x & x.wrappingNeg()).leadingZeros();
+  }
+
+  @mustUse public countOnes(): u32 {
+    let n: u32 = 0;
+    for (let x = __bits(*this); x != 0; x = x & x - 1) { n++; }
+    return n;
+  }
+
+  @mustUse public rotateLeft(n: u32): I {
+    const by = n % __width<I>();
+    if (by == 0) { return *this; }
+    const x = __bits(*this);
+    return (x << by | x >> (__width<I>() - by)).wrap<I>();
+  }
+
+  @mustUse public rotateRight(n: u32): I {
+    return this.rotateLeft(__width<I>() - n % __width<I>());
+  }
+
+  @mustUse public swapBytes(): I {
+    let from = __bits(*this);
+    let to: u64 = 0;
+    for (let i: usize = 0; i < sizeOf<I>(); i++) {
+      to = to << 8 | from & 0xFF;
+      from = from >> 8;
+    }
+    return to.wrap<I>();
+  }
+
+  @mustUse public toBits(): I { return *this; }
+
+  @mustUse public hex(): Hex { return new Hex { bits: __bits(*this) }; }
+
+  @mustUse public equals(other: &I): bool { return this.wrap<u64>() == other.wrap<u64>(); }
+
+  @mustUse public compare(other: &I): i32 {
+    return __less(*this, *other) ? -1 : __less(*other, *this) ? 1 : 0;
+  }
+
+  public fmt(let f: &Formatter): void { __fmtDecimal(__negative(*this), __size(*this), f); }
+}
+
+private function __times<I extends __Int>(a: I, b: I): I {
+  return a.checkedMul(b) ?? panic(`integer overflow: ${a} * ${b}`);
 }
 
 extend bool {
-  public equals(other: &bool): bool;
-  public fmt(let f: &Formatter): void;
+  @mustUse public equals(other: &bool): bool { return *this == *other; }
+  public fmt(let f: &Formatter): void { f.write(*this ? "true" : "false"); }
 }

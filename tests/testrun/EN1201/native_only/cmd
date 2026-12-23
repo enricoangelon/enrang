@@ -1,0 +1,4 @@
+enrang test --ci => 0
+enrang test --ci --strict => 1
+enrang test --ci --reporter=json => 0
+enrang test --ci --reporter=junit => 0

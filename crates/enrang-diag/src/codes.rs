@@ -30,7 +30,7 @@ pub enum Milestone {
 /// The last milestone closed. The commit closing a milestone bumps it, and
 /// meta-tests enforce only rows with `since <= CURRENT_MILESTONE`; the milestone
 /// after it is the one being built.
-pub const CURRENT_MILESTONE: Milestone = Milestone::M3;
+pub const CURRENT_MILESTONE: Milestone = Milestone::M5;
 
 impl fmt::Display for Milestone {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -413,7 +413,7 @@ define_codes! {
     EN0453 Warning phase(2) owner(sema) since(M2) fixture(Compile) "result of a must-use call is not used",
     EN0454 Error phase(2) owner(sema) since(M2) fixture(Compile) "`Result` error argument is not an error type",
     EN0455 Error phase(2) owner(sema) since(M2) fixture(Compile) "plain value that could be a success or an error",
-    EN0456 Error phase(2) owner(sema) since(M2) fixture(Compile) "enum `=` values mix numbers and texts",
+    EN0456 Error phase(2) owner(sema) since(M2) fixture(Compile) "enum `=` values mix numbers and texts, or two cases share one",
     EN0457 Error phase(2) owner(sema) since(M2) fixture(Compile) "`super` call to an abstract method",
     EN0458 Error phase(2) owner(sema) since(M2) fixture(Compile) "`move` method not declared in the receiver's class",
     EN0459 Warning phase(2) owner(sema) since(M2) fixture(Compile) "`move` method of an abstract class can never run",
@@ -499,9 +499,9 @@ define_codes! {
     EN0910 Error phase(4) owner(sema) since(M5) fixture(Compile) "atomic operation or `Atomic64` above the level",
     EN0911 Error phase(0) owner(target) since(M1) fixture(Cli) "float strategy not available at this level or on this target",
     EN0912 Error phase(0) owner(target) since(M1) fixture(Cli) "level does not apply to this target",
-    EN0913 Error phase(4) owner(codegen) since(M5) fixture(Compile) "`@bits` misuse",
+    EN0913 Error phase(4) owner(codegen) since(M5) fixture(Compile) "`@naked` or `@bits` misuse",
     EN0914 Warning phase(4) owner(codegen) since(M5) fixture(Compile) "`popa` erratum at `i386`",
-    EN0915 Error phase(4) owner(codegen) since(M5) fixture(Compile) "interpolation in `asm`",
+    EN0915 Error phase(2) owner(sema) since(M5) fixture(Compile) "interpolation in `asm`",
     EN0916 Error phase(4) owner(codegen) since(M5) fixture(Compile) "MMX, 3DNow! or packed SSE form",
     EN0917 Error phase(4) owner(codegen) since(M5) fixture(Compile) "register not valid in this mode",
 
@@ -552,7 +552,7 @@ define_codes! {
     EN1106 Error phase(0) owner(testrun) since(M4) fixture(TestRun) "`test.only` under `--ci`",
     EN1107 Error phase(0) owner(testrun) since(M4) fixture(TestRun) "compile-test anchor mismatch",
     EN1108 Error phase(2) owner(sema) since(M4) fixture(Compile) "unknown matcher",
-    EN1109 Error phase(2) owner(sema) since(M4) fixture(Compile) "duplicate test ID",
+    EN1109 Error phase(2) owner(sema) since(M4) fixture(Cli) "duplicate or empty test ID",
     EN1110 Error phase(2) owner(sema) since(M4) fixture(Compile) "test declared inside a function",
     EN1111 Error phase(0) owner(testrun) since(M4) fixture(TestRun) "`allow` names a path outside the project root",
     EN1112 Error phase(1) owner(syntax) since(M4) fixture(Compile) "test outside a `*.test.en` file",
@@ -601,8 +601,8 @@ mod tests {
         define_codes! {
             FAKE1 Error phase(1) owner(syntax) since(M0) fixture(Compile) "reached, passing",
             FAKE2 Warning phase(R) owner(dev) since(M0) fixture(Reload) "reached, no fixture",
-            FAKE3 Fail phase(0) owner(testrun) since(M4) fixture(TestRun) "not reached, passing",
-            FAKE4 Error phase(5) owner(mono) since(M4) fixture(Cli) "not reached, no fixture",
+            FAKE3 Fail phase(0) owner(testrun) since(M10) fixture(TestRun) "not reached, passing",
+            FAKE4 Error phase(5) owner(mono) since(M10) fixture(Cli) "not reached, no fixture",
         }
     }
 
@@ -635,7 +635,7 @@ mod tests {
         assert_eq!(Code::FAKE2.severity(), crate::Severity::Warning);
         assert_eq!(Code::FAKE3.severity(), crate::Severity::Fail);
         assert!(Code::FAKE1.reached(), "since M0 at {CURRENT_MILESTONE}");
-        assert!(!Code::FAKE3.reached(), "since M4 at {CURRENT_MILESTONE}");
+        assert!(!Code::FAKE3.reached(), "since M10 at {CURRENT_MILESTONE}");
         assert_eq!(Code::FAKE2.phase().to_string(), "R");
         assert_eq!(Code::FAKE3.phase().to_string(), "0");
         assert_eq!(Code::FAKE4.owner().to_string(), "mono");
@@ -662,7 +662,7 @@ mod tests {
             (Milestone::M1, vec!["FAKE2"], vec!["FAKE3"]),
             (Milestone::M2, vec!["FAKE2"], vec!["FAKE3"]),
             (Milestone::M3, vec!["FAKE2"], vec!["FAKE3"]),
-            (Milestone::M4, vec!["FAKE2", "FAKE4"], vec![]),
+            (Milestone::M9, vec!["FAKE2"], vec!["FAKE3"]),
             (Milestone::M10, vec!["FAKE2", "FAKE4"], vec![]),
         ] {
             let report = gate(&gate_rows(), &current);

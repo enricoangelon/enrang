@@ -1,0 +1,35 @@
+$ enrang check tests/compile/EN0712/m4-field-initialiser.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0712]: the temporary is dropped while it is still borrowed
+ --> tests/compile/EN0712/m4-field-initialiser.fail.en:9:24
+  |
+9 |   private t: &string = &made(); //~ EN0712 "the temporary is dropped while it is still borrowed"
+  |                        ^^^^^^^ the temporary is dropped here
+  |                        ------- borrow of the temporary starts here
+  |
+help: bind the value to a local first, then borrow the local
+  = explain: run `enrang explain EN0712`
+
+error[EN0712]: the temporary is dropped while it is still borrowed
+  --> tests/compile/EN0712/m4-field-initialiser.fail.en:13:24
+   |
+13 |   private t: &string = &made(); //~ EN0712 "the temporary is dropped while it is still borrowed"
+   |                        ^^^^^^^ the temporary is dropped here
+   |                        ------- borrow of the temporary starts here
+   |
+help: bind the value to a local first, then borrow the local
+   = explain: run `enrang explain EN0712`
+
+error[EN0712]: the temporary is dropped while it is still borrowed
+  --> tests/compile/EN0712/m4-field-initialiser.fail.en:18:21
+   |
+18 |   private t: &T[] = &[]; //~ EN0712 "the temporary is dropped while it is still borrowed"
+   |                     ^^^ the temporary is dropped here
+   |                     --- borrow of the temporary starts here
+   |
+help: bind the value to a local first, then borrow the local
+   = explain: run `enrang explain EN0712`
+
+error: aborting due to 3 previous errors

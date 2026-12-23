@@ -1,0 +1,9 @@
+//! stdout: 100
+//! panic: "out of memory" at 8:12
+// More than a processor of 64 bits can give a program, and than the limit of the VM: the
+// request itself is one that the heap passes on to the system.
+const few = i64[].withCapacity(100);
+console.log(few.capacity());
+const many = isize.MAX / 16;
+const xs = i64[].withCapacity(many);
+console.log(xs.capacity());

@@ -10,10 +10,12 @@ use enrang_base::{Span, Symbol};
 
 use crate::ast::*;
 
-/// What a walk does at each span and id. Both default to nothing.
+/// What a walk does at each span, id and statement: nothing, unless said.
 pub trait MutVisitor {
     fn visit_span(&mut self, _span: &mut Span) {}
     fn visit_id(&mut self, _id: &mut NodeId) {}
+    /// Before what is inside it.
+    fn visit_stmt(&mut self, _stmt: &mut Stmt) {}
 }
 
 /// A node whose spans and ids can be walked, children in field order.
@@ -86,6 +88,16 @@ impl<A: Walk, B: Walk, C: Walk> Walk for (A, B, C) {
         self.0.walk(vis);
         self.1.walk(vis);
         self.2.walk(vis);
+    }
+}
+
+impl Walk for Stmt {
+    fn walk(&mut self, vis: &mut dyn MutVisitor) {
+        vis.visit_stmt(self);
+        let Stmt { id, kind, span } = self;
+        id.walk(vis);
+        kind.walk(vis);
+        span.walk(vis);
     }
 }
 
@@ -179,8 +191,7 @@ walk_struct! {
     FnPtrType { decorators, is_unsafe, params, ret }
     ClosureType { params, ret }
     TypedParam { is_let, name, ty }
-    Block { stmts, span }
-    Stmt { id, kind, span }
+    Block { stmts, braces, span }
     VarDecl { mutable, binding, ty, init, span }
     IfStmt { cond, then_block, else_branch, span }
     WhileStmt { cond, body, span }

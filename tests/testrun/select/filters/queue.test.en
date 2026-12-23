@@ -1,0 +1,21 @@
+describe("Queue", () => {
+  test("starts empty", () => { expect(new Queue().size()).toBe(0); });
+
+  test("grows", () => {
+    let q = new Queue();
+    q.push(1);
+    expect(q.size()).toBe(1);
+  });
+
+  describe("sizes", () => {
+    test.each("after many", () => [1, 3], (n: &isize) => {
+      let q = new Queue();
+      for (let i = 0; i < *n; i++) { q.push(1); }
+      expect(q.size()).toBe(*n);
+    });
+  });
+});
+
+test.skip("not today", () => { expect(1).toBe(2); });
+
+test.todo("shrinks");

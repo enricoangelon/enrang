@@ -1,0 +1,5 @@
+console.log(new Box(new Large {}).bytes[5]); //~ EN0435 "the stack frame of the top-level statements is too large"
+
+private final class Large {
+  public bytes: u8[2147483648] = [0; 2147483648];
+}

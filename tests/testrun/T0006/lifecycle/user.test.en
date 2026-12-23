@@ -1,0 +1,16 @@
+private class User {
+  public constructor(public name: string, public tags: string[]) {}
+}
+
+test("a user", () => {
+  expect(new User("Ada", ["math", "engines"])).toMatchSnapshot();
+  expect(`two ${"words"}`).toMatchSnapshot();
+});
+
+test("inline", () => { expect([1, 2, 3]).toMatchInlineSnapshot(raw`[1, 2, 3]`); });
+
+test("inline, on lines", () => {
+  expect(new User("Ada", ["a tag that is long", "and another one, as long"])).toMatchInlineSnapshot(raw`
+    old
+  `);
+});

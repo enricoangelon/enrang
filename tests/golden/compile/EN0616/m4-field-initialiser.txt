@@ -1,0 +1,23 @@
+$ enrang check tests/compile/EN0616/m4-field-initialiser.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0616]: `this.t` may be written through, so it can't take a read-only reference
+ --> tests/compile/EN0616/m4-field-initialiser.fail.en:5:24
+  |
+5 |   private t: &string = "x"; //~ EN0616 "`this.t` may be written through, so it can't take a read-only reference"
+  |                        ^^^ stored here
+  |
+  = note: it points at a string literal
+  = explain: run `enrang explain EN0616`
+
+error[EN0616]: `this.t` may be written through, so it can't take a read-only reference
+ --> tests/compile/EN0616/m4-field-initialiser.fail.en:9:24
+  |
+9 |   private t: &string = "x"; //~ EN0616 "`this.t` may be written through, so it can't take a read-only reference"
+  |                        ^^^ stored here
+  |
+  = note: it points at a string literal
+  = explain: run `enrang explain EN0616`
+
+error: aborting due to 2 previous errors

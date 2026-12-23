@@ -1,0 +1,20 @@
+//! stdout: file
+// A function that writes the strings of a tuple gets each as a whole string, whatever
+// its place in the tuple.
+let a = "a".toString();
+let b = "b".toString();
+let c = "c".toString();
+grow([&a, &b]);
+nested([&a, [&b, &c]]);
+console.log(a, b, c);
+private function grow(t: [&string, &string]): void {
+  const [x, y] = t;
+  x.pushByte(49);
+  y.pushByte(50);
+}
+private function nested(t: [&string, [&string, &string]]): void {
+  const [x, [y, z]] = t;
+  x.pushByte(51);
+  y.pushByte(52);
+  z.pushByte(53);
+}

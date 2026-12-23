@@ -1,0 +1,7 @@
+enrang-interface 1
+compiler enrang 0.0.9 77e1c5ad0b3f9d24
+target x86_64-linux
+content 90d3be1a7c42f658
+
+[declarations 1]
+public function twice(n: i64): i64 {}

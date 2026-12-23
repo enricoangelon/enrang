@@ -358,7 +358,7 @@ pub(crate) fn eval(tcx: &Tcx, body: &Body, e: &Expr) -> Result<ConstTree, ConstE
 // ---------------------------------------------------------------------------------
 // Contexts (4F): the places typing hands const eval an expression.
 
-/// Evaluates every constant item of the user's modules, in declaration order (plan
+/// Evaluates every constant item, in declaration order (plan
 /// d.1 step 5): first each enum's computed case values (S:591), with `@repr`'s fit
 /// (S:1288), another enum's computed values that one reads computed first; then
 /// each `const` initialiser, whose value `Tcx` keeps (`set_const`), a constant
@@ -370,13 +370,7 @@ pub(crate) fn eval(tcx: &Tcx, body: &Body, e: &Expr) -> Result<ConstTree, ConstE
 /// complete.
 pub(crate) fn check_items(sema: &mut Sema) {
     prepare(sema);
-    let items: Vec<ItemAst> = sema
-        .decls
-        .items
-        .iter()
-        .filter(|item| !sema.program.modules[sema.res.index(item.module)].library)
-        .cloned()
-        .collect();
+    let items: Vec<ItemAst> = sema.decls.items.clone();
     for item in &items {
         if let ItemAstKind::Enum(adt, decl, _) = &item.kind {
             pend_cases(sema, *adt, decl);
@@ -1342,8 +1336,10 @@ fn ensure_enum(sema: &mut Sema, adt: AdtId) {
 
 /// An enum's case values (S:591): each one written as an expression that is no
 /// literal is typed alone, at its `@repr`'s integer type as a hint, and evaluated;
-/// a value of no integer type is EN0401. Under `@repr("u8"|"u16"|"u32")` every
-/// value, written or following the one before, must fit, else EN0412 (S:1288).
+/// a value of no integer type is EN0401. Every value, written or following the one
+/// before, must fit `int`, or the type that `@repr("u8"|"u16"|"u32")` names, else
+/// EN0412 (S:1288), and no two cases have the same one (EN0456): it is what the tag
+/// tells them apart by.
 /// Text enums have no numbers to check. Each computed value is stored as soon as
 /// it is known, so a later case may read it; one that fails is recorded so, and a
 /// read of it, or of a case after it, has no value and nothing more to report.
@@ -1367,6 +1363,11 @@ fn enum_values(sema: &mut Sema, item: &ItemAst, adt: AdtId, decl: &ast::EnumDecl
         .get(&item.def)
         .copied()
         .unwrap_or(ScopeAt::module(item.module, item.test_part));
+    let (least, most, name) = match repr {
+        Some((_, bits, name)) => (0, (1i128 << bits) - 1, name),
+        None => (i32::MIN.into(), i32::MAX.into(), "int"),
+    };
+    let mut taken: BTreeMap<i128, (Symbol, Span)> = BTreeMap::new();
     let mut next: Option<i128> = Some(0);
     for (index, written) in decl.variants.iter().enumerate() {
         let (value, span) = match &written.payload {
@@ -1397,35 +1398,53 @@ fn enum_values(sema: &mut Sema, item: &ItemAst, adt: AdtId, decl: &ast::EnumDecl
             ast::VariantPayload::Unit => (next, written.name.span),
             ast::VariantPayload::Fields(_) => return,
         };
-        // Without `@repr` no range is checked: SPEC 11 numbers tags from 0
-        // regardless of value, and also says a payload-free enum's tag is its
-        // discriminant (doc defect, fix-6: reported, nothing refused).
         let mut failed = false;
-        if let (Some(v), Some((_, bits, name))) = (value, repr) {
-            let max = (1i128 << bits) - 1;
-            if !(0..=max).contains(&v) {
-                failed = true;
-                let enum_name = decl.name.name;
-                let message = match &written.payload {
-                    ast::VariantPayload::Value(_) => format!(
-                        "constant evaluation failed: {} does not fit `{name}`",
-                        quote(sema.tcx, span)
-                    ),
-                    _ => format!(
-                        "constant evaluation failed: `{}` would be {v}, which does not fit `{name}`",
-                        written.name.name
-                    ),
-                };
-                sema.err(
-                    Code::EN0412,
-                    message,
-                    span,
-                    format!("`{enum_name}` is `@repr(\"{name}\")`, which holds 0 to {max}"),
-                );
+        let enum_name = decl.name.name;
+        if let Some(v) = value.filter(|v| !(least..=most).contains(v)) {
+            failed = true;
+            let message = match &written.payload {
+                ast::VariantPayload::Value(_) => format!(
+                    "constant evaluation failed: {} does not fit `{name}`",
+                    quote(sema.tcx, span)
+                ),
+                _ => format!(
+                    "constant evaluation failed: `{}` would be {v}, which does not fit `{name}`",
+                    written.name.name
+                ),
+            };
+            let is = match repr {
+                Some(_) => format!("is `@repr(\"{name}\")`"),
+                None => format!("has no `@repr`, so its values are `{name}`"),
+            };
+            let label = format!("`{enum_name}` {is}, which holds {least} to {most}");
+            let mut diag = Diagnostic::new(Code::EN0412, message, span, label);
+            if repr.is_none() && u32::try_from(v).is_ok() {
+                diag = diag.with_help(Help::text(format!(
+                    "write `@repr(\"u32\")` before `{enum_name}` for 0 to {}",
+                    u32::MAX
+                )));
+            }
+            sema.emit(diag);
+        } else if let Some(v) = value {
+            let case = written.name.name;
+            match taken.get(&v) {
+                Some(&(first, at)) => {
+                    failed = true;
+                    let message = format!("`{case}` has the value {v}, which `{first}` has too");
+                    let label = format!("`{enum_name}` can't tell the two apart");
+                    let earlier = format!("`{first}` has it first");
+                    sema.emit(
+                        Diagnostic::new(Code::EN0456, message, span, label)
+                            .with_secondary(at, earlier),
+                    );
+                }
+                None => {
+                    taken.insert(v, (case, span));
+                }
             }
         }
-        // The cases after a value that does not fit follow from it alone: not
-        // checked again (one mistake, one diagnostic).
+        // The cases after a wrong value follow from it alone: not checked again (one
+        // mistake, one diagnostic).
         next = match failed {
             true => None,
             false => value.and_then(|v| v.checked_add(1)),
@@ -2714,24 +2733,11 @@ fn float_text(fty: Option<FloatTy>, bits: u64) -> String {
 }
 
 /// A payload-free enum case's discriminant: its written integer, or the one after
-/// the case before, from 0 (S:591); `None` for a payload or text enum.
+/// the case before, from 0 (S:591); `None` for a payload or text enum. Delegates
+/// to `hir::EnumDef::discriminant` (a.1), the one rule shared by layout, `tag_value`
+/// and sema's `as` fold.
 fn discriminant(tcx: &Tcx, adt: AdtId, variant: VariantIdx) -> Option<i128> {
-    let en = tcx.adt(adt).as_enum()?;
-    if !en.is_payload_free() || en.values == EnumValues::Texts {
-        return None;
-    }
-    let mut next: i128 = 0;
-    for (index, case) in en.variants.iter().enumerate() {
-        let value = match case.value {
-            Some(VariantValue::Int(value)) => value,
-            _ => next,
-        };
-        if index == variant.0 as usize {
-            return Some(value);
-        }
-        next = value.checked_add(1)?;
-    }
-    None
+    tcx.adt(adt).as_enum()?.discriminant(variant)
 }
 
 /// The number of nodes in a tree.

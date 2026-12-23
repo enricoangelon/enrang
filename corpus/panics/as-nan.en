@@ -1,0 +1,3 @@
+//! panic: "conversion out of range: NaN as i64" at 3:13
+const zero = 0.0;
+console.log((zero / zero) as i64);

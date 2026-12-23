@@ -6,6 +6,45 @@ class Pair {
   x: i64 = default;
 }
 
+shim implicit_ctor(Pair) (_1: &Pair) -> void {
+  let _1: &Pair; // this
+  let _2: i64[] temp;
+  bb0: {
+    switch const overridden(a): bool [0: bb2, otherwise: bb1];
+  }
+  bb1: {
+    switch const overridden(b): bool [0: bb4, otherwise: bb3];
+  }
+  bb2: {
+    field_init((*_1).a, const 0: i64);
+    goto bb1;
+  }
+  bb3: {
+    return;
+  }
+  bb4: {
+    _2 = intrinsic AllocArray<i64>();
+    field_init((*_1).b, move _2);
+    drop(_2);
+    storage_dead(_2);
+    goto bb3;
+  }
+}
+
+shim implicit_ctor(Pt) (_1: &Pt) -> void {
+  let _1: &Pt; // this
+  bb0: {
+    switch const overridden(x): bool [0: bb2, otherwise: bb1];
+  }
+  bb1: {
+    return;
+  }
+  bb2: {
+    field_init((*_1).x, const 0: i64);
+    goto bb1;
+  }
+}
+
 fn copyOut(_1: &Pt) -> Pt {
   let _1: &Pt; // r
   bb0: {

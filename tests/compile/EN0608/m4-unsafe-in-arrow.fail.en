@@ -1,0 +1,40 @@
+// SPEC 5.9 (N12): a body whose arrow holds `unsafe`, or is held by one, writes through its references
+const n: i64 = 0;
+within(&n); //~ EN0608 "`within` can change `x`, but `n` is `const`"
+const m: i64 = 0;
+around(&m); //~ EN0608 "`around` can change `x`, but `m` is `const`"
+const k: i64 = 0;
+new Cell(&k).set(); //~ EN0608 "`k` is `const`"
+console.log(n, m, k);
+
+function within(x: &i64): void {
+  const xs = [1];
+  xs.forEach(i => {
+    unsafe {
+      const p = x as *i64;
+      *p = i;
+    }
+  });
+}
+function around(x: &i64): void {
+  const xs = [2];
+  unsafe {
+    xs.forEach(i => {
+      const p = x as *i64;
+      *p = i;
+    });
+  }
+}
+private class Cell {
+  private r: &i64;
+  public constructor(r: &i64) { this.r = r; }
+  public set(): void {
+    const xs = [3];
+    xs.forEach(i => {
+      unsafe {
+        const p = this.r as *i64;
+        *p = i;
+      }
+    });
+  }
+}

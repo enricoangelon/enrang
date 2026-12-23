@@ -16,6 +16,7 @@ error[EN0703]: `T` can't stand for the reference `&string`
 5 | wrap(&s); //~ EN0703
   |      ^^ this makes `T` the reference `&string`
   |
+help: make a copy, with `.clone()`
   = explain: run `enrang explain EN0703`
 
 error: aborting due to 2 previous errors

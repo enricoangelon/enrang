@@ -1,0 +1,15 @@
+enrang build a.en --opt=0 -o a0 => 0
+./a0 => 0
+./a0 1 2 3 => 101
+enrang build a.en --opt=1 --symbols -o a1 => 0
+./a1 1 => 0
+./a1 1 2 3 => 101
+enrang build a.en --regalloc=none -o a2 => 0
+./a2 1 2 => 0
+./a2 1 2 3 => 101
+enrang build a.en --regalloc=linear -o a3 => 0
+./a3 1 2 3 => 101
+enrang build a.en --regalloc=chaos:7 -o a4 => 0
+./a4 1 2 3 => 101
+enrang build a.en --alloc-stats -o a5 => 0
+./a5 => 0

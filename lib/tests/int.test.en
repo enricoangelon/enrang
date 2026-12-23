@@ -1,0 +1,169 @@
+// The integers' members (SPEC 8.2), on the types at both ends of the sizes.
+
+describe("wrapping", () => {
+  test("goes round at both ends", () => {
+    expect(i32.MAX.wrappingAdd(1)).toBe(i32.MIN);
+    expect(i32.MIN.wrappingSub(1)).toBe(i32.MAX);
+    expect((200 as u8).wrappingMul(2)).toBe(144);
+    expect(i64.MIN.wrappingNeg()).toBe(i64.MIN);
+    expect((1 as u8).wrappingNeg()).toBe(255);
+  });
+  test("a shift's count is taken modulo the width", () => {
+    expect((1 as u8).wrappingShl(9)).toBe(2);
+    expect(1.wrappingShl(33)).toBe(2);
+    expect((-8).wrappingShr(33)).toBe(-4);
+    expect((1 as u64).wrappingShl(64)).toBe(1);
+  });
+  test("`wrap` keeps the low bits", () => {
+    expect(300.wrap<u8>()).toBe(44);
+    expect(200.wrap<i8>()).toBe(-56);
+    expect((-1).wrap<u64>()).toBe(u64.MAX);
+    expect((0x1_0000_0001 as i64).wrap<i32>()).toBe(1);
+  });
+});
+
+describe("checked", () => {
+  test("is the result, or null past an end", () => {
+    expect(2.checkedAdd(3)).toBe(5);
+    expect(i32.MAX.checkedAdd(1)).toBeNull();
+    expect((0 as u32).checkedSub(1)).toBeNull();
+    expect(i32.MIN.checkedSub(1)).toBeNull();
+    expect((1 << 20).checkedMul(1 << 20)).toBeNull();
+    expect((-1).checkedMul(i32.MIN)).toBeNull();
+    expect(i32.MIN.checkedMul(1)).toBe(i32.MIN);
+    expect(i32.MIN.checkedNeg()).toBeNull();
+    expect((-5).checkedNeg()).toBe(5);
+    expect((5 as u8).checkedNeg()).toBeNull();
+    expect((0 as u8).checkedNeg()).toBe(0);
+  });
+  test("a shift is null from the width on", () => {
+    expect(1.checkedShl(31)).toBe(i32.MIN);
+    expect(1.checkedShl(32)).toBeNull();
+    expect((-1).checkedShr(31)).toBe(-1);
+    expect((-1).checkedShr(32)).toBeNull();
+  });
+  test("64 bits", () => {
+    expect(i64.MAX.checkedMul(2)).toBeNull();
+    expect((1 as i64 << 31).checkedMul(1 << 31)).toBe(1 << 62);
+    expect(u64.MAX.checkedMul(u64.MAX)).toBeNull();
+    expect(i64.MIN.checkedMul(-1)).toBeNull();
+  });
+});
+
+describe("saturating", () => {
+  test("stops at the end it would pass", () => {
+    expect(i32.MAX.saturatingAdd(1)).toBe(i32.MAX);
+    expect(i32.MIN.saturatingAdd(-1)).toBe(i32.MIN);
+    expect((250 as u8).saturatingAdd(10)).toBe(255);
+    expect((3 as u8).saturatingSub(4)).toBe(0);
+    expect(i32.MIN.saturatingSub(1)).toBe(i32.MIN);
+    expect(i32.MAX.saturatingSub(-1)).toBe(i32.MAX);
+    expect(i32.MIN.saturatingMul(2)).toBe(i32.MIN);
+    expect(i32.MIN.saturatingMul(-2)).toBe(i32.MAX);
+    expect((100 as u8).saturatingMul(100)).toBe(255);
+    expect(i32.MIN.saturatingNeg()).toBe(i32.MAX);
+  });
+  test("a shift that loses bits is the end, and one to the right is what is left", () => {
+    expect(1.saturatingShl(31)).toBe(i32.MAX);
+    expect((-1).saturatingShl(40)).toBe(i32.MIN);
+    expect(0.saturatingShl(40)).toBe(0);
+    expect(3.saturatingShl(2)).toBe(12);
+    expect((-1).saturatingShr(40)).toBe(-1);
+    expect(100.saturatingShr(40)).toBe(0);
+    expect(100.saturatingShr(3)).toBe(12);
+  });
+});
+
+describe("overflowing", () => {
+  test("says whether the result is the true one", () => {
+    const sum = i32.MAX.overflowingAdd(1);
+    expect(sum.value).toBe(i32.MIN);
+    expect(sum.overflowed).toBeTrue();
+    const small = 1.overflowingAdd(2);
+    expect(small.value).toBe(3);
+    expect(small.overflowed).toBeFalse();
+    expect((0 as u8).overflowingSub(1).value).toBe(255);
+    expect((0 as u8).overflowingSub(1).overflowed).toBeTrue();
+    expect((16 as u8).overflowingMul(16).value).toBe(0);
+    expect((16 as u8).overflowingMul(16).overflowed).toBeTrue();
+    expect(i8.MIN.overflowingNeg().value).toBe(i8.MIN);
+    expect(i8.MIN.overflowingNeg().overflowed).toBeTrue();
+    expect(1.overflowingShl(33).value).toBe(2);
+    expect(1.overflowingShl(33).overflowed).toBeTrue();
+    expect(4.overflowingShr(1).value).toBe(2);
+    expect(4.overflowingShr(1).overflowed).toBeFalse();
+  });
+});
+
+describe("bits", () => {
+  test("counts", () => {
+    expect((0 as u16).leadingZeros()).toBe(16);
+    expect((1 as u16).leadingZeros()).toBe(15);
+    expect((-1).leadingZeros()).toBe(0);
+    expect((0 as u16).trailingZeros()).toBe(16);
+    expect(40.trailingZeros()).toBe(3);
+    expect(i64.MIN.trailingZeros()).toBe(63);
+    expect((-1 as i64).countOnes()).toBe(64);
+    expect(0xF0F.countOnes()).toBe(8);
+  });
+  test("moves", () => {
+    expect((0x81 as u8).rotateLeft(1)).toBe(0x03);
+    expect((0x81 as u8).rotateRight(1)).toBe(0xC0);
+    expect((0x12 as u8).rotateLeft(8)).toBe(0x12);
+    expect((0x12 as u8).rotateRight(0)).toBe(0x12);
+    expect((0x1234_5678 as u32).swapBytes()).toBe(0x7856_3412);
+    expect((0x12 as u8).swapBytes()).toBe(0x12);
+    expect((5 as u32).toBits()).toBe(5);
+  });
+  test("powers of two", () => {
+    expect(64.isPowerOfTwo()).toBeTrue();
+    expect(65.isPowerOfTwo()).toBeFalse();
+    expect(0.isPowerOfTwo()).toBeFalse();
+    expect(i32.MIN.isPowerOfTwo()).toBeFalse();
+  });
+});
+
+describe("order and size", () => {
+  test("the lesser, the greater and the distance from zero", () => {
+    expect((-3).min(2)).toBe(-3);
+    expect((-3).max(2)).toBe(2);
+    expect((200 as u8).max(100)).toBe(200);
+    expect((-7).abs()).toBe(7);
+    expect(7.abs()).toBe(7);
+  });
+  test("powers", () => {
+    expect(3.pow(0)).toBe(1);
+    expect((-2).pow(31)).toBe(i32.MIN);
+    expect((3 as u64).pow(40)).toBe(12157665459056928801);
+  });
+  test("through a bound", () => {
+    expect(greatest(&[3, 9, -4])).toBe(9);
+    expect(1.equals(&1)).toBeTrue();
+    expect((-1).compare(&1)).toBeLessThan(0);
+    expect((255 as u8).compare(&1)).toBeGreaterThan(0);
+    expect(4.compare(&4)).toBe(0);
+  });
+  test.panics("the least has no opposite", "overflow", () => { console.log(i32.MIN.abs()); });
+  test.panics("a power past the end", "overflow", () => { console.log(10.pow(10)); });
+});
+
+describe("text", () => {
+  test("in tens", () => {
+    expect(`${i64.MIN} ${u64.MAX} ${0} ${-1 as i8}`).toBe(
+      "-9223372036854775808 18446744073709551615 0 -1",
+    );
+  });
+  test("in hexadecimal, as many digits as it takes", () => {
+    expect(`${255.hex()} ${0.hex()} ${(-1 as i16).hex()} ${u64.MAX.hex()}`).toBe(
+      "ff 0 ffff ffffffffffffffff",
+    );
+  });
+});
+
+private function greatest(xs: &Slice<i32>): i32 {
+  let top = i32.MIN;
+  for (const x of xs) {
+    if (x.compare(&top) > 0) { top = *x; }
+  }
+  return top;
+}

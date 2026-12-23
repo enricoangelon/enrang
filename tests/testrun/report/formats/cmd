@@ -1,0 +1,6 @@
+enrang test --ci --reporter=pretty => 1
+enrang test --ci --reporter=dots => 1
+enrang test --ci --reporter=json => 1
+enrang test --ci --reporter=junit => 1
+enrang test --reporter=dots b.test.en => 0
+enrang test --reporter=tap => 2

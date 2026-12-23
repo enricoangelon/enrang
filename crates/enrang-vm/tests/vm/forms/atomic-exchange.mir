@@ -1,0 +1,38 @@
+//! vm: exit 55553
+// An exchange that compares, and an addition that gives the value before.
+fn main() -> int {
+  let _1: u8 temp;
+  let _2: *u8 temp;
+  let _3: u8 temp;
+  let _4: int temp;
+  let _5: int temp;
+  let _6: int temp;
+  let _7: int temp;
+  let _8: int temp;
+  let _9: int temp;
+  bb0: {
+    _1 = const 0: u8;
+    _2 = addr_of _1;
+    _3 = intrinsic AtomicCompareExchange(copy _2, const 0: u8, const 5: u8);
+    _4 = cast(int_to_int, copy _3, int);
+    _0 = copy _4;
+    _5 = cast(int_to_int, copy _1, int);
+    _0 = checked_mul(copy _0, const 10: int);
+    _0 = checked_add(copy _0, copy _5);
+    _3 = intrinsic AtomicCompareExchange(copy _2, const 0: u8, const 6: u8);
+    _6 = cast(int_to_int, copy _3, int);
+    _0 = checked_mul(copy _0, const 10: int);
+    _0 = checked_add(copy _0, copy _6);
+    _7 = cast(int_to_int, copy _1, int);
+    _0 = checked_mul(copy _0, const 10: int);
+    _0 = checked_add(copy _0, copy _7);
+    _3 = intrinsic AtomicFetchAdd(copy _2, const 254: u8);
+    _8 = cast(int_to_int, copy _3, int);
+    _0 = checked_mul(copy _0, const 10: int);
+    _0 = checked_add(copy _0, copy _8);
+    _9 = cast(int_to_int, copy _1, int);
+    _0 = checked_mul(copy _0, const 10: int);
+    _0 = checked_add(copy _0, copy _9);
+    return;
+  }
+}

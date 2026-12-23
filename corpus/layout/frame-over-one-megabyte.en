@@ -1,0 +1,17 @@
+//! stdout: 21350357 27450384
+//! covers: H09
+console.log(big(7), after(big(9)));
+
+// 1.2 MB in one frame, with a small value declared on each side of it.
+private function big(seed: u8): u32 {
+  const before = seed as u32 * 3;
+  let a: u8[1200000] = [seed; 1200000];
+  const behind = seed as u32 * 5;
+  for (let i = 0; i < 1200000; i += 100000) { a[i] = (i / 100000) as u8; }
+  a[1199999] = 200;
+  let sum = before * 1000000 + behind * 10000;
+  for (let i = 0; i < 1200000; i += 50000) { sum += a[i] as u32; }
+  return sum + a[1199999] as u32 + a[1199998] as u32;
+}
+
+private function after(x: u32): u32 { return x + 1; }

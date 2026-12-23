@@ -1,0 +1,94 @@
+//! stdout: file
+// A register machine with byte code: an assembler, a run loop, memory and traps.
+private enum Fault {
+  BadOp { at: isize, op: u8 },
+  BadAddress { at: isize, address: i64 },
+  DivideByZero { at: isize },
+  Fuel = "out of fuel",
+}
+
+private class Machine {
+  private regs: i64[8] = [0; 8];
+  private memory: i32[32] = [0; 32];
+  private pc: isize = 0;
+  private steps: u32 = 0;
+  public out: string = "";
+
+  public constructor(private code: u8[]) {}
+
+  private byte(): u8 {
+    const b = this.code[this.pc];
+    this.pc += 1;
+    return b;
+  }
+
+  private address(at: isize, a: i64): Result<isize, Fault> {
+    if (a < 0 || a >= 32) { return Err(Fault.BadAddress { at, address: a }); }
+    return a as isize;
+  }
+
+  public run(): Result<i64, Fault> {
+    while (true) {
+      this.steps += 1;
+      if (this.steps > 5000) { return Err(Fault.Fuel); }
+      const at = this.pc;
+      const op = this.byte();
+      const a = op >> 4 & 7;
+      match (op & 15) {
+        0 => { return this.regs[a]; },
+        1 => { this.regs[a] = this.byte().wrap<i8>() as i64; },
+        2 => { this.regs[a] = this.regs[a].wrappingAdd(this.regs[this.byte() & 7]); },
+        3 => { this.regs[a] = this.regs[a].wrappingSub(this.regs[this.byte() & 7]); },
+        4 => { this.regs[a] = this.regs[a].wrappingMul(this.regs[this.byte() & 7]); },
+        5 => {
+          const by = this.regs[this.byte() & 7];
+          if (by == 0) { return Err(Fault.DivideByZero { at }); }
+          this.regs[a] /= by;
+        },
+        6 => {
+          const to = this.byte().wrap<i8>();
+          if (this.regs[a] != 0) { this.pc += to as isize; }
+        },
+        7 => {
+          const i = this.address(at, this.regs[this.byte() & 7])?;
+          this.regs[a] = this.memory[i] as i64;
+        },
+        8 => {
+          const i = this.address(at, this.regs[this.byte() & 7])?;
+          this.memory[i] = this.regs[a].wrap<i32>();
+        },
+        9 => { this.out += `${this.regs[a]} `; },
+        10 => { this.regs[a] = this.regs[a] < this.regs[this.byte() & 7] ? 1 : 0; },
+        11 => { this.regs[a] = this.regs[this.byte() & 7]; },
+        default => { return Err(Fault.BadOp { at, op }); },
+      }
+    }
+  }
+}
+
+private function show(name: &string, code: u8[]): void {
+  let m = new Machine(code);
+  const r = m.run();
+  match (r) {
+    Ok => console.log(`${name}: ${r.value} [${m.out.trim()}]`),
+    Err => console.log(`${name}: ${r.error} [${m.out.trim()}]`),
+  }
+}
+
+private function main(): void {
+  // r0 = 1; r1 = 10; r2 = -1; loop: r0 *= r1; r1 += r2; jump back while r1 != 0
+  show("factorial", [0x01, 1, 0x11, 10, 0x21, 0xFF, 0x04, 1, 0x12, 2, 0x16, 0xFA, 0x00]);
+  // The squares 0, 1, 4, ... into memory, then summed and printed going down.
+  show(
+    "squares",
+    [
+      0x01, 0, 0x11, 12, 0x21, 1, 0x3B, 0, 0x34, 3, 0x38, 0, 0x02, 2, 0x3B, 0, 0x3A, 1, 0x36, 0xF2,
+      0x41, 0, 0x03, 2, 0x37, 0, 0x39, 0x42, 3, 0x3B, 0, 0x36, 0xF5, 0x40,
+    ],
+  );
+  show("divide", [0x01, 100, 0x11, 0, 0x05, 1, 0x00]);
+  show("address", [0x01, 40, 0x09, 0x17, 0, 0x00]);
+  show("negative", [0x01, 0x80, 0x18, 0, 0x00]);
+  show("unknown", [0x01, 5, 0x0F]);
+  show("forever", [0x01, 1, 0x06, 0xFE]);
+}

@@ -1,3 +1,4 @@
+//! stdout: Fido fetches
 const dogs: Dog[] = [new Dog("Rex", 3), new Dog("Fido", 7)];
 console.log(oldest(&dogs).fetch());
 

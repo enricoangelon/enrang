@@ -65,7 +65,7 @@ pub fn register(h: &mut Harness) {
         }
     });
     h.case("api/a parsed file spans its source", || {
-        for mode in [ParseMode::Build, ParseMode::Test] {
+        for mode in [ParseMode::Build, ParseMode::Check] {
             let file = source("a.en", "");
             let tree = parse_file(&file, &mut NodeIdGen::new(), mode, &mut DiagCtx::new());
             assert_eq!(
@@ -81,7 +81,7 @@ pub fn register(h: &mut Harness) {
     h.case("api/an empty file prints empty", || {
         let file = source("a.en", "");
         let mut dcx = DiagCtx::new();
-        let tree = parse_file(&file, &mut NodeIdGen::new(), ParseMode::Test, &mut dcx);
+        let tree = parse_file(&file, &mut NodeIdGen::new(), ParseMode::Check, &mut dcx);
         assert_eq!(print_file(&file, &tree), "");
         assert!(!dcx.has_errors());
     });

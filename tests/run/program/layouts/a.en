@@ -1,0 +1,1 @@
+console.log(sizeOf<usize>(), sizeOf<string>(), isize.MAX);

@@ -1,0 +1,9 @@
+// Arrows over arrays.
+let xs: i64[] = [];
+for (let i: i64 = 0; i < 10_000; i++) { xs.push(i); }
+let sum: i64 = 0;
+for (let turn: i64 = 0; turn < 20; turn++) {
+  const some = xs.map(x => *x * turn + 1).filter(x => *x % 3 == 0);
+  sum += some.reduce(0, (a: i64, x: &i64): i64 => a + *x);
+}
+console.log(sum);

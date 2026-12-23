@@ -1,0 +1,18 @@
+//! stdout: file
+// Each index moves back to the start of its character, so no slice cuts one.
+const s = "aé€😀z";
+console.log(s.length(), s.charCount());
+let line = "";
+for (let i = -12; i <= 12; i++) { line += `${s.slice(i)}|`; }
+console.log(line);
+line = "";
+for (let i = -12; i <= 12; i++) { line += `${s.slice(1, i)}|`; }
+console.log(line);
+for (let i = 0; i <= s.length(); i += 2) { console.log(s.splitAt(i)); }
+console.log(s.slice(isize.MIN, isize.MAX), s.slice(5, 2).length(), s.slice(4, 9).slice(-1));
+let at = 0;
+while (at < s.length()) {
+  const c = s.codePointAt(at);
+  console.log(at, c, c.hex());
+  at += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+}

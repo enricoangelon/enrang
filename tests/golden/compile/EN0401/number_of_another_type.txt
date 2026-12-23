@@ -1,0 +1,71 @@
+$ enrang check tests/compile/EN0401/number_of_another_type.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0401]: mismatched types: expected `int`, found `u32`
+ --> tests/compile/EN0401/number_of_another_type.fail.en:4:16
+  |
+4 | const a: i32 = count; //~ EN0401 "mismatched types: expected `int`, found `u32`"
+  |                ^^^^^ this is `u32`
+  |          --- `int` is required by this annotation
+  |
+help: convert it, which panics if the value doesn't fit: `count as int`
+  |
+4 | const a: i32 = count as int; //~ EN0401 "mismatched types: expected `int`, found `u32`"
+  |                     +++++++
+  = explain: run `enrang explain EN0401`
+
+error[EN0401]: mismatched types: expected `i64`, found `f64`
+ --> tests/compile/EN0401/number_of_another_type.fail.en:5:16
+  |
+5 | const b: i64 = half; //~ EN0401 "mismatched types: expected `i64`, found `f64`"
+  |                ^^^^ this is `f64`
+  |          --- `i64` is required by this annotation
+  |
+help: convert it, which drops the fraction, and panics if the value doesn't fit: `half as i64`
+  |
+5 | const b: i64 = half as i64; //~ EN0401 "mismatched types: expected `i64`, found `f64`"
+  |                    +++++++
+  = explain: run `enrang explain EN0401`
+
+error[EN0401]: mismatched types: expected `f32`, found `f64`
+ --> tests/compile/EN0401/number_of_another_type.fail.en:6:16
+  |
+6 | const c: f32 = half; //~ EN0401 "mismatched types: expected `f32`, found `f64`"
+  |                ^^^^ this is `f64`
+  |          --- `f32` is required by this annotation
+  |
+help: convert it, which rounds: `half as f32`
+  |
+6 | const c: f32 = half as f32; //~ EN0401 "mismatched types: expected `f32`, found `f64`"
+  |                    +++++++
+  = explain: run `enrang explain EN0401`
+
+error[EN0401]: mismatched types: expected `int`, found `u32`
+  --> tests/compile/EN0401/number_of_another_type.fail.en:7:6
+   |
+ 7 | show(count + 1); //~ EN0401 "mismatched types: expected `int`, found `u32`"
+   |      ^^^^^^^^^ this is `u32`
+...
+11 | private function show(n: i32): void { console.log(n); }
+   |                       ------ `int` is required by this parameter
+   |
+help: convert it, which panics if the value doesn't fit: `(count + 1) as int`
+   |
+ 7 | show((count + 1) as int); //~ EN0401 "mismatched types: expected `int`, found `u32`"
+   |      +         ++++++++
+   = explain: run `enrang explain EN0401`
+
+error[EN0401]: mismatched types: expected `int`, found `u8`
+ --> tests/compile/EN0401/number_of_another_type.fail.en:8:20
+  |
+8 | const xs: i32[] = [few]; //~ EN0401 "mismatched types: expected `int`, found `u8`"
+  |                    ^^^ this is `u8`
+  |
+help: convert it, which never fails: `few as int`
+  |
+8 | const xs: i32[] = [few as int]; //~ EN0401 "mismatched types: expected `int`, found `u8`"
+  |                       +++++++
+  = explain: run `enrang explain EN0401`
+
+error: aborting due to 5 previous errors

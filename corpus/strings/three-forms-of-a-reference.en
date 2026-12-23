@@ -1,0 +1,29 @@
+//! stdout: file
+// A read-only `&string` is a part, a written one the whole string, and a local may hold either.
+let whole = "hello".toString();
+const tail = whole.slice(2);
+console.log(reads(&whole), reads(tail), reads("literal"));
+grows(&whole, 2);
+console.log(whole, whole.length());
+for (const i of 0..4) { console.log(chosen(&whole, i)); }
+let either: &string = "start";
+for (let i = 0; i < 3; i++) {
+  console.log(either, either.length());
+  either = i == 0 ? &whole : whole.slice(1, 3);
+}
+console.log(last(&whole, "x"), last("", &whole), optional(null), optional(whole.slice(5)));
+
+private function reads(s: &string): string { return `${s.length()}:${s}`; }
+private function grows(s: &string, n: isize): void {
+  for (const i of 0..n) { *s += `${i}`; }
+  s.pushByte(33);
+}
+private function chosen(s: &string, i: i32): &string {
+  let r: &string = s;
+  if (i == 1) { r = s.slice(1, 4); }
+  if (i == 2) { r = "fixed"; }
+  if (i == 3) { r = r.slice(0, 2).slice(1); }
+  return r;
+}
+private function last(a: &string, b: &string): &string { return a.length() == 0 ? b : a; }
+private function optional(s: &string | null): isize { return s == null ? -1 : s.length(); }

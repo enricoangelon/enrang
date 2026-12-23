@@ -1,0 +1,3 @@
+public unsafe function f(n: u32): void {
+  asm(`mov eax, ecx`, { in: { ecx: n }, clobbers: ["eax"] });
+}

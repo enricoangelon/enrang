@@ -1,3 +1,4 @@
+//! stdout: ['happy', Robot { id: 7 }]\n['happy', 1]
 const all: Box<Labeled>[] = [new Box(Mood.Happy), new Box(new Robot { id: 7 })];
 console.log(all);
 const m = Mood.Happy;

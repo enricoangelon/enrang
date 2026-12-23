@@ -1,4 +1,5 @@
 //! covers: H36
+//! stdout: [8, 0, 0]
 const table: u8[3] = [7, 8, 9];
 let out: u8[3] = [0, 0, 0];
 let c = new Copier(&table, &out);

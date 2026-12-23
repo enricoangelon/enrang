@@ -1,0 +1,32 @@
+//! stdout: file
+console.log(narrow(-5), byte(300), flag(3), single(3), nothing(), pair(7), triple(2));
+console.log(text(3), list(4), maybe(-1), maybe(6), maybeText(0), maybeText(1), nested(5));
+const [low, [name, half]] = nested(9);
+console.log(low, name, half);
+const f = pick(true);
+console.log(f(20), pick(false)(20));
+
+private function narrow(x: i64): i8 { return (x * 20) as i8; }
+private function byte(x: i64): u8 { return x.wrap<u8>(); }
+private function flag(x: i64): bool { return x > 2; }
+private function single(x: i64): f32 { return x as f32 / 7.0; }
+private function nothing(): void {}
+private function pair(x: i64): [u8, i64] { return [x as u8, -x]; }
+private function triple(x: i64): { a: i64, b: f64, c: bool } {
+  return { a: x, b: x as f64 / 4.0, c: x == 2 };
+}
+private function text(n: i32): string { return "ab".repeat(n as isize); }
+private function list(n: i64): i64[] {
+  let xs: i64[] = [];
+  for (let i: i64 = 0; i < n; i++) { xs.push(i * i); }
+  return xs;
+}
+private function maybe(x: i64): i64 | null { return x < 0 ? null : x; }
+private function maybeText(x: i64): string | null {
+  if (x == 0) { return null; }
+  return `n${x}`;
+}
+private function nested(x: i64): [i64, [string, f64]] { return [x, [`<${x}>`, x as f64 / 2.0]]; }
+private function pick(up: bool): fn(x: i64) => i64 {
+  return up ? (x: i64) => x + 1 : (x: i64) => x - 1;
+}

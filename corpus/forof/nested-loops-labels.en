@@ -1,0 +1,11 @@
+//! stdout: 17
+const grid = [[1, 2, 3], [4, 5, 6], [7, 8, 9]];
+let sum = 0;
+outer: for (const row of &grid) {
+  for (const x of row) {
+    if (*x == 5) { continue outer; }
+    if (*x == 8) { break outer; }
+    sum += *x;
+  }
+}
+console.log(sum);

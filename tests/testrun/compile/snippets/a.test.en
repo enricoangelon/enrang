@@ -1,0 +1,42 @@
+compileFails("text is not a number", raw`
+  const n: i32 = "one"; //~ EN0401 "mismatched types"
+  console.log(n);
+`);
+
+compileFails("two errors on two lines", raw`
+  const n: i32 = "one"; //~ EN0401
+  const m: string = 2; //~ EN0401
+`);
+
+compileFails("on a line with two", raw`
+  const n: i32 = "one"; const m: string = 2; //~ EN0401 //~ EN0401
+`);
+
+compileOk("a program", raw`console.log(1 + 1);`);
+
+compileOk("a warning", raw`
+  main2();
+
+  private function main(): void {} //~ EN0314
+  private function main2(): void { main(); }
+`);
+
+compileFails("on another target", raw`
+  //! target: i386-none
+  const n: isize = 5000000000; //~ EN0411
+`);
+
+compileFails("bswap above the floor", raw`
+  //! target: i386-none, cpu: i386
+  private function f(): void { unsafe { asm("bswap eax"); } } //~ EN0901
+`);
+
+compileFails("kept", raw`
+  const xs = [1, 2];
+  xs.push(3); //~ EN0614
+`, { snapshot: true });
+
+compileFails("repaired", raw`
+  const xs = [1, 2];
+  xs.push(3); //~ EN0614
+`, { fixes: true });

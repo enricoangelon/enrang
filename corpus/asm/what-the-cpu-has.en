@@ -1,0 +1,45 @@
+//! cells: lx64
+//! stdout: x86-64\ntrue
+// Each answer of the processor against what the system says of it.
+import { cpu } from "core";
+import { fs } from "os";
+
+const info = fs.readFile("/proc/cpuinfo")?;
+// Of the first processor, with a space before and after each.
+const flags = `${line(&info, "flags")} `;
+console.log(cpu.levelOf());
+console.log(line(&info, "vendor_id") == ` ${cpu.vendor()}`);
+
+const same = (flag: &string, has: bool) => {
+  if (flags.includes(&` ${flag} `) != has) { console.log(flag, has); }
+};
+same("fpu", cpu.has("fpu"));
+same("cpuid", cpu.has("cpuid"));
+same("cx8", cpu.has("cmpxchg8b"));
+same("tsc", cpu.has("rdtsc"));
+same("msr", cpu.has("msr"));
+same("cmov", cpu.has("cmov"));
+same("mmx", cpu.has("mmx"));
+same("3dnow", cpu.has("3dnow"));
+same("sse", cpu.has("sse"));
+same("sse2", cpu.has("sse2"));
+same("pni", cpu.has("sse3"));
+same("ssse3", cpu.has("ssse3"));
+same("sse4_1", cpu.has("sse4.1"));
+same("sse4_2", cpu.has("sse4.2"));
+same("popcnt", cpu.has("popcnt"));
+same("fxsr", cpu.has("fxsave"));
+same("nopl", cpu.has("nopl"));
+same("pae", cpu.has("pae"));
+same("nx", cpu.has("nx"));
+same("lm", cpu.has("lm"));
+// The system does not name what every processor of 64 bits has.
+if (!(cpu.has("bswap") && cpu.has("cmpxchg") && cpu.has("xadd"))) { console.log("486"); }
+if (!(cpu.has("cr4") && cpu.has("fcomi") && cpu.has("invlpg"))) { console.log("686"); }
+
+/// What follows the colon of the first line that starts with `name`.
+private function line(text: &string, name: &string): &string {
+  const from = text.slice(text.indexOf(name));
+  const rest = from.slice(from.indexOf(":") + 1);
+  return rest.slice(0, rest.indexOf("\n"));
+}

@@ -1,0 +1,72 @@
+//! stdout: 37 114 e2dd8589 e7b7612e bb8b17ec 7ef4\nshe sells sea shells by the sea shore true
+// A Huffman tree of boxed nodes, its codes, and a text packed into bits and back.
+private class Tree {
+  public weight: i32;
+  public first: u8;
+  public left: Box<Tree> | null;
+  public right: Box<Tree> | null;
+}
+
+private function build(text: &string): Tree {
+  let counts: i32[256] = [0; 256];
+  for (let i = 0; i < text.length(); i++) { counts[text.byteAt(i)] += 1; }
+  let trees: Tree[] = [];
+  for (const b of 0..256) {
+    if (counts[b] > 0) { trees.push(new Tree { weight: counts[b], first: b as u8 }); }
+  }
+  while (trees.length() > 1) {
+    trees.sortBy((a, b) => {
+      const c = b.weight.compare(&a.weight);
+      return c != 0 ? c : b.first.compare(&a.first);
+    });
+    const a = trees.pop()!;
+    const b = trees.pop()!;
+    const joined = new Tree {
+      weight: a.weight + b.weight,
+      first: a.first.min(b.first),
+      left: new Box(a),
+      right: new Box(b),
+    };
+    trees.push(joined);
+  }
+  return trees.pop()!;
+}
+
+private function codes(t: &Tree, code: &string, out: &string[]): void {
+  if (t.left != null && t.right != null) {
+    codes(&t.left, &(code + "0"), out);
+    codes(&t.right, &(code + "1"), out);
+  } else {
+    out[t.first] = code.toString();
+  }
+}
+
+private function main(): void {
+  const text = "she sells sea shells by the sea shore";
+  const tree = build(&text);
+  let table: string[] = [];
+  for (const _ of 0..256) { table.push(""); }
+  codes(&tree, "", &table);
+  let words: u32[] = [];
+  let bits = 0;
+  for (let i = 0; i < text.length(); i++) {
+    const code = &table[text.byteAt(i)];
+    for (let k = 0; k < code.length(); k++) {
+      if (bits % 32 == 0) { words.push(0); }
+      if (code.byteAt(k) == 49) { words[bits / 32] |= 1 << (bits % 32); }
+      bits += 1;
+    }
+  }
+  console.log(tree.weight, bits, words.map(w => `${w.hex()}`).join(" "));
+  let back = "";
+  let node = &tree;
+  for (const at of 0..bits) {
+    const next = (words[at / 32] >> (at % 32) & 1) == 0 ? &node.left : &node.right;
+    if (next != null) { node = &**next; }
+    if (node.left == null) {
+      back.pushByte(node.first);
+      node = &tree;
+    }
+  }
+  console.log(back, back == text);
+}

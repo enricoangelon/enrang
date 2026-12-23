@@ -1,0 +1,24 @@
+//! stdout: file
+let name: string | null = "Ada";
+const none: string | null = null;
+console.log(name, none, name?.length(), none?.length());
+console.log(name.clone() ?? "nobody", none.clone() ?? "nobody");
+if (name != null) {
+  name += "!";
+  console.log(name.length());
+}
+const taken = name.take();
+console.log(taken, name, none.isNull(), taken.isNull());
+console.log(none.orElse(() => "late"), (taken ?? "").length());
+const zero: i64 | null = 0;
+console.log(zero == null, zero == null ? 1 : zero, first([4, 5]), first([]));
+const nine = find(3);
+console.log(find(3)!, nine?.checkedAdd(1));
+
+private function first(xs: i64[]): i64 | null {
+  return xs.length() > 0 ? xs[0] : null;
+}
+
+private function find(x: i64): i64 | null {
+  return x == 3 ? x * x : null;
+}

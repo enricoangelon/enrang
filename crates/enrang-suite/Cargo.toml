@@ -21,11 +21,23 @@ test = false
 enrang-cli = { path = "../enrang-cli" }
 
 [dev-dependencies]
+enrang-base = { path = "../enrang-base" }
 enrang-diag = { path = "../enrang-diag" }
 enrang-target = { path = "../enrang-target" }
 enrang-testkit = { path = "../enrang-testkit" }
+enrang-driver = { path = "../enrang-driver" }
+enrang-hir = { path = "../enrang-hir" }
+enrang-mir = { path = "../enrang-mir" }
+enrang-mono = { path = "../enrang-mono" }
+enrang-vm = { path = "../enrang-vm" }
+enrang-testrun = { path = "../enrang-testrun" }
 
 [[test]]
 name = "meta"
 path = "tests/meta/main.rs"
+harness = false
+
+[[test]]
+name = "corpus"
+path = "tests/corpus/main.rs"
 harness = false

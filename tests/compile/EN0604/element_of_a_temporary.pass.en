@@ -1,0 +1,8 @@
+const xs = [1, 2];
+const first = xs.map(x => `${*x}`).remove(0);
+const name = people()[0].name.clone();
+console.log(first, name);
+private function people(): Person[] { return [new Person("ann")]; }
+private class Person {
+  public constructor(public name: string) {}
+}

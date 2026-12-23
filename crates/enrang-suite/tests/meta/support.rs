@@ -2,13 +2,17 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, Once, OnceLock};
 
+use enrang_cli::{Env, run_in};
 use enrang_diag::Milestone;
+pub use enrang_testkit::Ran;
 use enrang_testkit::{
-    Anchor, AnchorError, FixtureHeader, TempDir, anchors, fixture_header, workspace_root,
+    Anchor, AnchorError, FixtureHeader, TempDir, anchors, fixture_header, in_parallel,
+    workspace_root,
 };
 
 /// The command line as a process: the same `main` as `enrang` (see `process.rs`).
@@ -138,14 +142,6 @@ pub fn gate_transcripts() -> Vec<(Golden, Place)> {
     found
 }
 
-/// A finished run of the command line.
-#[derive(Clone, Eq, PartialEq, Debug)]
-pub struct Ran {
-    pub stdout: String,
-    pub stderr: String,
-    pub code: i32,
-}
-
 pub fn finished(command: &mut Command) -> Ran {
     let output = command.output().expect("the binary runs");
     Ran {
@@ -157,6 +153,23 @@ pub fn finished(command: &mut Command) -> Ran {
 
 pub fn run_cli(args: &[String]) -> Ran {
     finished(Command::new(CLI).args(args))
+}
+
+/// The command line in this process, in `dir`, which starts faster than another one.
+pub fn run_here(dir: &Path, args: &[String]) -> Ran {
+    enrang_driver::interface::seal_files(dir).expect("the files of a fixture");
+    let env = &mut Env {
+        dir,
+        stdin: &mut io::empty(),
+        live: false,
+        stdout_is_terminal: false,
+    };
+    let done = run_in(args, false, env);
+    Ran {
+        stdout: done.stdout,
+        stderr: done.stderr,
+        code: done.code.into(),
+    }
 }
 
 /// The command line in `place`. A fresh project is made with this binary's `init`.
@@ -179,24 +192,35 @@ pub fn run_cli_at(place: &Place, args: &[String]) -> Ran {
                 }
                 fs::write(path, bytes).expect("a file");
             }
+            enrang_driver::interface::seal_files(dir.path()).expect("the files of a page");
             finished(Command::new(CLI).args(args).current_dir(dir.path()))
         }
     }
 }
 
 /// [`run_cli_at`], once per place and arguments in this process: the command line is
-/// deterministic (`determinism.rs`), and several gates run the same commands.
+/// deterministic (`determinism.rs`), and several gates run the same commands. A second
+/// caller waits for the first one's run.
+///
+/// Every gate goes through the fixtures in the same order, so the first to check one
+/// checks them all, on every processor.
 pub fn run_cached(place: &Place, args: &[String]) -> Ran {
-    type Runs = Mutex<BTreeMap<(Place, Vec<String>), Ran>>;
-    static RUNS: OnceLock<Runs> = OnceLock::new();
-    let runs = RUNS.get_or_init(Runs::default);
-    let key = (place.clone(), args.to_vec());
-    if let Some(ran) = runs.lock().expect("the cache").get(&key) {
-        return ran.clone();
+    static WARM: Once = Once::new();
+    if *place == Place::Root && args.first().is_some_and(|a| a == "check") {
+        WARM.call_once(|| {
+            let all: Vec<_> = fixtures().iter().filter_map(Fixture::check_args).collect();
+            in_parallel(&all, |args| run_once(place, args));
+        });
     }
-    let ran = run_cli_at(place, args);
-    runs.lock().expect("the cache").insert(key, ran.clone());
-    ran
+    run_once(place, args)
+}
+
+fn run_once(place: &Place, args: &[String]) -> Ran {
+    type Runs = Mutex<BTreeMap<(Place, Vec<String>), Arc<OnceLock<Ran>>>>;
+    static RUNS: Runs = Mutex::new(BTreeMap::new());
+    let key = (place.clone(), args.to_vec());
+    let slot = Arc::clone(RUNS.lock().expect("the cache").entry(key).or_default());
+    slot.get_or_init(|| run_cli_at(place, args)).clone()
 }
 
 /// An anchored compile fixture.
@@ -261,16 +285,6 @@ pub fn being_built(current: Milestone) -> Milestone {
         .position(|&milestone| milestone == current)
         .expect("a milestone");
     ORDER[(at + 1).min(ORDER.len() - 1)]
-}
-
-impl Ran {
-    /// What a transcript holds below its command line.
-    pub fn body(&self) -> String {
-        format!(
-            "[exit {}]\n[stdout]\n{}[stderr]\n{}",
-            self.code, self.stdout, self.stderr
-        )
-    }
 }
 
 /// The arguments of a transcript's first line: `$ enrang build 'two words' $'a\x1bb'`.

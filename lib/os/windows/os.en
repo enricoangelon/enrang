@@ -1,9 +1,9 @@
-// SPEC 8.4, `os`: `os/windows/os`. Signatures with explicit marks; bodies arrive at M4 (ARCHITECTURE 10).
-public function args(): string[] { unreachable(); }
+// SPEC 8.4, `os`: `os/windows/os`. Signatures; bodies arrive with the target's backend.
+@lang("os_args") public function args(): string[] { unreachable(); }
 
 public function env(const name: &string): string | null { unreachable(); }
 
-public function exit(code: i32): never { unreachable(); }
+@lang("os_exit") public function exit(code: i32): never { unreachable(); }
 
 public function now(): i64 { unreachable(); }
 

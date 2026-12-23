@@ -1,0 +1,112 @@
+$ enrang test --ci --target=x86_64-linux
+[exit 1]
+[stdout]
+FAIL a.test.en
+  a value  FAILED
+  a panic  FAILED
+  a wild pointer  FAILED
+  an end of its own  FAILED
+  a leak  FAILED
+  fine
+  one of two[0]
+  one of two[1]  FAILED
+
+fail[T0001]: `toBe` found different values
+ --> a.test.en:4:32
+  |
+4 | test("a value", () => { expect([1, 2]).toBe([1, 3]); });
+  |                                ^^^^^^ actual
+  |                                             ------ expected
+  |
+  = note: difference at `[1]`:
+            [
+              1,
+          -   3,   expected
+          +   2,   actual
+            ]
+  = note: ran on x86_64-linux
+help: rerun this test
+  |
+  | enrang test a.test.en -t "a value" --target=x86_64-linux
+  = explain: run `enrang explain T0001`
+
+fail[T0002]: the test panicked: index 0 is out of bounds for length 0
+  --> a.test.en:21:50
+   |
+21 | private function inner(xs: &i32[]): i32 { return xs[0]; }
+   |                                                  ^ panicked here
+   |
+   = note: stack:
+           inner (a.test.en:21:50)
+           <test> (a.test.en:5:25)
+   = note: ran on x86_64-linux
+help: rerun this test
+   |
+   | enrang test a.test.en -t "a panic" --target=x86_64-linux
+   = explain: run `enrang explain T0002`
+
+fail[T0002]: the test crashed, with signal 11, SIGSEGV
+ --> a.test.en:6:6
+  |
+6 | test("a wild pointer", () => {
+  |      ^^^^^^^^^^^^^^^^
+  |
+  = note: the VM says what is wrong, unless only a native run can run the test
+  = note: ran on x86_64-linux
+help: rerun this test
+  |
+  | enrang test a.test.en -t "a wild pointer" --target=x86_64-linux
+  = explain: run `enrang explain T0002`
+
+fail[T0002]: the test ended the program, with status 0
+  --> a.test.en:10:6
+   |
+10 | test("an end of its own", () => { os.exit(0); });
+   |      ^^^^^^^^^^^^^^^^^^^
+   |
+   = note: a test ends by returning
+   = note: ran on x86_64-linux
+help: rerun this test
+   |
+   | enrang test a.test.en -t "an end of its own" --target=x86_64-linux
+   = explain: run `enrang explain T0002`
+
+fail[T0003]: the test passed but left 2 allocations of 36 bytes
+  --> a.test.en:11:6
+   |
+11 | test("a leak", () => {
+   |      ^^^^^^^^
+   |
+   = note: a run in the VM says where they were made
+   = note: ran on x86_64-linux
+help: rerun this test
+   |
+   | enrang test a.test.en -t "a leak" --target=x86_64-linux
+   = explain: run `enrang explain T0003`
+
+fail[T0001]: `toBe` found different values
+  --> a.test.en:19:61
+   |
+19 | test.each("one of two", () => [1, 2], (n: &int) => { expect(*n).toBe(1); });
+   |                                                             ^^ actual
+   |                                                                      - expected
+   |
+   = note: difference:
+           - 1   expected
+           + 2   actual
+   = note: ran on x86_64-linux
+help: rerun this test
+   |
+   | enrang test a.test.en -t "one of two[1]" --target=x86_64-linux
+   = explain: run `enrang explain T0001`
+
+Tests  6 failed, 2 passed, 8 total
+[stderr]
+$ enrang test --ci --target=x86_64-linux -t fine
+[exit 0]
+[stdout]
+PASS a.test.en
+  fine
+
+Tests  1 passed, 1 total
+[stderr]

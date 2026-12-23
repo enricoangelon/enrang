@@ -1,7 +1,7 @@
 //! The module loader (plan d.2; A:884, SPEC 4.12): phase 1 of a program.
 //!
 //! Order, for determinism (ARCHITECTURE 1): the entry, then its `.test.en` part
-//! (in `ParseMode::Test`), then a breadth-first walk of import declarations in source
+//! (but in `ParseMode::Build`), then a breadth-first walk of import declarations in source
 //! order, each module loaded once; then every module of `core`, `alloc` and
 //! `os/<layer>` in key order (plan choice: the whole library of the target's layers
 //! is loaded on every run), and whatever their imports reach. Module indices follow
@@ -27,22 +27,25 @@
 //! `graph.rs`'s.
 
 pub(crate) mod graph;
-mod paths;
+pub(crate) mod paths;
 mod source;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use enrang_base::{FileId, FileOrigin, SourceMap, Span, Symbol};
-use enrang_diag::{Code, DiagCtx, Diagnostic};
+use enrang_diag::{Code, DiagCtx, Diagnostic, Help};
 use enrang_hir::ModulePath;
-use enrang_syntax::{NodeIdGen, ParseMode, ast, parse_file, report_invalid_utf8};
+use enrang_syntax::{NodeIdGen, ParseMode, ast, expect_calls, parse_file, report_invalid_utf8};
 use enrang_target::TargetSpec;
 
 use crate::{LoadError, ProgramInput};
 use paths::Spec;
-use source::{Child, SourceProvider};
+use source::{Child, ModuleFile, SourceProvider, UserText};
+
+/// What a test file imports in TypeScript for `test` and `expect`.
+const RUNNERS: &[&str] = &["vitest", "@jest/globals", "bun:test", "node:test"];
 
 /// A loaded program: its modules in load order, the entry first.
 #[derive(Debug)]
@@ -69,6 +72,48 @@ impl LoadedProgram {
         self.by_path.get(&ModulePath::new(path)).copied()
     }
 
+    /// The loaded modules and folders in the folder at `path`, by name.
+    pub(crate) fn inside(&self, path: ModulePath) -> impl Iterator<Item = (&str, usize)> {
+        let all = self.children.range((path, String::new())..);
+        all.take_while(move |((parent, _), _)| *parent == path)
+            .map(|((_, name), &m)| (name.as_str(), m))
+    }
+
+    /// The modules that module `index` depends on, by path: what its own imports lead
+    /// to, or what the folder holds.
+    pub fn depends_on(&self, index: usize) -> Vec<usize> {
+        let module = &self.modules[index];
+        let mut out: Vec<usize> = match module.folder {
+            true => self.inside(module.path).map(|(_, m)| m).collect(),
+            false => module.imports.iter().flat_map(graph::reached).collect(),
+        };
+        out.sort_by_key(|&m| self.modules[m].path);
+        out.dedup();
+        out
+    }
+
+    /// The path of the first import that leads to module `index`, by itself or through
+    /// a folder that holds it, in load order; `None` for the entry.
+    pub fn imported_at(&self, index: usize) -> Option<Span> {
+        let mut reached = vec![index];
+        while let Some(at) = reached.pop() {
+            for module in &self.modules {
+                let part = module.test_part.iter().map(|p| (&p.ast, &p.imports));
+                let own = std::iter::once((&module.ast, &module.imports));
+                for (file, edges) in own.chain(part) {
+                    let mut imports = file.imports.iter().zip(edges);
+                    let import = imports.find(|(_, e)| graph::reached(e).contains(&at));
+                    if let Some((import, _)) = import {
+                        return Some(import.path.span);
+                    }
+                }
+            }
+            let folders = (0..self.modules.len()).filter(|&f| self.modules[f].folder);
+            reached.extend(folders.filter(|&f| self.depends_on(f).contains(&at)));
+        }
+        None
+    }
+
     /// The loaded child module `parent/name` (SPEC 4.12), built the one way the
     /// loader builds it, so the input directory `.` and a path re-entering it name
     /// the same module whichever way the entry was spelled (plan d.2, G31).
@@ -87,7 +132,7 @@ impl LoadedProgram {
     }
 }
 
-/// One module: its own file, and in `ParseMode::Test` its `.test.en` part.
+/// One module: its own file, and, as [`ParseMode`] says, its `.test.en` part.
 #[derive(Debug)]
 pub struct LoadedModule {
     pub path: ModulePath,
@@ -100,6 +145,20 @@ pub struct LoadedModule {
     /// A folder imported as a namespace: no text of its own, and its members are
     /// its child modules (SPEC 4.12).
     pub folder: bool,
+    /// Set for a module read from its interface file, which has no source: `ast` is
+    /// its declarations alone, a function's body among them empty, and `file` that
+    /// file.
+    pub stored: Option<Stored>,
+}
+
+/// What is kept of the interface file of a module with no source.
+#[derive(Clone, Debug)]
+pub struct Stored {
+    /// The whole text.
+    pub text: Arc<str>,
+    /// The file the places of the stored code are in: the module's own, `x.en`,
+    /// blank.
+    pub places: FileId,
 }
 
 /// A module's `.test.en` part, a unit above it (A:884).
@@ -131,10 +190,9 @@ pub enum ImportTarget {
     Folder(String),
 }
 
-/// A user file that could not be read: the module's own file, or its `.test.en`
-/// part (`part` names it).
+/// A user file that is there and could not be read.
 struct Unread {
-    part: Option<PathBuf>,
+    path: PathBuf,
     error: std::io::Error,
 }
 
@@ -152,11 +210,16 @@ struct Loader<'i, 'm> {
     ids: &'m mut NodeIdGen,
     dcx: &'m mut DiagCtx,
     mode: ParseMode,
+    target: &'i TargetSpec,
     os_folder: &'static str,
     modules: Vec<LoadedModule>,
     by_path: BTreeMap<ModulePath, usize>,
     children: BTreeMap<(ModulePath, String), usize>,
     pending: Vec<Diagnostic>,
+    /// The user modules whose interface file can't be used, each reported once.
+    unusable: BTreeSet<String>,
+    /// The first imported file that could not be read, which stops the load.
+    unread: Option<Unread>,
 }
 
 pub(crate) fn load(
@@ -172,18 +235,23 @@ pub(crate) fn load(
         ids,
         dcx,
         mode: input.mode,
+        target,
         os_folder: paths::os_folder(target.os),
         modules: Vec::new(),
         by_path: BTreeMap::new(),
         children: BTreeMap::new(),
         pending: Vec::new(),
+        unusable: BTreeSet::new(),
+        unread: None,
     };
     let entry = paths::normalize(&input.entry);
-    if let Err(Unread { part, error }) = loader.load_user(&entry) {
-        return Err(LoadError::Unreadable {
-            path: part.unwrap_or_else(|| input.entry.clone()),
-            error,
-        });
+    if let Err(Unread { path, error }) = loader.load_entry(&entry) {
+        // The entry by the path it was given with.
+        let path = match path == entry {
+            true => input.entry.clone(),
+            false => path,
+        };
+        return Err(LoadError::Unreadable { path, error });
     }
     // A compile fixture of a library-only rule is a library module (G50).
     if input.library_entry
@@ -196,6 +264,9 @@ pub(crate) fn load(
         while next < loader.modules.len() {
             loader.resolve_imports(next);
             next += 1;
+        }
+        if let Some(Unread { path, error }) = loader.unread {
+            return Err(LoadError::Unreadable { path, error });
         }
         let missing: Vec<String> = loader
             .provider
@@ -262,6 +333,72 @@ fn declares(file: &ast::File, name: Symbol) -> bool {
         })
 }
 
+/// EN0315 at `at`, the path of an import: `file`, all there is of the module, can't
+/// be used, because of `why`.
+pub fn stale_interface(file: &str, at: Span, why: &str) -> Diagnostic {
+    let source = file.strip_suffix('i').unwrap_or(file);
+    Diagnostic::new(
+        Code::EN0315,
+        format!("`{file}` is out of date, and there is no `{source}` to make it again from"),
+        at,
+        "this module has only its interface file",
+    )
+    .note(why)
+    .with_help(Help::text(format!(
+        "get a `{file}` made for this program by `enrang check`, or the module's source"
+    )))
+}
+
+/// EN0305 at `at`, the path of an import: `file`, all there is of the module, was made
+/// against the module `missing`, and the program has none there.
+pub fn missing_import(file: &str, at: Span, missing: &str) -> Diagnostic {
+    Diagnostic::new(
+        Code::EN0305,
+        format!("import path not found: `{missing}`, which `{file}` needs"),
+        at,
+        "this module has only its interface file",
+    )
+    .with_help(Help::text(format!(
+        "add that module too: its interface file `{missing}.eni`, or its source `{missing}.en`"
+    )))
+}
+
+/// EN0316 at `at`, the path of an import: `file`, all there is of the module, does
+/// `what`, which no file this compiler writes does.
+pub fn wrong_interface(file: &str, at: Span, what: &str) -> Diagnostic {
+    let source = file.strip_suffix('i').unwrap_or(file);
+    Diagnostic::new(
+        Code::EN0316,
+        format!("the interface file of `{source}` {what}"),
+        at,
+        "this module has only its interface file",
+    )
+    .note("the file was not written by this compiler, or it was changed afterwards")
+}
+
+fn is_expect(name: ast::Ident) -> bool {
+    name.name.as_str() == "expect"
+}
+
+/// Whether `file` declares an item `expect`, which its test part sees too.
+fn declares_expect(file: &ast::File) -> bool {
+    file.items.iter().filter_map(item_name).any(is_expect)
+}
+
+/// Whether `expect` names an item, a local function or an import in `file`.
+fn has_expect(file: &ast::File) -> bool {
+    let is = is_expect;
+    declares_expect(file)
+        || file
+            .stmts
+            .iter()
+            .any(|s| matches!(&s.kind, ast::StmtKind::LocalFn { decl, .. } if is(decl.name)))
+        || file.imports.iter().any(|i| match &i.kind {
+            ast::ImportKind::Named(names) => names.iter().any(|n| is(n.alias.unwrap_or(n.name))),
+            ast::ImportKind::Namespace(alias) => is(*alias),
+        })
+}
+
 fn asks(file: &ast::File) -> Vec<ImportAsk> {
     file.imports
         .iter()
@@ -308,9 +445,29 @@ impl Loader<'_, '_> {
         }
     }
 
-    /// Reads, adds and parses a user file and, in `ParseMode::Test`, its part.
-    /// `rel` is normalised. A part that exists and cannot be read stops the load as
-    /// the file itself would: the module is never checked without it.
+    /// The entry `rel`, normalised: its source, or, for the tests of a module that has
+    /// none, its interface file.
+    fn load_entry(&mut self, rel: &Path) -> Result<(), Unread> {
+        let module = paths::rel_of(rel);
+        match self.provider.user_module_file(&module) {
+            Some(ModuleFile::Interface(file)) => {
+                let loaded = self.load_interface(&module, &file, Span::DUMMY)?;
+                if loaded.is_none() {
+                    // The file is reported; the program goes on without its items.
+                    let path = paths::user_module(&module);
+                    self.push_empty(path, false, rel.to_path_buf(), FileOrigin::User, false);
+                }
+            }
+            _ => {
+                self.load_user(rel)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Reads, adds and parses a user file and, as [`ParseMode`] says, its part.
+    /// `rel` is normalised. A file or part that exists and cannot be read stops the
+    /// load: nothing is checked without it.
     fn load_user(&mut self, rel: &Path) -> Result<usize, Unread> {
         let spelled = paths::rel_of(rel);
         let inside = self.provider.reenter(&spelled);
@@ -320,36 +477,120 @@ impl Loader<'_, '_> {
         if let Some(&index) = self.by_path.get(&path) {
             return Ok(index);
         }
-        let part = (self.mode == ParseMode::Test)
-            .then(|| paths::test_part_of(rel))
-            .flatten()
-            .filter(|part| self.provider.user_exists(part));
-        let text = self
-            .provider
-            .read_user(rel)
-            .map_err(|error| Unread { part: None, error })?;
-        let part_text = match &part {
-            Some(part) => Some(self.provider.read_user(part).map_err(|error| Unread {
-                part: Some(part.clone()),
-                error,
-            })?),
-            None => None,
-        };
+        let text = self.read(rel)?;
+        let part = self.read_part(rel)?;
         let file = self.map.add(rel.to_path_buf(), text.text, FileOrigin::User);
         report_invalid_utf8(self.map.file(file), &text.invalid, self.dcx);
-        let ast = self.parse(file);
-        let mut test_part = None;
-        if let (Some(part), Some(text)) = (part, part_text) {
-            let part_file = self.map.add(part, text.text, FileOrigin::User);
-            report_invalid_utf8(self.map.file(part_file), &text.invalid, self.dcx);
-            let part_ast = self.parse(part_file);
-            test_part = Some(LoadedPart {
-                file: part_file,
-                ast: part_ast,
-                imports: Vec::new(),
-            });
+        let mut ast = self.parse(file);
+        if has_expect(&ast) {
+            expect_calls(&mut ast, self.ids);
         }
+        let test_part = part.map(|(part, text)| self.part(part, text, &ast));
         Ok(self.push(path, false, file, ast, test_part, false))
+    }
+
+    fn read(&self, path: &Path) -> Result<UserText, Unread> {
+        self.provider.read_user(path).map_err(|error| Unread {
+            path: path.to_path_buf(),
+            error,
+        })
+    }
+
+    /// The test part of the module whose source is, or would be, `rel`, if it has one
+    /// and [`ParseMode`] asks for it.
+    fn read_part(&self, rel: &Path) -> Result<Option<(PathBuf, UserText)>, Unread> {
+        let parted = match self.mode {
+            ParseMode::Build => false,
+            ParseMode::Check => true,
+            ParseMode::Test => self.modules.is_empty(),
+        };
+        let part = parted.then(|| paths::test_part_of(rel)).flatten();
+        let part = part.filter(|part| self.provider.user_exists(part));
+        part.map(|part| Ok((part.clone(), self.read(&part)?)))
+            .transpose()
+    }
+
+    /// Adds and parses the test part `part` of the module that `own` declares.
+    fn part(&mut self, part: PathBuf, text: UserText, own: &ast::File) -> LoadedPart {
+        let file = self.map.add(part, text.text, FileOrigin::User);
+        report_invalid_utf8(self.map.file(file), &text.invalid, self.dcx);
+        let mut ast = self.parse(file);
+        if declares_expect(own) || has_expect(&ast) {
+            expect_calls(&mut ast, self.ids);
+        }
+        LoadedPart {
+            file,
+            ast,
+            imports: Vec::new(),
+        }
+    }
+
+    /// Adds the user module `rel` (without an extension) from its interface file,
+    /// `interface`, for the import at `at`. One this compiler can't use is EN0315
+    /// there, and `None`.
+    fn load_interface(
+        &mut self,
+        rel: &str,
+        interface: &Path,
+        at: Span,
+    ) -> Result<Option<usize>, Unread> {
+        let Some(read) = self.provider.interface_reader() else {
+            return Ok(None);
+        };
+        let text = (self.provider.read_interface(interface)).map_err(|error| Unread {
+            path: interface.to_path_buf(),
+            error,
+        })?;
+        let part = self.read_part(Path::new(&format!("{rel}.en")))?;
+        let shown = interface.display().to_string();
+        let known = match read(&text, self.target) {
+            Ok(known) => known,
+            Err(why) => {
+                self.unusable.insert(rel.to_owned());
+                self.pending.push(stale_interface(&shown, at, &why));
+                return Ok(None);
+            }
+        };
+        let file = self.map.add(
+            interface.to_path_buf(),
+            Arc::from(known.declarations),
+            FileOrigin::User,
+        );
+        let places = self.map.add(
+            PathBuf::from(format!("{rel}.en")),
+            Arc::from(known.places),
+            FileOrigin::Stored,
+        );
+        let mut quiet = DiagCtx::default();
+        let ast = parse_file(self.map.file(file), self.ids, self.mode, &mut quiet);
+        if quiet.has_errors() || !ast.stmts.is_empty() {
+            let first = quiet.take().into_iter().find(|d| d.severity.fails());
+            let what = first.map_or_else(
+                || "has top-level statements".to_owned(),
+                |d| format!("does not declare a module: {}", d.message),
+            );
+            self.unusable.insert(rel.to_owned());
+            self.pending.push(wrong_interface(&shown, at, &what));
+            return Ok(None);
+        }
+        let test_part = part.map(|(part, text)| self.part(part, text, &ast));
+        let index = self.push(paths::user_module(rel), false, file, ast, test_part, false);
+        self.modules[index].stored = Some(Stored { text, places });
+        Ok(Some(index))
+    }
+
+    /// The user module `rel` (without an extension), from its source or, when it has
+    /// none, its interface file.
+    fn load_module(&mut self, rel: &str, file: ModuleFile, at: Span) -> Option<usize> {
+        let loaded = match file {
+            ModuleFile::Source => self.load_user(Path::new(&format!("{rel}.en"))).map(Some),
+            ModuleFile::Interface(_) if self.unusable.contains(rel) => Ok(None),
+            ModuleFile::Interface(file) => self.load_interface(rel, &file, at),
+        };
+        loaded.unwrap_or_else(|unread| {
+            self.unread.get_or_insert(unread);
+            None
+        })
     }
 
     /// Adds and parses a library module.
@@ -369,8 +610,8 @@ impl Loader<'_, '_> {
     }
 
     /// The module of a folder imported as a namespace, created with no text, and
-    /// every child module and sub-folder of it loaded.
-    fn folder_module(&mut self, folder: &str, library: bool) -> usize {
+    /// every child module and sub-folder of it loaded, for the import at `at`.
+    fn folder_module(&mut self, folder: &str, library: bool, at: Span) -> usize {
         let inside = match library {
             true => folder.to_owned(),
             false => self.provider.reenter(folder),
@@ -385,18 +626,7 @@ impl Loader<'_, '_> {
         } else {
             (format!("{folder}/"), FileOrigin::User)
         };
-        let file = self.map.add(PathBuf::from(shown), Arc::from(""), origin);
-        let start = self.map.file(file).start;
-        let ast = ast::File {
-            imports: Vec::new(),
-            stmts: Vec::new(),
-            items: Vec::new(),
-            span: Span {
-                lo: start,
-                hi: start,
-            },
-        };
-        let index = self.push(path, library, file, ast, None, true);
+        let index = self.push_empty(path, library, PathBuf::from(shown), origin, true);
         let children = if library {
             self.provider.lib_children(folder)
         } else {
@@ -405,7 +635,7 @@ impl Loader<'_, '_> {
         for child in children {
             match child {
                 Child::File(name) | Child::Folder(name) => {
-                    self.child(folder, library, &name);
+                    self.child(folder, library, &name, at);
                 }
             }
         }
@@ -414,14 +644,20 @@ impl Loader<'_, '_> {
 
     /// The child module `parent/name`: a file, or a sub-folder as a namespace,
     /// recorded for the resolver ([`LoadedProgram::child_of`]).
-    fn child(&mut self, parent: &str, library: bool, name: &str) -> Option<usize> {
-        let index = self.child_unrecorded(parent, library, name)?;
+    fn child(&mut self, parent: &str, library: bool, name: &str, at: Span) -> Option<usize> {
+        let index = self.child_unrecorded(parent, library, name, at)?;
         self.children
             .insert((Self::module_path(parent, library), name.to_owned()), index);
         Some(index)
     }
 
-    fn child_unrecorded(&mut self, parent: &str, library: bool, name: &str) -> Option<usize> {
+    fn child_unrecorded(
+        &mut self,
+        parent: &str,
+        library: bool,
+        name: &str,
+        at: Span,
+    ) -> Option<usize> {
         let path = match (library, parent) {
             (false, ".") => name.to_owned(),
             (false, _) => self.provider.reenter(&format!("{parent}/{name}")),
@@ -435,18 +671,40 @@ impl Loader<'_, '_> {
                 return self.load_lib(&path);
             }
             if self.provider.lib_is_folder(&path) {
-                return Some(self.folder_module(&path, true));
+                return Some(self.folder_module(&path, true, at));
             }
             return None;
         }
-        let file = PathBuf::from(format!("{path}.en"));
-        if self.provider.user_exists(&file) {
-            return self.load_user(&file).ok();
+        if let Some(file) = self.provider.user_module_file(&path) {
+            return self.load_module(&path, file, at);
         }
         if self.provider.user_is_dir(Path::new(&path)) {
-            return Some(self.folder_module(&path, false));
+            return Some(self.folder_module(&path, false, at));
         }
         None
+    }
+
+    /// Adds a module that declares nothing, its text the empty file `shown`.
+    fn push_empty(
+        &mut self,
+        path: ModulePath,
+        library: bool,
+        shown: PathBuf,
+        origin: FileOrigin,
+        folder: bool,
+    ) -> usize {
+        let file = self.map.add(shown, Arc::from(""), origin);
+        let start = self.map.file(file).start;
+        let ast = ast::File {
+            imports: Vec::new(),
+            stmts: Vec::new(),
+            items: Vec::new(),
+            span: Span {
+                lo: start,
+                hi: start,
+            },
+        };
+        self.push(path, library, file, ast, None, folder)
     }
 
     fn push(
@@ -468,6 +726,7 @@ impl Loader<'_, '_> {
             imports: Vec::new(),
             test_part,
             folder,
+            stored: None,
         });
         index
     }
@@ -520,6 +779,7 @@ impl Loader<'_, '_> {
                 children,
             };
         }
+        let mut unusable = false;
         let target = match spec {
             Spec::Library(key) => {
                 if self.provider.lib(&key).is_some() {
@@ -532,12 +792,12 @@ impl Loader<'_, '_> {
             }
             Spec::User(rel) => {
                 let rel = self.provider.reenter(&rel);
-                let file = PathBuf::from(format!("{rel}.en"));
                 let path = paths::user_module(&rel);
                 if let Some(&index) = self.by_path.get(&path) {
                     Some(ImportTarget::Module(index))
-                } else if self.provider.user_exists(&file) {
-                    self.load_user(&file).ok().map(ImportTarget::Module)
+                } else if let Some(file) = self.provider.user_module_file(&rel) {
+                    unusable = matches!(file, ModuleFile::Interface(_));
+                    (self.load_module(&rel, file, ask.span)).map(ImportTarget::Module)
                 } else if self.provider.user_is_dir(Path::new(&rel)) {
                     Some(self.folder_target(&rel, false, ask, &mut children))
                 } else {
@@ -552,19 +812,26 @@ impl Loader<'_, '_> {
                 if self.modules[m].folder || !declares(&self.modules[m].ast, name) {
                     let parent = self.rel(m);
                     let child_library = self.modules[m].library;
-                    if let Some(child) = self.child(parent, child_library, name.as_str()) {
+                    if let Some(child) = self.child(parent, child_library, name.as_str(), ask.span)
+                    {
                         children.push(child);
                     }
                 }
             }
         }
-        if target.is_none() {
-            self.pending.push(Diagnostic::new(
+        if target.is_none() && !unusable {
+            let mut diag = Diagnostic::new(
                 Code::EN0305,
                 format!("import path not found: `{}`", ask.spec),
                 ask.span,
                 "no file, folder or library module has this path",
-            ));
+            );
+            if RUNNERS.contains(&&*ask.spec) {
+                diag = diag.with_help(Help::text(
+                    "remove it: a `.test.en` file needs no import for `test` and `expect`",
+                ));
+            }
+            self.pending.push(diag);
         }
         ImportEdge { target, children }
     }
@@ -579,10 +846,10 @@ impl Loader<'_, '_> {
         children: &mut Vec<usize>,
     ) -> ImportTarget {
         match &ask.names {
-            None => ImportTarget::Module(self.folder_module(folder, library)),
+            None => ImportTarget::Module(self.folder_module(folder, library, ask.span)),
             Some(names) => {
                 for &name in names {
-                    if let Some(child) = self.child(folder, library, name.as_str()) {
+                    if let Some(child) = self.child(folder, library, name.as_str(), ask.span) {
                         children.push(child);
                     }
                 }

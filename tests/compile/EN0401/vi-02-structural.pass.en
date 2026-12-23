@@ -1,3 +1,4 @@
+//! stdout: 0
 let s = "hello".toString();
 const k = new Keeper();
 f(&k, s.slice(1, 3));

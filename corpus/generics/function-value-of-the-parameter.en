@@ -1,0 +1,8 @@
+//! stdout: file
+// Inside a generic function, a function value is of the copy for its own type argument.
+console.log(shown(&5), shown("five"), shown(&[5, 6]));
+private function shown<T>(x: &T): string {
+  const f: fn(v: &T) => string = twice;
+  return f(x);
+}
+private function twice<T>(v: &T): string { return `${v} ${v}`; }

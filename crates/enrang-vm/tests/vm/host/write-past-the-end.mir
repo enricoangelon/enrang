@@ -1,0 +1,14 @@
+//! vm: fault bad host pointer
+// The host reads no byte that is not the program's.
+fn main() -> int {
+  let _1: u8 temp;
+  let _2: *u8 temp;
+  let _3: isize temp;
+  bb0: {
+    _1 = const 65: u8;
+    _2 = addr_of _1;
+    _3 = host_call "write"(const 1: i32, copy _2, const 2: usize);
+    _0 = const 0: int;
+    return;
+  }
+}

@@ -1,3 +1,4 @@
+//! stdout: ab--\nab--AB--
 let s: string = "ab".toString();
 s += "-".repeat(s.length());
 console.log(s);

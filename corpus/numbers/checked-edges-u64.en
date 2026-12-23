@@ -1,0 +1,19 @@
+//! stdout: file
+const edges: u64[] = [
+  0,
+  1,
+  2,
+  9223372036854775807,
+  9223372036854775808,
+  18446744073709551614,
+  18446744073709551615,
+];
+for (const a of &edges) {
+  let line = `${a}:`;
+  for (const b of &edges) { line += ` ${sum(*a, *b)}/${difference(*a, *b)}/${product(*a, *b)}`; }
+  console.log(line);
+}
+
+private function sum(a: u64, b: u64): u64 | null { return a.checkedAdd(b); }
+private function difference(a: u64, b: u64): u64 | null { return a.checkedSub(b); }
+private function product(a: u64, b: u64): u64 | null { return a.checkedMul(b); }

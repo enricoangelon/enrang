@@ -1,0 +1,23 @@
+//! stdout: 256 127\n13107\n1260\n63 -9223372036854775808
+// Loops that end at a type's own limit, where one more step would overflow.
+let turns = 0;
+let i: i8 = -128;
+while (true) {
+  turns += 1;
+  if (i == i8.MAX) { break; }
+  i++;
+}
+console.log(turns, i);
+turns = 0;
+for (let u: u16 = 65535; u > 0; u -= 5) { turns += 1; }
+console.log(turns);
+turns = 0;
+for (const x of 250 as u8..u8.MAX) { turns += x as i32; }
+console.log(turns);
+turns = 0;
+let bit: i64 = 1;
+while (bit > 0) {
+  turns += 1;
+  bit = bit.wrappingShl(1);
+}
+console.log(turns, bit);

@@ -1,0 +1,8 @@
+//! stdout: ['acD', 'b']
+let names = ["a", "b"];
+const n = name(&names, 0);
+*n += "c";
+*n += "d".toUpperCase();
+console.log(names);
+
+private function name(let names: &string[], i: isize): &string { return &names[i]; }

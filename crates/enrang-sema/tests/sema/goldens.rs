@@ -72,8 +72,11 @@ fn check(case: &Case) {
     let file = &case.files[0];
     let (spec, _) =
         resolve(enrang_target::host_target(), &TargetOpts::default()).expect("the host");
-    let input =
-        ProgramInput::in_memory(&file.name, &[(&file.name, &file.contents)], ParseMode::Test);
+    let input = ProgramInput::in_memory(
+        &file.name,
+        &[(&file.name, &file.contents)],
+        ParseMode::Check,
+    );
     assert!(matches!(input.lib, LibSource::Embedded));
     let mut map = SourceMap::new();
     let mut ids = NodeIdGen::new();

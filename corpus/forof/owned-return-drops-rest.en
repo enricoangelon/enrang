@@ -1,0 +1,14 @@
+//! stdout: drop 1\ndrop 2\ndrop 3\ngot 200
+console.log("got", pick([new D(1), new D(2), new D(3)]));
+
+private function pick(ds: D[]): i64 {
+  for (const d of ds) {
+    if (d.id == 2) { return d.id * 100; }
+  }
+  return 0;
+}
+
+private class D {
+  public constructor(public id: i64) {}
+  public destructor() { console.log("drop", this.id); }
+}

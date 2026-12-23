@@ -1,0 +1,46 @@
+//! stdout: LNGMEd LNGMEd LNGMEd lnGMEd LNgmeD\n13\nfalse true not less
+const zero = 0.0;
+const nan = zero / zero;
+console.log(taken(nan, 1.0), taken(1.0, nan), taken(nan, nan), taken(1.0, 2.0), taken(2.0, 2.0));
+let turns = 0;
+while (!(nan < 1.0) && turns < 3) { turns += 1; }
+do { turns += 10; } while (nan > 0.0);
+for (let x = nan; x <= 5.0; x += 1.0) { turns += 100; }
+console.log(turns);
+console.log(nan < 1.0 || nan > 1.0, nan != nan && !(nan == nan), nan < 1.0 ? "less" : "not less");
+
+// Each comparison and its negation as a branch: a `NaN` takes the `else` of the first.
+private function taken(a: f64, b: f64): string {
+  let s = "";
+  if (a < b) {
+    s += "l";
+  } else {
+    s += "L";
+  }
+  if (!(a < b)) {
+    s += "N";
+  } else {
+    s += "n";
+  }
+  if (a >= b) {
+    s += "g";
+  } else {
+    s += "G";
+  }
+  if (!(a >= b)) {
+    s += "M";
+  } else {
+    s += "m";
+  }
+  if (a == b) {
+    s += "e";
+  } else {
+    s += "E";
+  }
+  if (a != b) {
+    s += "d";
+  } else {
+    s += "D";
+  }
+  return s;
+}

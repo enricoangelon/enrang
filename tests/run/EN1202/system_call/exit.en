@@ -1,0 +1,6 @@
+console.log("bye");
+leave(3);
+
+private function leave(status: i32): void {
+  unsafe { asm(`int 0x80`, { in: { eax: 1, ebx: status } }); }
+}

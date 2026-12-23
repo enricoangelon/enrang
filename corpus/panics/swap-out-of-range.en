@@ -1,0 +1,6 @@
+//! stdout: [3, 2, 1]
+//! panic: "index 3 is out of bounds for length 3" at 6:1
+let xs = [1, 2, 3];
+xs.swap(0, 2);
+console.log(xs);
+xs.swap(1, 3);

@@ -1,0 +1,36 @@
+//! stdout: 7 10\n<Item { price: 1 }> <7> <text>
+console.log(total(&[new Item { price: 3 }, new Item { price: 4 }]), total(&[new Lot { count: 2, each: new Item { price: 5 } }]));
+console.log(describe(&new Item { price: 1 }), describe(&7), describe(&"text"));
+
+private function total<T extends Priced>(xs: &Slice<T>): i64 {
+  let sum = 0;
+  for (const x of xs) {
+    sum += x.cost();
+  }
+  return sum;
+}
+
+private function describe<T>(x: &T): string {
+  return `<${x}>`;
+}
+
+public interface Priced {
+  cost(): i64;
+}
+
+public final class Item implements Priced {
+  public price: i64;
+
+  public cost(): i64 {
+    return this.price;
+  }
+}
+
+public final class Lot<T extends Priced> implements Priced {
+  public count: i64;
+  public each: T;
+
+  public cost(): i64 {
+    return this.count * this.each.cost();
+  }
+}

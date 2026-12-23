@@ -34,7 +34,7 @@
 //! literal, and a range one holding a `TupleLit` of its ends; the resolver turns them
 //! into `Const` and `Range` once the literals have their final types.
 
-use enrang_base::{Span, intern};
+use enrang_base::{Idx, Span, Symbol, intern};
 use enrang_diag::{Code, Diagnostic, Edit, Help};
 use enrang_hir::{
     self as hir, Adjust, AdtKind, ArmBody, ArmValue, ArrayPart, ConstValue, ExprKind, Fact,
@@ -42,11 +42,15 @@ use enrang_hir::{
     TyKind, VariantIdx,
 };
 use enrang_syntax::ast;
+use enrang_target::{Phys, Width};
 
 use crate::consteval;
+use crate::passes::rejected::REJECTED_ARM;
 use crate::resolve::scope;
+use crate::resolve::toplevel::arm_names;
+use crate::typeck::coerce::looser_than_prefix;
 use crate::typeck::infer::VarKind;
-use crate::typeck::{CallFrame, Expect, FnCtxt, NumNeed, Site};
+use crate::typeck::{CallFrame, Deferred, Expect, FnCtxt, NumNeed, Site};
 
 impl FnCtxt<'_, '_> {
     /// Types `e` against `ex`, with the use `ex` gives its value (`value_use`), or
@@ -177,7 +181,7 @@ impl FnCtxt<'_, '_> {
     /// (S:733, S:813), the variable then bound to `Error`; whether it was one.
     fn unknown_operand(&mut self, e: &hir::Expr) -> bool {
         let t = self.shallow(e.ty);
-        let t = match self.sema.tcx.kind(t) {
+        let t = match self.kind(t) {
             TyKind::Ref(inner) => self.shallow(inner),
             _ => t,
         };
@@ -218,7 +222,7 @@ impl FnCtxt<'_, '_> {
         if self.is_error(t) {
             return self.error_expr(span);
         }
-        if matches!(self.sema.tcx.kind(t), TyKind::Nullable(_)) {
+        if matches!(self.kind(t), TyKind::Nullable(_)) {
             return self.mk_expr(t, span, ExprKind::NullLit);
         }
         if self.var_kind(t).is_some() {
@@ -252,7 +256,7 @@ impl FnCtxt<'_, '_> {
     ) -> hir::Expr {
         let expected = ex.ty().map(|t| {
             let t = self.shallow(t);
-            match self.sema.tcx.kind(t) {
+            match self.kind(t) {
                 TyKind::Nullable(inner) => self.shallow(inner),
                 _ => t,
             }
@@ -260,7 +264,7 @@ impl FnCtxt<'_, '_> {
         let spread = elems
             .iter()
             .any(|e| matches!(e, ast::ArrayElem::Spread { .. }));
-        let kind = expected.map(|t| self.sema.tcx.kind(t));
+        let kind = expected.map(|t| self.kind(t));
         match kind {
             Some(TyKind::Tuple(parts)) if !spread => {
                 let parts = self.sema.tcx.list(parts);
@@ -380,10 +384,11 @@ impl FnCtxt<'_, '_> {
             match e {
                 ast::ArrayElem::Item(item) => {
                     let hint = first.map_or(Expect::None, Expect::Has);
-                    let value = self.check_expr(item, hint);
+                    let mut value = self.check_expr(item, hint);
+                    self.refuse_closure(&mut value);
                     let t = self.shallow(value.ty);
                     broken |= self.is_error(t);
-                    if !self.is_error(t) && self.sema.tcx.kind(t) != TyKind::Never {
+                    if !self.is_error(t) && self.kind(t) != TyKind::Never {
                         if self.unify(elem, t) {
                             first.get_or_insert(t);
                         } else {
@@ -400,13 +405,19 @@ impl FnCtxt<'_, '_> {
                 }
             }
         }
-        // An element already reported, and nothing else to decide the type: the
-        // array is of `Error`, with no EN0410 after that report.
-        if broken && first.is_none() {
-            let error = self.error_ty();
-            let _ = self.unify(elem, error);
+        // An element already reported may be what would decide the type: no EN0410
+        // after that report, and with no other element the array is of `Error`.
+        if broken {
+            self.excuse(elem);
+            if first.is_none() {
+                let error = self.error_ty();
+                let _ = self.unify(elem, error);
+            }
         }
-        self.build_array(parts, elem, spread, span)
+        let array = self.build_array(parts, elem, spread, span);
+        let ty = array.ty;
+        self.deferred.push(Deferred::Made { span, ty });
+        array
     }
 
     /// EN0401 for an element of another type than the first, with the help to
@@ -458,11 +469,11 @@ impl FnCtxt<'_, '_> {
             return None;
         }
         let t = self.shallow(value.ty);
-        let (reference, inner) = match self.sema.tcx.kind(t) {
+        let (reference, inner) = match self.kind(t) {
             TyKind::Ref(inner) => (true, self.shallow(inner)),
             _ => (false, t),
         };
-        let (kind, source_elem) = match self.sema.tcx.kind(inner) {
+        let (kind, source_elem) = match self.kind(inner) {
             TyKind::Array(e) => (SpreadKind::Array, e),
             TyKind::Fixed(e, n) => (SpreadKind::Fixed(n), e),
             TyKind::Slice(e) => (SpreadKind::Slice, e),
@@ -505,11 +516,8 @@ impl FnCtxt<'_, '_> {
             span,
             format!("this is `{shown}`"),
         );
-        if let TyKind::Boxed(inner) = self.sema.tcx.kind(t)
-            && matches!(
-                self.sema.tcx.kind(self.shallow(inner)),
-                TyKind::Array(_) | TyKind::Fixed(..)
-            )
+        if let TyKind::Boxed(inner) = self.kind(t)
+            && matches!(self.kind(inner), TyKind::Array(_) | TyKind::Fixed(..))
         {
             let text = self.snippet(expr.span);
             diag = diag.with_help(Help::machine(
@@ -533,7 +541,7 @@ impl FnCtxt<'_, '_> {
             format!("the elements of `{}` are `{sf}`", self.snippet(expr.span)),
         );
         let resolved = self.resolve(elem);
-        if let TyKind::Nullable(payload) = self.sema.tcx.kind(resolved)
+        if let TyKind::Nullable(payload) = self.kind(resolved)
             && self.can_unify(payload, from)
         {
             diag = diag
@@ -559,7 +567,7 @@ impl FnCtxt<'_, '_> {
         let shown = tcx.ty_string(elem);
         let label = format!("each element of `{operand}` would be cloned here");
         let ts = "JS spread copies references to the same objects. In Enrang a value has one owner, so `...` copies the elements too.";
-        let diag = match tcx.kind(elem) {
+        let diag = match self.kind(elem) {
             TyKind::Param(p) => {
                 let param = tcx.param(p);
                 let mut diag = Diagnostic::new(
@@ -605,7 +613,7 @@ impl FnCtxt<'_, '_> {
         let elem_expect = ex
             .ty()
             .map(|t| self.shallow(t))
-            .and_then(|t| match self.sema.tcx.kind(t) {
+            .and_then(|t| match self.kind(t) {
                 TyKind::Fixed(elem, _) | TyKind::Array(elem) => {
                     Some(Expect::Coerce(elem, Site::Element))
                 }
@@ -651,7 +659,7 @@ impl FnCtxt<'_, '_> {
         self.join(vec![after_then, after_else]);
         let ty = match branch {
             Expect::Coerce(t, _) => t,
-            _ => self.unify_results(&mut [&mut then_, &mut else_]),
+            other => self.unify_results(&mut [&mut then_, &mut else_], other.ty()),
         };
         self.mk_expr(
             ty,
@@ -663,9 +671,23 @@ impl FnCtxt<'_, '_> {
     /// The common type of branch or arm results with no expected type: `never` ones
     /// skipped; a string literal among results of type `&string` (or `&string |
     /// null`) takes its static descriptor (C13, S:962), so `c ? name : "none"` is a
-    /// `&string`; EN0432 at the first that differs.
-    fn unify_results(&mut self, results: &mut [&mut hir::Expr]) -> Ty {
+    /// `&string`; EN0432 at the first that differs. Where one of them has the
+    /// nullable that `hint` is or is the payload of, as `null` does, the others reach
+    /// it by coercion: `at = c ? &x : null`.
+    fn unify_results(&mut self, results: &mut [&mut hir::Expr], hint: Option<Ty>) -> Ty {
         let never = self.sema.tcx.common().never;
+        if let Some(hint) = hint.map(|t| self.resolve(t)) {
+            let nullable = match self.kind(hint) {
+                TyKind::Nullable(_) => hint,
+                _ => self.sema.tcx.mk_nullable(hint),
+            };
+            if results.iter().any(|r| self.resolve(r.ty) == nullable) {
+                for r in results.iter_mut() {
+                    **r = self.coerce((**r).clone(), nullable, Site::Branch);
+                }
+                return nullable;
+            }
+        }
         let target = self.str_ref_result(results);
         let mut tys = Vec::with_capacity(results.len());
         for r in results.iter_mut() {
@@ -682,9 +704,9 @@ impl FnCtxt<'_, '_> {
         let mut common: Option<Ty> = None;
         for (r, t) in results.iter().zip(tys) {
             if self.is_error(t) {
-                return self.error_ty();
+                return self.no_common_type(results);
             }
-            if self.sema.tcx.kind(t) == TyKind::Never {
+            if self.kind(t) == TyKind::Never {
                 continue;
             }
             match common {
@@ -703,12 +725,21 @@ impl FnCtxt<'_, '_> {
                                 "annotate the expected type, or make every branch give one type",
                             )),
                         );
-                        return self.error_ty();
+                        return self.no_common_type(results);
                     }
                 }
             }
         }
         common.map_or(never, |c| self.shallow(c))
+    }
+
+    /// The type of branches an error keeps from having one: what they leave open,
+    /// as `[]` does, is not reported as well.
+    fn no_common_type(&mut self, results: &[&mut hir::Expr]) -> Ty {
+        for r in results {
+            self.excuse(r.ty);
+        }
+        self.error_ty()
     }
 
     /// The type a string literal among `results` takes: the first result's of
@@ -733,23 +764,23 @@ impl FnCtxt<'_, '_> {
     fn check_index(&mut self, base: &ast::Expr, index: &ast::Expr, span: Span) -> hir::Expr {
         let base = self.check_expr(base, Expect::None);
         if self.is_error(base.ty) || self.unknown_operand(&base) {
-            let _ = self.check_expr(index, Expect::None);
+            let _ = self.check_expr(index, self.after_error());
             return self.error_expr(span);
         }
         let t = self.shallow(base.ty);
-        let inner = match self.sema.tcx.kind(t) {
+        let inner = match self.kind(t) {
             TyKind::Ref(inner) => self.shallow(inner),
             _ => t,
         };
         // One `&` is stripped as a `Deref` node, as a member's base is (plan d.8).
-        let base = match self.sema.tcx.kind(t) {
-            TyKind::Ref(_) if !matches!(self.sema.tcx.kind(inner), TyKind::Error) => {
+        let base = match self.kind(t) {
+            TyKind::Ref(_) if !matches!(self.kind(inner), TyKind::Error) => {
                 let span = base.span;
                 self.mk_expr(inner, span, ExprKind::Deref(Box::new(base)))
             }
             _ => base,
         };
-        match self.sema.tcx.kind(inner) {
+        match self.kind(inner) {
             TyKind::Array(elem) | TyKind::Fixed(elem, _) | TyKind::Slice(elem) => {
                 let idx = self.check_expr(index, Expect::None);
                 let it = self.shallow(idx.ty);
@@ -757,14 +788,19 @@ impl FnCtxt<'_, '_> {
                     self.note_index(it);
                     // A later use may make it a float: checked at the end (EN0405).
                     self.defer_num_use(idx.span, it, NumNeed::Index);
-                } else if !self.is_error(it) && !matches!(self.sema.tcx.kind(it), TyKind::Int(_)) {
+                } else if !self.is_error(it) && !matches!(self.kind(it), TyKind::Int(_)) {
                     let shown = self.ty_str(it);
-                    self.sema.emit(Diagnostic::new(
+                    let mut diag = Diagnostic::new(
                         Code::EN0405,
                         format!("an index must be an integer, found `{shown}`"),
                         idx.span,
                         format!("this is `{shown}`"),
-                    ));
+                    );
+                    let integer = |fc: &Self, t| matches!(fc.kind(t), TyKind::Int(_));
+                    if let Some(help) = self.read_through(&idx, integer) {
+                        diag = diag.with_help(help);
+                    }
+                    self.sema.emit(diag);
                     return self.error_expr(span);
                 }
                 self.mk_expr(elem, span, ExprKind::Index(Box::new(base), Box::new(idx)))
@@ -804,14 +840,28 @@ impl FnCtxt<'_, '_> {
                 }
             }
             _ => {
-                let _ = self.check_expr(index, Expect::None);
+                let _ = self.check_expr(index, self.after_error());
                 let shown = self.ty_str(inner);
-                self.sema.emit(Diagnostic::new(
+                let mut diag = Diagnostic::new(
                     Code::EN0420,
                     format!("`{shown}` can't be indexed"),
                     base.span,
                     format!("this is `{shown}`"),
-                ));
+                );
+                if let TyKind::Boxed(held) = self.kind(inner)
+                    && let held = self.shallow(held)
+                    && matches!(self.kind(held), TyKind::Array(_) | TyKind::Fixed(..))
+                {
+                    let written = self.source(base.span);
+                    diag = diag.with_help(Help::suggest(
+                        format!("index what the box holds: `(*{written})[...]`"),
+                        vec![
+                            Edit::insert(base.span.lo, "(*"),
+                            Edit::insert(base.span.hi, ")"),
+                        ],
+                    ));
+                }
+                self.sema.emit(diag);
                 self.error_expr(span)
             }
         }
@@ -822,12 +872,12 @@ impl FnCtxt<'_, '_> {
     fn check_borrow(&mut self, inner: &ast::Expr, span: Span, ex: Expect) -> hir::Expr {
         let expected = ex.ty().map(|t| {
             let t = self.shallow(t);
-            match self.sema.tcx.kind(t) {
+            match self.kind(t) {
                 TyKind::Nullable(payload) => self.shallow(payload),
                 _ => t,
             }
         });
-        let pointee = expected.and_then(|t| match self.sema.tcx.kind(t) {
+        let pointee = expected.and_then(|t| match self.kind(t) {
             TyKind::Ref(p) => Some(self.shallow(p)),
             _ => None,
         });
@@ -835,7 +885,7 @@ impl FnCtxt<'_, '_> {
         if let (ast::ExprKind::Array(elems), Some(p)) = (&literal.kind, pointee)
             && elems.iter().all(|e| matches!(e, ast::ArrayElem::Item(_)))
         {
-            let fixed = match self.sema.tcx.kind(p) {
+            let fixed = match self.kind(p) {
                 TyKind::Slice(elem) => Some(self.sema.tcx.mk_fixed(elem, elems.len() as u64)),
                 TyKind::Fixed(..) => Some(p),
                 _ => None,
@@ -855,13 +905,13 @@ impl FnCtxt<'_, '_> {
             return self.error_expr(span);
         }
         let shallow = self.shallow(value.ty);
-        if matches!(self.sema.tcx.kind(shallow), TyKind::Ref(_)) {
+        if matches!(self.kind(shallow), TyKind::Ref(_)) {
             return value;
         }
         // `&r` with `r: &T | null` would be `&(&T | null)`, which R2 forbids
         // however it is reached, written or inferred (S:849, EN0702).
-        if let TyKind::Nullable(payload) = self.sema.tcx.kind(shallow)
-            && matches!(self.sema.tcx.kind(self.shallow(payload)), TyKind::Ref(_))
+        if let TyKind::Nullable(payload) = self.kind(shallow)
+            && matches!(self.kind(payload), TyKind::Ref(_))
         {
             let shown = self.ty_str(shallow);
             self.sema.emit(Diagnostic::new(
@@ -883,7 +933,7 @@ impl FnCtxt<'_, '_> {
             return self.error_expr(span);
         }
         let t = self.shallow(value.ty);
-        match self.sema.tcx.kind(t) {
+        match self.kind(t) {
             TyKind::Ref(p) | TyKind::Raw(p) | TyKind::Boxed(p) => {
                 self.mk_expr(p, span, ExprKind::Deref(Box::new(value)))
             }
@@ -907,9 +957,9 @@ impl FnCtxt<'_, '_> {
             return self.error_expr(span);
         }
         let t = self.shallow(value.ty);
-        let payload = match self.sema.tcx.kind(t) {
+        let payload = match self.kind(t) {
             TyKind::Nullable(p) => Some(self.shallow(p)),
-            TyKind::Ref(r) => match self.sema.tcx.kind(self.shallow(r)) {
+            TyKind::Ref(r) => match self.kind(r) {
                 TyKind::Nullable(p) => Some(self.sema.tcx.mk_ref(p)),
                 _ => None,
             },
@@ -931,7 +981,8 @@ impl FnCtxt<'_, '_> {
     }
 
     /// An assignment; a compound one keeps its operator's rules and is no coercion
-    /// site (S:656); a value into a reference variable is EN0422 (S:775).
+    /// site (S:656); a value into a reference variable is EN0422 (S:775), and so is
+    /// a compound assignment to any place that holds a reference (S:906).
     fn check_assign(
         &mut self,
         op: ast::AssignOp,
@@ -954,21 +1005,21 @@ impl FnCtxt<'_, '_> {
             _ => self.check_expr(target_ast, Expect::None),
         };
         if self.is_error(target.ty) {
-            let _ = self.check_expr(value_ast, Expect::None);
+            let _ = self.check_expr(value_ast, self.after_error());
             return self.error_expr(span);
         }
         let tt = self.shallow(target.ty);
-        let ref_local = matches!(target.kind, ExprKind::Local(_))
-            && matches!(self.sema.tcx.kind(tt), TyKind::Ref(_));
+        let holds_ref = matches!(self.kind(tt), TyKind::Ref(_));
+        let ref_local = matches!(target.kind, ExprKind::Local(_)) && holds_ref;
         // A nullable reference variable is one too for `=` (S:656): it takes a
         // reference, a string literal or `null`, and a value is EN0422.
         let nullable_ref_local = matches!(target.kind, ExprKind::Local(_))
-            && matches!(self.sema.tcx.kind(tt), TyKind::Nullable(inner)
-                if matches!(self.sema.tcx.kind(self.shallow(inner)), TyKind::Ref(_)));
+            && matches!(self.kind(tt), TyKind::Nullable(inner)
+                if matches!(self.kind(inner), TyKind::Ref(_)));
         let binop = compound_op(op);
         let value = match binop {
             Some(binop) => {
-                if ref_local {
+                if holds_ref {
                     let value = self.check_expr(value_ast, Expect::None);
                     self.report_ref_assign(&target, &value, op, span);
                     return self.error_expr(span);
@@ -985,7 +1036,7 @@ impl FnCtxt<'_, '_> {
                 let vt = self.shallow(value.ty);
                 let repoints = self.is_error(vt)
                     || matches!(
-                        self.sema.tcx.kind(vt),
+                        self.kind(vt),
                         TyKind::Ref(_) | TyKind::Nullable(_) | TyKind::Never
                     )
                     || matches!(value.kind, ExprKind::Const(ConstValue::Str(_)));
@@ -1028,10 +1079,7 @@ impl FnCtxt<'_, '_> {
         span: Span,
     ) {
         let name = self.snippet(target.span);
-        let nullable = matches!(
-            self.sema.tcx.kind(self.shallow(target.ty)),
-            TyKind::Nullable(_)
-        );
+        let nullable = matches!(self.kind(target.ty), TyKind::Nullable(_));
         let through = match nullable {
             true => format!("write through it once it is not `null`: `*{name}`"),
             false => format!("write through it: `*{name}`"),
@@ -1046,7 +1094,8 @@ impl FnCtxt<'_, '_> {
             through,
             vec![Edit::insert(target.span.lo, "*")],
         ));
-        if op == ast::AssignOp::Assign {
+        // Such a value is computed, so it's no place to point at.
+        if op == ast::AssignOp::Assign && !looser_than_prefix(value) {
             let text = self.snippet(value.span);
             diag = diag.with_help(Help::suggest(
                 format!("or point it at another place: `&{text}`"),
@@ -1069,14 +1118,13 @@ impl FnCtxt<'_, '_> {
         if self.is_error(tt) || self.is_error(tv) {
             return true;
         }
-        let tcx = &*self.sema.tcx;
-        if op == ast::BinOp::Add && tcx.kind(tt) == TyKind::Str && tcx.kind(tv) == TyKind::Str {
+        if op == ast::BinOp::Add && self.kind(tt) == TyKind::Str && self.kind(tv) == TyKind::Str {
             return true;
         }
-        if op == ast::BinOp::Add && (tcx.kind(tt) == TyKind::Str || tcx.kind(tv) == TyKind::Str) {
+        if op == ast::BinOp::Add && (self.kind(tt) == TyKind::Str || self.kind(tv) == TyKind::Str) {
             // `+=` appends to a string (S:1191): the other operand is the bad one,
             // as binary `+` reports it.
-            let (bad, bad_ty) = match tcx.kind(tt) == TyKind::Str {
+            let (bad, bad_ty) = match self.kind(tt) == TyKind::Str {
                 true => (value, tv),
                 false => (target, tt),
             };
@@ -1094,11 +1142,11 @@ impl FnCtxt<'_, '_> {
             return false;
         }
         let numeric = |me: &Self, t: Ty| {
-            matches!(me.sema.tcx.kind(t), TyKind::Int(_) | TyKind::Float(_))
+            matches!(me.kind(t), TyKind::Int(_) | TyKind::Float(_))
                 || matches!(me.var_kind(t), Some(VarKind::Int | VarKind::Float))
         };
         let integer = |me: &Self, t: Ty| {
-            matches!(me.sema.tcx.kind(t), TyKind::Int(_)) || me.var_kind(t) == Some(VarKind::Int)
+            matches!(me.kind(t), TyKind::Int(_)) || me.var_kind(t) == Some(VarKind::Int)
         };
         let bitwise = matches!(
             op,
@@ -1191,7 +1239,7 @@ impl FnCtxt<'_, '_> {
         false
     }
 
-    /// `x++`, `--x`: a number; on a reference variable EN0422.
+    /// `x++`, `--x`: a number; on a place that holds a reference EN0422.
     fn check_incdec(
         &mut self,
         target: &ast::Expr,
@@ -1205,9 +1253,7 @@ impl FnCtxt<'_, '_> {
         }
         let t = self.shallow(place.ty);
         let op = if inc { "++" } else { "--" };
-        if matches!(place.kind, ExprKind::Local(_))
-            && matches!(self.sema.tcx.kind(t), TyKind::Ref(_))
-        {
+        if matches!(self.kind(t), TyKind::Ref(_)) {
             let name = self.snippet(place.span);
             self.sema.emit(
                 Diagnostic::new(
@@ -1223,7 +1269,7 @@ impl FnCtxt<'_, '_> {
             );
             return self.error_expr(span);
         }
-        let numeric = matches!(self.sema.tcx.kind(t), TyKind::Int(_) | TyKind::Float(_))
+        let numeric = matches!(self.kind(t), TyKind::Int(_) | TyKind::Float(_))
             || matches!(self.var_kind(t), Some(VarKind::Int | VarKind::Float));
         if !numeric {
             let shown = self.ty_str(t);
@@ -1252,17 +1298,28 @@ impl FnCtxt<'_, '_> {
         let template = match &strip_parens(&asm.template).kind {
             ast::ExprKind::Str(s) | ast::ExprKind::RawTemplate(s) => *s,
             ast::ExprKind::Template(parts) => {
-                let text: String = parts
-                    .iter()
-                    .filter_map(|p| match p {
-                        ast::TplPart::Str(s) => Some(s.as_str().to_owned()),
-                        ast::TplPart::Expr(_) => None,
-                    })
-                    .collect();
+                let mut text = String::new();
+                for part in parts {
+                    match part {
+                        ast::TplPart::Str(s) => text.push_str(s.as_str()),
+                        ast::TplPart::Expr(hole) => self.sema.emit(
+                            Diagnostic::new(
+                                Code::EN0915,
+                                "an `asm` can't have values inside its text",
+                                hole.span,
+                                "the instructions are read when the program is compiled",
+                            )
+                            .with_help(Help::text(
+                                "bind the value to a register: `{ in: { eax: value } }`",
+                            )),
+                        ),
+                    }
+                }
                 intern(&text)
             }
             _ => intern(""),
         };
+        let named = |text, span| hir::AsmText { text, span };
         let mut ins = Vec::new();
         let mut outs = Vec::new();
         let mut clobbers = Vec::new();
@@ -1271,10 +1328,10 @@ impl FnCtxt<'_, '_> {
                 ast::AsmOptionKind::In(bindings) => {
                     for b in bindings {
                         let value = match &b.value {
-                            Some(v) => self.check_expr(v, Expect::None),
+                            Some(v) => self.check_expr(v, self.reg_hint(b.reg.name, v)),
                             None => self.reg_local(b.reg),
                         };
-                        ins.push((b.reg.name, value));
+                        ins.push((named(b.reg.name, b.reg.span), value));
                     }
                 }
                 ast::AsmOptionKind::Out(bindings) => {
@@ -1283,11 +1340,11 @@ impl FnCtxt<'_, '_> {
                             Some(v) => Some(self.check_expr(v, Expect::None)),
                             None => Some(self.reg_local(b.reg)),
                         };
-                        outs.push((b.reg.name, value));
+                        outs.push((named(b.reg.name, b.reg.span), value));
                     }
                 }
                 ast::AsmOptionKind::Clobbers(names) => {
-                    clobbers.extend(names.iter().map(|n| n.value));
+                    clobbers.extend(names.iter().map(|n| named(n.value, n.span)));
                 }
             }
         }
@@ -1296,13 +1353,31 @@ impl FnCtxt<'_, '_> {
             void,
             span,
             ExprKind::Asm(Box::new(hir::HirAsm {
-                template,
+                template: named(template, asm.template.span),
                 ins,
                 outs,
                 clobbers,
                 span,
             })),
         )
+    }
+
+    /// The type a number given to register `name` takes: the unsigned one of its width, or
+    /// the signed one for a number below 0.
+    fn reg_hint(&self, name: Symbol, value: &ast::Expr) -> Expect {
+        let common = self.sema.tcx.common();
+        let float = matches!(strip_parens(value).kind, ast::ExprKind::Float(_));
+        let below = matches!(
+            strip_parens(value).kind,
+            ast::ExprKind::Unary(ast::UnOp::Neg, _)
+        );
+        match (Phys::parse(name.as_str()).and_then(Phys::width), below) {
+            _ if float => Expect::None,
+            (Some(Width::Q), below) => Expect::Has(if below { common.i64 } else { common.u64 }),
+            (Some(Width::W), below) => Expect::Has(if below { common.i16 } else { common.u16 }),
+            (Some(Width::B), below) => Expect::Has(if below { common.i8 } else { common.u8 }),
+            _ => Expect::None,
+        }
     }
 
     /// The local a register shorthand `{ edx }` names.
@@ -1328,7 +1403,16 @@ impl FnCtxt<'_, '_> {
         statement: bool,
     ) -> hir::Expr {
         let conditions = matches!(strip_parens(subject).kind, ast::ExprKind::Bool(true));
-        let subject_e = self.check_expr(subject, Expect::None);
+        let mut subject_e = self.check_expr(subject, Expect::None);
+        // A match only looks at its subject, so `match (&x)` is `match (x)`.
+        if let ExprKind::Borrow(place) = &subject_e.kind
+            && self.place_path(place).is_some()
+        {
+            subject_e = (**place).clone();
+        }
+        if let Some(narrowed) = self.narrowed_referent(&subject_e) {
+            subject_e = narrowed;
+        }
         let level = MatchLevel::of(self, subject_e.ty);
         let result = match ex {
             Expect::Coerce(t, _) => Expect::Coerce(t, Site::Branch),
@@ -1362,6 +1446,20 @@ impl FnCtxt<'_, '_> {
                 [ArmValue::Cond(c)] => (self.flow, _) = self.cond_facts(c),
                 _ => {}
             }
+            self.scopes.push();
+            for (_, names) in arm
+                .values
+                .iter()
+                .filter(|_| !conditions)
+                .filter_map(arm_names)
+            {
+                // Rejected above: the arm's code reads them, and says nothing more.
+                for name in names {
+                    let error = self.error_ty();
+                    let kind = hir::LocalKind::PatBinding;
+                    self.declare(Some(name.name), error, false, kind, name.span);
+                }
+            }
             let guard = arm.guard.as_ref().map(|g| self.check_cond(g));
             // A later arm runs only after this arm's values and guard were
             // evaluated and failed, so the kills they made reach it (S:742).
@@ -1376,7 +1474,7 @@ impl FnCtxt<'_, '_> {
                 ast::ArmBody::Expr(e) => {
                     let expect = if statement { Expect::None } else { result };
                     let value = self.check_expr(e, expect);
-                    if self.sema.tcx.kind(self.shallow(value.ty)) == TyKind::Never {
+                    if self.kind(value.ty) == TyKind::Never {
                         self.reachable = false;
                     }
                     expr_result = !statement;
@@ -1417,6 +1515,7 @@ impl FnCtxt<'_, '_> {
                     ArmBody::Continue(id)
                 }
             };
+            self.scopes.pop();
             all_diverge &= !self.reachable;
             markers.push(marker);
             expr_results.push(expr_result);
@@ -1465,7 +1564,7 @@ impl FnCtxt<'_, '_> {
                             refs.push(v);
                         }
                     }
-                    self.unify_results(&mut refs)
+                    self.unify_results(&mut refs, result.ty())
                 }
             }
         };
@@ -1503,7 +1602,7 @@ impl FnCtxt<'_, '_> {
         level: &MatchLevel,
         conditions: bool,
     ) -> ArmValue {
-        let rejected = ArmValue::Const(ConstValue::Void);
+        let rejected = REJECTED_ARM;
         if level.error {
             return rejected;
         }
@@ -1513,7 +1612,12 @@ impl FnCtxt<'_, '_> {
                 Some(e) => ArmValue::Cond(self.check_cond(&e)),
                 None => rejected,
             },
-            ast::ArmValue::Value(e) => self.literal_arm(e, level).unwrap_or(rejected),
+            ast::ArmValue::Value(e) => match arm_names(v) {
+                Some((case, _)) => self
+                    .binding_arm(e, &case, subject, level)
+                    .unwrap_or(rejected),
+                None => self.literal_arm(e, level).unwrap_or(rejected),
+            },
             ast::ArmValue::Null(span) => {
                 if level.nullable {
                     ArmValue::Null
@@ -1522,22 +1626,91 @@ impl FnCtxt<'_, '_> {
                     rejected
                 }
             }
-            ast::ArmValue::Ok(span) | ast::ArmValue::Err(span) => {
-                let is_ok = matches!(v, ast::ArmValue::Ok(_));
-                match level.adt {
-                    Some(adt) if self.sema.tcx.is_lang_adt(adt, LangItem::Result) => {
-                        ArmValue::Case(VariantIdx(if is_ok { 0 } else { 1 }))
-                    }
-                    _ => {
-                        let word = if is_ok { "`Ok`" } else { "`Err`" };
-                        self.report_arm_mismatch(word, *span, level);
-                        rejected
-                    }
-                }
-            }
+            ast::ArmValue::Ok(span) => self.result_arm("Ok", *span, level).unwrap_or(rejected),
+            ast::ArmValue::Err(span) => self.result_arm("Err", *span, level).unwrap_or(rejected),
             ast::ArmValue::Case(path) => self.case_arm(path, subject, level).unwrap_or(rejected),
             ast::ArmValue::Range(a, b) => self.range_arm(a, b, level).unwrap_or(rejected),
         }
+    }
+
+    /// The arm value `Ok` or `Err`.
+    fn result_arm(&mut self, word: &str, span: Span, level: &MatchLevel) -> Option<ArmValue> {
+        if !(level.adt).is_some_and(|adt| self.sema.tcx.is_lang_adt(adt, LangItem::Result)) {
+            self.report_arm_mismatch(&format!("`{word}`"), span, level);
+            return None;
+        }
+        Some(ArmValue::Case(match word {
+            "Ok" => VariantIdx::OK,
+            _ => VariantIdx::ERR,
+        }))
+    }
+
+    /// EN0504 for `Err(e)` or `Shape.Circle { r }` as an arm value, which name the
+    /// parts of the subject in other languages. The arm is that of `case`.
+    fn binding_arm(
+        &mut self,
+        e: &ast::Expr,
+        case: &[ast::Ident],
+        subject: &hir::Expr,
+        level: &MatchLevel,
+    ) -> Option<ArmValue> {
+        let value = match case {
+            [name] if matches!(name.name.as_str(), "Ok" | "Err") => {
+                self.result_arm(name.name.as_str(), e.span, level)?
+            }
+            // `Circle(r)`, a case without its enum, is EN0502 alone.
+            [name] if self.has_case(level, name.name) => {
+                return self.case_arm(case, subject, level);
+            }
+            [_] => {
+                self.report_not_arm_value(e.span, level);
+                return None;
+            }
+            _ => self.case_arm(case, subject, level)?,
+        };
+        let (ArmValue::Case(variant), Some(adt)) = (&value, level.adt) else {
+            self.report_not_arm_value(e.span, level);
+            return None;
+        };
+        let field = match &strip_parens(e).kind {
+            ast::ExprKind::CaseLit { fields, .. } => fields.first().map(|f| f.name.name),
+            _ => (self.sema.tcx.adt(adt).as_enum())
+                .and_then(|e| e.variants.get(variant.index())?.fields.first())
+                .map(|f| f.name),
+        };
+        let written: Vec<&str> = case.iter().map(|n| n.name.as_str()).collect();
+        let written = written.join(".");
+        let shown = self.ty_str(level.shown);
+        let mut diag = Diagnostic::new(
+            Code::EN0504,
+            format!(
+                "`{}` can't match {}",
+                self.snippet(e.span),
+                crate::classes::sig::a_ty(&shown)
+            ),
+            e.span,
+            "an arm names the case alone: it takes nothing out of it",
+        );
+        if let Some(field) = field {
+            let help = match self.place_path(subject) {
+                Some(_) => {
+                    let subject = self.snippet(subject.span);
+                    format!("write `{written}`, and read `{subject}.{field}` in the arm")
+                }
+                None => format!(
+                    "keep the subject in a variable `x`, write `{written}`, and read `x.{field}` in the arm"
+                ),
+            };
+            diag = diag.with_help(Help::text(help));
+        }
+        self.sema.emit(diag);
+        Some(value)
+    }
+
+    /// Whether the subject's enum has the case `name`.
+    fn has_case(&self, level: &MatchLevel, name: Symbol) -> bool {
+        (level.adt.and_then(|adt| self.sema.tcx.adt(adt).as_enum()))
+            .is_some_and(|e| e.variant_named(name).is_some())
     }
 
     /// A literal arm value: a number (kept as a `Cond` until its type settles), a
@@ -1548,7 +1721,7 @@ impl FnCtxt<'_, '_> {
         let tcx = &*self.sema.tcx;
         match &e.kind {
             ast::ExprKind::Int { .. } | ast::ExprKind::Float(_) | ast::ExprKind::Unary(..) => {
-                let numeric = matches!(tcx.kind(base), TyKind::Int(_) | TyKind::Float(_))
+                let numeric = matches!(self.kind(base), TyKind::Int(_) | TyKind::Float(_))
                     || matches!(self.var_kind(base), Some(VarKind::Int | VarKind::Float));
                 let literal = match &e.kind {
                     ast::ExprKind::Unary(ast::UnOp::Neg, inner) => {
@@ -1579,7 +1752,7 @@ impl FnCtxt<'_, '_> {
                         }
                     };
                 }
-                if tcx.kind(base) != TyKind::Str {
+                if self.kind(base) != TyKind::Str {
                     let shown = format!("`{}`", self.snippet(e.span));
                     self.report_arm_mismatch(&shown, e.span, level);
                     return None;
@@ -1588,7 +1761,7 @@ impl FnCtxt<'_, '_> {
                 Some(ArmValue::Const(ConstValue::Str(id)))
             }
             ast::ExprKind::Bool(b) => {
-                if tcx.kind(base) != TyKind::Bool {
+                if self.kind(base) != TyKind::Bool {
                     let shown = format!("`{b}`");
                     self.report_arm_mismatch(&shown, e.span, level);
                     return None;
@@ -1633,7 +1806,7 @@ impl FnCtxt<'_, '_> {
         let tcx = &*self.sema.tcx;
         if let [name] = path {
             if let Some(adt) = level.adt
-                && let AdtKind::Enum(e) = &tcx.adt(adt).kind
+                && let Some(e) = tcx.adt(adt).as_enum()
                 && let Some((variant, _)) = e.variant_named(name.name)
             {
                 let enum_name = tcx.adt(adt).name;
@@ -1695,9 +1868,14 @@ impl FnCtxt<'_, '_> {
             _ => None,
         };
         let Some(adt) = adt else {
-            if !matches!(res, Res::Err) {
-                self.report_not_arm_value(span, level);
+            // A path that names no type is read as a value, which reports what it lacks.
+            if matches!(res, Res::Err) {
+                let value = self.check_expr(&path_expr(path)?, Expect::None);
+                if self.is_error(value.ty) {
+                    return None;
+                }
             }
+            self.report_not_arm_value(span, level);
             return None;
         };
         let tcx = &*self.sema.tcx;
@@ -1796,7 +1974,7 @@ impl MatchLevel {
         let tcx = &*fcx.sema.tcx;
         let peel = |mut t: Ty| loop {
             t = fcx.shallow(t);
-            match tcx.kind(t) {
+            match fcx.kind(t) {
                 TyKind::Ref(inner) | TyKind::Boxed(inner) => t = inner,
                 _ => return t,
             }
@@ -1804,11 +1982,11 @@ impl MatchLevel {
         let shown = peel(t);
         let mut base = shown;
         let mut nullable = false;
-        while let TyKind::Nullable(inner) = tcx.kind(base) {
+        while let TyKind::Nullable(inner) = fcx.kind(base) {
             nullable = true;
             base = peel(inner);
         }
-        let adt = match tcx.kind(base) {
+        let adt = match fcx.kind(base) {
             TyKind::Adt(adt, _) if tcx.adt(adt).is_enum() => Some(adt),
             _ => None,
         };
@@ -1823,7 +2001,7 @@ impl MatchLevel {
 }
 
 /// The span of an arm value, for `Arm.value_spans` (D7).
-fn arm_value_span(v: &ast::ArmValue) -> Span {
+pub(crate) fn arm_value_span(v: &ast::ArmValue) -> Span {
     match v {
         ast::ArmValue::Value(e) => e.span,
         ast::ArmValue::Null(s) | ast::ArmValue::Ok(s) | ast::ArmValue::Err(s) => *s,

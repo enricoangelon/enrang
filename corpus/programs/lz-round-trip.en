@@ -1,0 +1,117 @@
+//! stdout: file
+// An LZ77 packer that finds matches through a hash of three bytes, and its unpacker.
+private function pack(data: &Slice<u8>): u8[] {
+  let out: u8[] = [];
+  let last: isize[256] = [-1; 256];
+  let literals: u8[] = [];
+  let i: isize = 0;
+  while (i < data.length()) {
+    let length: isize = 0;
+    let from: isize = -1;
+    if (i + 3 <= data.length()) {
+      const h = hash(data, i);
+      from = last[h];
+      last[h] = i;
+      if (from >= 0 && i - from <= 65536) {
+        while (
+          length < 130 &&
+          i + length < data.length() &&
+          data[from + length] == data[i + length]
+        ) {
+          length += 1;
+        }
+      }
+    }
+    if (length >= 4) {
+      flush(&out, &literals);
+      const back = (i - from - 1) as u16;
+      out.push(0x80 | (length - 3) as u8);
+      out.push((back >> 8) as u8);
+      out.push(back.wrap<u8>());
+      i += length;
+    } else {
+      literals.push(data[i]);
+      if (literals.length() == 127) { flush(&out, &literals); }
+      i += 1;
+    }
+  }
+  flush(&out, &literals);
+  return out;
+}
+
+private function hash(data: &Slice<u8>, i: isize): u8 {
+  const word = data[i] as u32 | (data[i + 1] as u32) << 8 | (data[i + 2] as u32) << 16;
+  return (word.wrappingMul(2654435761) >> 24) as u8;
+}
+
+private function flush(out: &u8[], literals: &u8[]): void {
+  if (literals.isEmpty()) { return; }
+  out.push(literals.length() as u8);
+  out.extendCloned(literals);
+  literals.clear();
+}
+
+private function unpack(packed: &Slice<u8>): Result<u8[]> {
+  let out: u8[] = [];
+  let i: isize = 0;
+  while (i < packed.length()) {
+    const head = packed[i];
+    i += 1;
+    if (head < 0x80) {
+      out.extendCloned(packed.slice(i, i + head as isize));
+      i += head as isize;
+      continue;
+    }
+    if (i + 2 > packed.length()) { return Err("cut short"); }
+    const back = ((packed[i] as isize) << 8 | packed[i + 1] as isize) + 1;
+    i += 2;
+    if (back > out.length()) { return Err(`reaches ${back} back at ${out.length()}`); }
+    for (const _ of 0..(head & 0x7F) as i32 + 3) { out.push(out[out.length() - back]); }
+  }
+  return out;
+}
+
+private function trip(name: &string, data: u8[]): void {
+  const packed = pack(&data);
+  const back = unpack(&packed);
+  match (back) {
+    Ok => console.log(name, data.length(), packed.length(), same(&back.value, &data)),
+    Err => console.log(name, back.error),
+  }
+}
+
+private function same(a: &Slice<u8>, b: &Slice<u8>): bool {
+  if (a.length() != b.length()) { return false; }
+  for (let i = 0; i < a.length(); i++) {
+    if (a[i] != b[i]) { return false; }
+  }
+  return true;
+}
+
+private function bytes(s: &string): u8[] {
+  let out: u8[] = [];
+  for (let i = 0; i < s.length(); i++) { out.push(s.byteAt(i)); }
+  return out;
+}
+
+private function main(): void {
+  trip("empty", []);
+  trip("short", bytes("abc"));
+  trip("text", bytes(&TEXT.repeat(5)));
+  trip("run", bytes(&"z".repeat(1000)));
+  let noise: u8[] = [];
+  let state: u32 = 1;
+  for (const _ of 0..500) {
+    state = state.wrappingMul(1664525).wrappingAdd(1013904223);
+    noise.push((state >> 24) as u8);
+  }
+  trip("noise", noise);
+  const bad = unpack(&[2, 65, 66, 0x81, 0, 9]);
+  match (bad) {
+    Ok => console.log("?"),
+    Err => console.log(bad.error),
+  }
+}
+
+private const TEXT: &string =
+  "it was the best of times, it was the worst of times, it was the age of wisdom, it was ";

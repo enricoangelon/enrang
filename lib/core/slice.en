@@ -1,26 +1,179 @@
-// SPEC 8.2, `Slice<T>`: `core/slice`. Signatures with explicit marks; bodies arrive at M4 (ARCHITECTURE 10).
+// SPEC 8.2, `Slice<T>`: `core/slice`.
 // `T[]` and `T[N]` reach every member through C18.
 @lang("slice") public final class Slice<T> {
   private ptr: *T;
   private len: usize;
-  public length(): isize;
-  public isEmpty(): bool;
-  @mustUse public const slice(a: isize, b?: isize): &Slice<T>;
-  public const splitAt(i: isize): [&Slice<T>, &Slice<T>];
-  public first(): &T | null;
-  public last(): &T | null;
-  public get(i: isize): &T | null;
-  public find(f: (x: &T) => bool): &T | null;
-  public findIndex(f: (x: &T) => bool): isize;
-  public some(f: (x: &T) => bool): bool;
-  public every(f: (x: &T) => bool): bool;
-  public forEach(f: (x: &T) => void): void;
-  public reduce<U>(init: U, f: (acc: U, x: &T) => U): U;
-  public let swap(i: isize, j: isize): void;
-  public let reverse(): void;
-  public let sort(): void where T extends Ord;
-  public let sortBy(f: (a: &T, b: &T) => i32): void;
-  public includes(x: &T): bool where T extends Eq;
-  public asPtr(): *T;
+
+  @mustUse public length(): isize { return this.len as isize; }
+
+  @mustUse public isEmpty(): bool { return this.len == 0; }
+
+  @mustUse public const slice(a: isize, b?: isize): &Slice<T> {
+    const start = __clampIndex(a, this.length());
+    const end = b == null ? this.length() : __clampIndex(b, this.length());
+    unsafe { return Slice<T>.fromRaw(this.ptr.add(start), end > start ? end - start : 0); }
+  }
+
+  @mustUse public const splitAt(i: isize): [&Slice<T>, &Slice<T>] {
+    const at = __clampIndex(i, this.length());
+    unsafe {
+      return [
+        Slice<T>.fromRaw(this.ptr, at),
+        Slice<T>.fromRaw(this.ptr.add(at), this.length() - at),
+      ];
+    }
+  }
+
+  public first(): &T | null { return this.get(0); }
+
+  public last(): &T | null { return this.get(this.length() - 1); }
+
+  public get(i: isize): &T | null { return i < 0 || i >= this.length() ? null : &this[i]; }
+
+  public find(f: (x: &T) => bool): &T | null { return this.get(this.findIndex(f)); }
+
+  @mustUse public findIndex(f: (x: &T) => bool): isize {
+    for (let i: isize = 0; i < this.length(); i++) {
+      if (f(&this[i])) { return i; }
+    }
+    return -1;
+  }
+
+  @mustUse public some(f: (x: &T) => bool): bool { return this.findIndex(f) >= 0; }
+
+  @mustUse public every(f: (x: &T) => bool): bool {
+    for (const x of this) {
+      if (!f(x)) { return false; }
+    }
+    return true;
+  }
+
+  public forEach(f: (x: &T) => void): void {
+    for (const x of this) { f(x); }
+  }
+
+  @mustUse public reduce<U>(init: U, f: (acc: U, x: &T) => U): U {
+    let acc = init;
+    for (const x of this) { acc = f(acc, x); }
+    return acc;
+  }
+
+  public let swap(i: isize, j: isize): void {
+    const a = &this[i] as *T;
+    const b = &this[j] as *T;
+    unsafe { __exchange(a, b); }
+  }
+
+  public let reverse(): void {
+    unsafe { __reverse(this.ptr, 0, this.length()); }
+  }
+
+  public let sort(): void where T extends Ord { this.sortBy((a, b) => a.compare(b)); }
+
+  public let sortBy(f: (a: &T, b: &T) => i32): void {
+    unsafe { __sort(this.ptr, this.length(), f); }
+  }
+
+  @mustUse public includes(x: &T): bool where T extends Eq { return this.some(y => y.equals(x)); }
+
+  public asPtr(): *T { return this.ptr; }
+
   @intrinsic("SliceFromRaw") public static unsafe fromRaw(p: *T, n: isize): &Slice<T>;
+}
+
+/// Index `i` by `slice`'s rule: from the end when negative, and never outside.
+private function __clampIndex(i: isize, length: isize): isize {
+  return i < 0 ? (length + i).max(0) : i.min(length);
+}
+
+private unsafe function __exchange<T>(a: *T, b: *T): void {
+  const old = a.read();
+  a.write(b.read());
+  b.write(old);
+}
+
+/// Turns the elements from `a` up to `b` around.
+private unsafe function __reverse<T>(p: *T, a: isize, b: isize): void {
+  let i = a;
+  let j = b - 1;
+  while (i < j) {
+    __exchange(p.add(i), p.add(j));
+    i++;
+    j--;
+  }
+}
+
+/// Moves the elements from `m` up to `b` before the ones from `a` up to `m`, each part in its order.
+private unsafe function __rotate<T>(p: *T, a: isize, m: isize, b: isize): void {
+  __reverse(p, a, m);
+  __reverse(p, m, b);
+  __reverse(p, a, b);
+}
+
+private const RUN: isize = 12;
+
+// Sorted runs of 12, merged in pairs without a second array (SymMerge, by Kim and Kutzner). Each step is a swap,
+// so whatever `f` answers, the elements stay the same ones and the sort ends.
+private unsafe function __sort<T>(p: *T, n: isize, f: (a: &T, b: &T) => i32): void {
+  for (let a: isize = 0; a < n; a += RUN) {
+    const b = (a + RUN).min(n);
+    for (let i = a + 1; i < b; i++) {
+      for (let j = i; j > a && f(&*p.add(j), &*p.add(j - 1)) < 0; j--) {
+        __exchange(p.add(j), p.add(j - 1));
+      }
+    }
+  }
+  let run = RUN;
+  while (run < n) {
+    let a: isize = 0;
+    while (n - a > run) {
+      const b = n - a - run > run ? a + run + run : n;
+      __merge(p, a, a + run, b, f);
+      a = b;
+    }
+    if (run > n - run) { return; }
+    run += run;
+  }
+}
+
+/// Merges two sorted neighbours, from `a` up to `m` and from `m` up to `b`.
+private unsafe function __merge<T>(
+  p: *T,
+  a: isize,
+  m: isize,
+  b: isize,
+  f: (a: &T, b: &T) => i32,
+): void {
+  if (a == m || m == b) { return; }
+  // A single element walks to its place.
+  if (m - a == 1) {
+    for (let i = a; i + 1 < b && f(&*p.add(i + 1), &*p.add(i)) < 0; i++) {
+      __exchange(p.add(i), p.add(i + 1));
+    }
+    return;
+  }
+  if (b - m == 1) {
+    for (let i = m; i > a && f(&*p.add(i), &*p.add(i - 1)) < 0; i--) {
+      __exchange(p.add(i), p.add(i - 1));
+    }
+    return;
+  }
+  // The middle, and how much of each part belongs before it.
+  const mid = a + (b - a) / 2;
+  const n = mid + m;
+  let start = m > mid ? n - b : a;
+  let end = m > mid ? mid : m;
+  const last = n - 1;
+  while (start < end) {
+    const c = start + (end - start) / 2;
+    if (f(&*p.add(last - c), &*p.add(c)) < 0) {
+      end = c;
+    } else {
+      start = c + 1;
+    }
+  }
+  const other = n - start;
+  if (start < m && m < other) { __rotate(p, start, m, other); }
+  __merge(p, a, start, mid, f);
+  __merge(p, mid, other, b, f);
 }

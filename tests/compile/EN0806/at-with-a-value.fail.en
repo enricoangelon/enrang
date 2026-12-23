@@ -1,0 +1,1 @@
+@at(0xB8000) private unsafe let cursor: u16 = 5; //~ EN0806 "an `@at` static can't have a first value"

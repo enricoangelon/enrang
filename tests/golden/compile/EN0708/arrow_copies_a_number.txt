@@ -1,0 +1,20 @@
+$ enrang check tests/compile/EN0708/arrow_copies_a_number.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0708]: `ys` can't be read while `add` may write into it
+  --> tests/compile/EN0708/arrow_copies_a_number.fail.en:10:15
+   |
+ 5 |   const first = &ys[0];
+   |                 ------ borrowed for writing here, because `add` writes on line 11
+...
+10 |   console.log(ys); //~ EN0708
+   |               ^^ read here
+11 |   add();
+   |   --- the write
+   |
+   = rule: a value has many shared borrows or one exclusive borrow, never both.
+help: read `ys` before line 5 or after line 11
+   = explain: run `enrang explain EN0708`
+
+error: aborting due to 1 previous error

@@ -1,0 +1,6 @@
+//! stdout: [['a'], ['b']] [['a!'], ['b', 'c']]
+const names = [["a".toString()], ["b".toString()]];
+let copy = [...names];
+copy[0][0] += "!";
+copy[1].push("c".toString());
+console.log(names, copy);

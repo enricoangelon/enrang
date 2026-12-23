@@ -38,6 +38,7 @@ pub(crate) mod cast;
 pub(crate) mod closure;
 pub(crate) mod coerce;
 pub(crate) mod construct;
+pub(crate) mod expect;
 pub(crate) mod expr;
 pub(crate) mod forms;
 pub(crate) mod forof;
@@ -57,7 +58,7 @@ pub(crate) mod stmt;
 use std::collections::{BTreeMap, BTreeSet};
 
 use enrang_base::{BytePos, IdVec, Span, Symbol, intern};
-use enrang_diag::{Code, Diagnostic};
+use enrang_diag::{Code, Diagnostic, Edit, Help};
 use enrang_hir::{
     self as hir, AdtKind, ArrowBody, ArrowId, BodyOwner, ConstValue, DefKind, ExprId, ExprKind,
     FactId, FactInfo, LangItem, LocalDecl, LocalId, LocalKind, LoopId, NarrowRecord, ParamEnv,
@@ -167,10 +168,16 @@ pub(crate) enum Deferred {
     /// clause (EN0419, EN0805, EN0438 for a spread's `extendCloned`; EN0703, EN1006,
     /// EN0701 for the arguments themselves; A:888, S:323).
     Bounds {
+        /// The argument that gave them, where there is one.
         span: Span,
+        call: Span,
         callee: hir::DefId,
         args: Vec<Ty>,
     },
+    /// An array or object literal that made its own type, whose elements or fields
+    /// must be able to stay in one (R1: EN0701, and EN1006 or EN0401 for an
+    /// interface or a view by value).
+    Made { span: Span, ty: Ty },
     /// An operand an integer-only operator, an index or `-` met while it was still
     /// an `Int` variable, which a later use may make a float (S:726) or an unsigned
     /// integer: checked once it has its final type (`ops.rs`), so the outcome never
@@ -238,6 +245,7 @@ pub(crate) struct FnCtxt<'s, 'a> {
     pub arrow_stack: Vec<ArrowFrame>,
     /// The checks that wait for the end of inference.
     pub deferred: Vec<Deferred>,
+    /// The `unsafe` blocks around what is typed, and one for an `unsafe function`.
     pub unsafe_depth: u32,
     /// The bounds a `where` clause adds in this body.
     pub env: ParamEnv,
@@ -314,6 +322,7 @@ pub(crate) enum ValueUse {
 
 impl<'s, 'a> FnCtxt<'s, 'a> {
     pub fn new(sema: &'s mut Sema<'a>, owner: BodyOwner, at: ScopeAt, ret: Ty) -> FnCtxt<'s, 'a> {
+        let unsafe_fn = matches!(owner, BodyOwner::Fn(d) if sema.tcx.is_unsafe_fn(d));
         FnCtxt {
             sema,
             owner,
@@ -336,7 +345,7 @@ impl<'s, 'a> FnCtxt<'s, 'a> {
             },
             arrow_stack: Vec::new(),
             deferred: Vec::new(),
-            unsafe_depth: 0,
+            unsafe_depth: u32::from(unsafe_fn),
             env: ParamEnv::empty(),
             name: None,
             ret_span: None,
@@ -368,8 +377,8 @@ impl<'s, 'a> FnCtxt<'s, 'a> {
         let Some(t) = ex.ty() else {
             return ValueUse::Any;
         };
-        match self.sema.tcx.kind(self.shallow(t)) {
-            TyKind::Nullable(payload) => match self.sema.tcx.kind(self.shallow(payload)) {
+        match self.kind(t) {
+            TyKind::Nullable(payload) => match self.kind(payload) {
                 TyKind::Ref(_) | TyKind::Infer(_) | TyKind::Error => ValueUse::Any,
                 _ => ValueUse::Copied,
             },
@@ -416,6 +425,13 @@ impl<'s, 'a> FnCtxt<'s, 'a> {
     pub fn error_expr(&mut self, span: Span) -> hir::Expr {
         let error = self.error_ty();
         self.mk_expr(error, span, ExprKind::Never)
+    }
+
+    /// What an expression is checked against where the place that would have taken it
+    /// is already reported: only its own errors count, not a type nothing gives it,
+    /// as `null`'s.
+    pub fn after_error(&self) -> Expect {
+        Expect::Coerce(self.error_ty(), Site::Arg)
     }
 
     /// Declares a local in the innermost block.
@@ -550,6 +566,10 @@ impl<'s, 'a> FnCtxt<'s, 'a> {
                     literal,
                 } => self.check_literal_fit(expr, span, ty, &literal),
                 Deferred::SpreadClone { span, elem } => self.check_spread_clone(span, elem),
+                Deferred::Made { span, ty } => {
+                    let ty = self.resolve(ty);
+                    crate::passes::positions::check_literal(self.sema, ty, span);
+                }
                 Deferred::NumUse { span, ty, need } => self.check_num_use(span, ty, need),
                 Deferred::Cast {
                     span,
@@ -557,9 +577,12 @@ impl<'s, 'a> FnCtxt<'s, 'a> {
                     from,
                     to,
                 } => self.check_deferred_cast(span, value, from, to),
-                Deferred::Bounds { span, callee, args } => {
-                    self.check_deferred_bounds(span, callee, &args)
-                }
+                Deferred::Bounds {
+                    span,
+                    call,
+                    callee,
+                    args,
+                } => self.check_deferred_bounds(span, call, callee, &args),
             }
         }
         let mut body = hir::Body {
@@ -652,7 +675,7 @@ pub(crate) fn check_body(sema: &mut Sema, owner: BodyOwner) -> hir::Body {
             fcx.check_stmts(stmts, span)
         }
         (BodyOwner::Const(def), Some(BodyAst::Const(e))) => fcx.check_const(def, e),
-        (BodyOwner::Test(_), Some(BodyAst::Test(arrow))) => fcx.check_test(arrow),
+        (BodyOwner::Test(def), Some(BodyAst::Test(arrow))) => fcx.check_test(def, arrow),
         _ => hir::Block {
             stmts: Vec::new(),
             span,
@@ -673,6 +696,14 @@ pub(crate) fn check_body(sema: &mut Sema, owner: BodyOwner) -> hir::Body {
         sema.tcx.set_item_ty(def, value.ty);
     }
     body
+}
+
+/// A block of one statement, as an arrow's expression body is.
+fn one_statement(span: Span, kind: hir::StmtKind) -> hir::Block {
+    hir::Block {
+        stmts: vec![hir::Stmt { span, kind }],
+        span,
+    }
 }
 
 /// The type of constant `def` where a body reads it: its annotation's, or the type
@@ -748,7 +779,13 @@ impl FnCtxt<'_, '_> {
             };
         };
         let mut checked = self.check_block(block);
-        if self.reachable {
+        let naked = self.sema.tcx.def(def).attrs.naked;
+        if self.reachable && naked {
+            // Its `asm` returns, or whatever else it does: nothing comes after it.
+            let (ty, end) = (self.sema.tcx.common().never, block.span);
+            let kind = hir::StmtKind::Expr(self.mk_expr(ty, end, ExprKind::Never));
+            checked.stmts.push(hir::Stmt { kind, span: end });
+        } else if self.reachable {
             self.check_fall_off(block.span);
         }
         prologue.append(&mut checked.stmts);
@@ -761,12 +798,12 @@ impl FnCtxt<'_, '_> {
     fn check_fall_off(&mut self, block: Span) {
         let ret = self.resolve(self.ret.ty);
         let tcx = &*self.sema.tcx;
-        let returns_nothing = match tcx.kind(ret) {
+        let returns_nothing = match self.kind(ret) {
             TyKind::Void | TyKind::Error => true,
             TyKind::Adt(adt, args) if tcx.is_lang_adt(adt, LangItem::Result) => tcx
                 .list(args)
                 .first()
-                .is_some_and(|&ok| tcx.kind(ok) == TyKind::Void),
+                .is_some_and(|&ok| self.kind(ok) == TyKind::Void),
             _ => tcx.references_error(ret),
         };
         if returns_nothing {
@@ -878,10 +915,10 @@ impl FnCtxt<'_, '_> {
         c: &ast::CtorParam,
     ) -> Option<hir::Stmt> {
         let this_ty = self.locals[this].ty;
-        let TyKind::Ref(class_ty) = self.sema.tcx.kind(this_ty) else {
+        let TyKind::Ref(class_ty) = self.kind(this_ty) else {
             return None;
         };
-        let TyKind::Adt(adt, args) = self.sema.tcx.kind(class_ty) else {
+        let TyKind::Adt(adt, args) = self.kind(class_ty) else {
             return None;
         };
         let class = self.sema.tcx.adt(adt).as_class()?;
@@ -929,7 +966,7 @@ impl FnCtxt<'_, '_> {
                 .find(|e| e.def == parent)
                 .map_or(tcx.common().error, |e| e.ty),
         };
-        match tcx.kind(inner) {
+        match self.kind(inner) {
             TyKind::Error => inner,
             _ => tcx.mk_ref(inner),
         }
@@ -1008,8 +1045,12 @@ impl FnCtxt<'_, '_> {
     }
 
     /// A test body, typed as an arrow: its annotation must be `void` or
-    /// `Result<void, E>` (S:536, EN0401; plan d.17).
-    fn check_test(&mut self, arrow: &ast::ArrowFn) -> hir::Block {
+    /// `Result<void, E>` (S:536, EN0401; plan d.17). A `test.each`'s takes one
+    /// element of the list its generator makes, any other test's nothing.
+    fn check_test(&mut self, def: hir::DefId, arrow: &ast::ArrowFn) -> hir::Block {
+        if let Some(&test) = self.sema.decls.generators.get(&def) {
+            return self.check_generator(test, arrow);
+        }
         if let Some(ret) = &arrow.ret {
             let ty = self.lower_ty(&ret.ty);
             if self.test_result_ok(ty) {
@@ -1026,35 +1067,103 @@ impl FnCtxt<'_, '_> {
                 self.ret.ty = self.error_ty();
             }
         }
-        for p in &arrow.params {
-            let ty = match &p.ty {
-                Some(t) => self.lower_param_ty(t),
-                None => self.error_ty(),
+        let each = self.sema.decls.generators.values().any(|&test| test == def);
+        let count = arrow.params.len();
+        if count != usize::from(each) {
+            let (text, label) = match each {
+                true => (
+                    "the body of a `test.each` takes one element of its list",
+                    "this takes none",
+                ),
+                false => (
+                    "a test's body takes no parameters",
+                    "nothing is passed to it",
+                ),
             };
-            let local = self.declare(
-                Some(p.name.name),
-                ty,
-                false,
-                LocalKind::Param(if p.is_let {
-                    hir::Mark::Let
-                } else {
-                    hir::Mark::None
-                }),
-                p.name.span,
-            );
+            let body = match &arrow.body {
+                ast::ArrowBody::Expr(e) => e.span,
+                ast::ArrowBody::Block(b) => b.span,
+            };
+            let span = arrow.params.first().map_or(body, |p| p.name.span);
+            self.sema
+                .emit(Diagnostic::new(Code::EN0423, text, span, label));
+        }
+        for p in &arrow.params {
+            let ty = self.element_param(p);
+            let mark = match p.is_let {
+                true => hir::Mark::Let,
+                false => hir::Mark::None,
+            };
+            let kind = LocalKind::Param(mark);
+            let local = self.declare(Some(p.name.name), ty, false, kind, p.name.span);
             self.params.push(local);
         }
         match &arrow.body {
             ast::ArrowBody::Block(block) => self.check_block(block),
             ast::ArrowBody::Expr(e) => {
                 let value = self.check_expr(e, Expect::None);
-                hir::Block {
-                    stmts: vec![hir::Stmt {
-                        span: e.span,
-                        kind: hir::StmtKind::Expr(value),
-                    }],
-                    span: e.span,
-                }
+                one_statement(e.span, hir::StmtKind::Expr(value))
+            }
+        }
+    }
+
+    /// The type of a `test.each` body's parameter, a reference to an element
+    /// (S:1741).
+    fn element_param(&mut self, p: &ast::ArrowParam) -> Ty {
+        let name = p.name.name;
+        let Some(written) = &p.ty else {
+            self.sema.emit(Diagnostic::new(
+                Code::EN0409,
+                format!("`{name}` needs a type annotation"),
+                p.name.span,
+                "a `test.each` takes the type of its elements from here",
+            ));
+            return self.error_ty();
+        };
+        let ty = self.lower_param_ty(written);
+        if !matches!(self.kind(ty), TyKind::Ref(_) | TyKind::Error) {
+            let shown = self.ty_str(ty);
+            self.sema.emit(
+                Diagnostic::new(
+                    Code::EN0401,
+                    format!("a `test.each` passes `&{shown}`, not `{shown}`"),
+                    written.span,
+                    "every element is only lent to the body",
+                )
+                .with_help(Help::machine(
+                    format!("take `&{shown}`"),
+                    vec![Edit::insert(written.span.lo, "&")],
+                )),
+            );
+            return self.error_ty();
+        }
+        ty
+    }
+
+    /// The body that makes the list `test` runs on: `T[]` where that takes `&T`.
+    fn check_generator(&mut self, test: hir::DefId, arrow: &ast::ArrowFn) -> hir::Block {
+        let error = self.error_ty();
+        let body = match self.sema.decls.body_ast(BodyOwner::Test(test)) {
+            Some(BodyAst::Test(body)) => Some(body),
+            _ => None,
+        };
+        let written = body.and_then(|b| b.params.first()?.ty.as_ref());
+        // An error in the type is one place's, so it is told once.
+        let taken = written.map_or(error, |t| self.lower_param_ty(t));
+        let element = match self.kind(taken) {
+            TyKind::Ref(t) => Some(t),
+            _ => None,
+        };
+        self.ret.ty = element.map_or(error, |t| self.sema.tcx.mk_array(t));
+        match &arrow.body {
+            ast::ArrowBody::Block(block) => self.check_block(block),
+            ast::ArrowBody::Expr(e) => {
+                let ex = match element {
+                    Some(_) => Expect::Coerce(self.ret.ty, Site::Return),
+                    None => Expect::None,
+                };
+                let value = self.check_expr(e, ex);
+                one_statement(e.span, hir::StmtKind::Return(Some(value)))
             }
         }
     }
@@ -1062,14 +1171,14 @@ impl FnCtxt<'_, '_> {
     /// Whether `ty` is `void` or `Result<void, E>`, or an error.
     fn test_result_ok(&self, ty: Ty) -> bool {
         let tcx = &*self.sema.tcx;
-        match tcx.kind(ty) {
+        match self.kind(ty) {
             TyKind::Void | TyKind::Error => true,
             TyKind::Adt(adt, args) => {
                 tcx.is_lang_adt(adt, LangItem::Result)
                     && tcx
                         .list(args)
                         .first()
-                        .is_some_and(|&ok| tcx.kind(ok) == TyKind::Void)
+                        .is_some_and(|&ok| self.kind(ok) == TyKind::Void)
             }
             _ => false,
         }
@@ -1078,7 +1187,7 @@ impl FnCtxt<'_, '_> {
     /// Whether `ty` (resolved) is an enum written as a string-literal union.
     pub(crate) fn str_union_of(&self, ty: Ty) -> Option<hir::AdtId> {
         let tcx = &*self.sema.tcx;
-        match tcx.kind(self.shallow(ty)) {
+        match self.kind(ty) {
             TyKind::Adt(adt, _) => match &tcx.adt(adt).kind {
                 AdtKind::Enum(e) if e.str_union => Some(adt),
                 _ => None,

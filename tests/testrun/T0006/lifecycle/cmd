@@ -1,0 +1,13 @@
+enrang test --ci => 1
+enrang test => 1
+cat __snapshots__/user.test.en.snap
+enrang test -u => 0
+cat user.test.en
+enrang test --ci => 0
+cp changed user.test.en
+enrang test => 1
+enrang test -u => 0
+cat __snapshots__/user.test.en.snap
+cat user.test.en
+cp negated user.test.en
+enrang test --ci => 1

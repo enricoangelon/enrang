@@ -1,0 +1,11 @@
+//! stdout: 6 7 8 1 2 3 4 5\n3 4 5 6 7 8 1 2\n20 30 10 50 40
+// Every turn moves each variable into the next, a cycle no order of moves can do alone.
+let [a, b, c, d, e, f, g, h]: [i64, i64, i64, i64, i64, i64, i64, i64] = [1, 2, 3, 4, 5, 6, 7, 8];
+for (let i = 0; i < 13; i++) { [a, b, c, d, e, f, g, h] = [b, c, d, e, f, g, h, a]; }
+console.log(a, b, c, d, e, f, g, h);
+for (let i = 0; i < 5; i++) { [h, a, b, c, d, e, f, g] = [a, b, c, d, e, f, g, h]; }
+console.log(a, b, c, d, e, f, g, h);
+let [p, q, r, s, t]: [i64, i64, i64, i64, i64] = [10, 20, 30, 40, 50];
+// A cycle of three beside a cycle of two.
+for (let i = 0; i < 7; i++) { [p, q, r, s, t] = [q, r, p, t, s]; }
+console.log(p, q, r, s, t);

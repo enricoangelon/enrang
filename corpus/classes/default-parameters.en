@@ -1,0 +1,17 @@
+//! stdout: 9 m 12 m 12 cm\na a a-b\nConfig { port: 80, host: 'localhost' } Config { port: 8080, host: 'localhost' } Config { port: 8080, host: 'db' }
+console.log(area(3), area(3, 4), area(3, 4, "cm"));
+console.log(label("a"), label("a", null), label("a", "b"));
+const c = new Config();
+console.log(c, new Config(8080), new Config(8080, "db"));
+
+private function area(w: i64, h: i64 = w, unit: &string = "m"): string {
+  return `${w * h} ${unit}`;
+}
+
+private function label(name: &string, suffix?: &string): string {
+  return suffix == null ? name.toString() : `${name}-${suffix}`;
+}
+
+public final class Config {
+  public constructor(public port: i64 = 80, public host: string = "localhost") {}
+}

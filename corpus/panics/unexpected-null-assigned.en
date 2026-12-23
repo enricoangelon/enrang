@@ -1,0 +1,4 @@
+//! panic: "unexpected null" at 4:40
+let xs: i64[] = [4, 5];
+let total = 0 as i64;
+while (true) { total = total + xs.pop()!; }

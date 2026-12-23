@@ -1,0 +1,11 @@
+//! stdout: stored
+//! panic: "index 3000000000 is out of bounds for length 2" at 11:1
+// The same number is an index on a target of 32 bits, where no `isize` holds it. A value
+// to store is made before its place is checked.
+function made(): i64 {
+  console.log("stored");
+  return 9;
+}
+let xs: i64[2] = [1, 2];
+const far: i64 = 3000000000;
+xs[far] = made();

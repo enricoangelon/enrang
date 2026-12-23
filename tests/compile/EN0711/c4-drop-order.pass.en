@@ -1,3 +1,4 @@
+//! stdout: make dog field\nmake animal field\nAnimal ctor\nDog dtor\ndrop dog field\nAnimal dtor\ndrop animal field
 {
   const x = new Dog();
 }

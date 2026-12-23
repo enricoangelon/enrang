@@ -1,0 +1,11 @@
+$ enrang run --vm --allow-read a.en
+[exit 1]
+[stdout]
+[stderr]
+error: IoError.NotFound
+$ enrang run --vm a.en
+[exit 1]
+[stdout]
+[stderr]
+capability denied: read "missing.txt" (a.en:3:14); grant it with --allow-read
+error: IoError.PermissionDenied

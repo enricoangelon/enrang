@@ -1,22 +1,162 @@
-// SPEC 8.3, the allocator: `alloc/heap`. Signatures with explicit marks; bodies arrive at M4 (ARCHITECTURE 10).
+// SPEC 8.3, the allocator: `alloc/heap`.
+import { __os_alloc, __os_dealloc } from "../core/sys";
+
 @lang("global_allocator") public interface GlobalAllocator {
   let unsafe alloc(size: usize, align: usize): *u8;
   let unsafe dealloc(p: *u8, size: usize, align: usize): void;
 }
 
-// An implementation writes no `let` (SPEC 4.4): its body's contract is checked against the interface's.
+// A heap is a list of its free blocks by address, none touching the next, so the block before a free one is always in
+// use. A block starts with a header of two words. The first is its size, header included, whose lowest bit says that
+// the block is in use, and whose next bit that the one before it is. The second is the next free block's address, and a
+// free block ends with its size again, so that `dealloc` finds the start of a free block before it. A region ends with
+// a header in use, of size zero.
+private const WORD: usize = sizeOf<usize>();
+private const HEADER: usize = 2 * sizeOf<usize>();
+private const LEAST: usize = 4 * sizeOf<usize>();
+private const USED: usize = 1;
+private const BEFORE_USED: usize = 2;
+
+// The least that a hosted heap asks its system for.
+private const REGION: usize = 65536;
+
+/// Hands out the first free block, by address, that is large enough. All-zero bytes are an empty heap.
 public final class FreeListHeap implements GlobalAllocator {
+  // Changed only through `__setFirst`: a heap is an `unsafe let`, and a reference to one is read-only (SPEC 4.11).
   private first: usize;
-  public unsafe alloc(size: usize, align: usize): *u8;
-  public unsafe dealloc(p: *u8, size: usize, align: usize): void;
-  public unsafe addRegion(start: usize, bytes: usize): void;
+
+  private const unsafe __setFirst(at: usize): void { (*(this as *FreeListHeap)).first = at; }
+
+  public const unsafe alloc(size: usize, align: usize): *u8 {
+    const none = ptr.null<u8>();
+    if (size > isize.MAX as usize - HEADER - LEAST - align) { return none; }
+    const need = __roundUp(size, HEADER).max(HEADER) + HEADER;
+    let before: usize = 0;
+    let at = this.first;
+    while (at != 0) {
+      const bytes = __word(at) & ~(USED | BEFORE_USED);
+      // The header goes right before the payload; what stays in front of it is a block of its own.
+      // Past the last address both start again from zero, which leaves more in front than the block has.
+      let start = __roundUp(at + HEADER, align).wrappingSub(HEADER);
+      while (start != at && start.wrappingSub(at) < LEAST) { start = start.wrappingAdd(align); }
+      const front = start.wrappingSub(at);
+      const next = __word(at + WORD);
+      if (front <= bytes && bytes - front >= need) {
+        const room = bytes - front;
+        const take = room - need >= LEAST ? need : room;
+        let left = next;
+        if (take < room) {
+          left = start + take;
+          __free(left, room - take, next);
+        } else {
+          __setWord(start + room, __word(start + room) | BEFORE_USED);
+        }
+        if (front != 0) {
+          __free(at, front, left);
+          __setWord(start, take | USED);
+        } else {
+          __setWord(start, take | USED | BEFORE_USED);
+          if (before == 0) {
+            this.__setFirst(left);
+          } else {
+            __setWord(before + WORD, left);
+          }
+        }
+        return (start + HEADER) as *u8;
+      }
+      before = at;
+      at = next;
+    }
+    return none;
+  }
+
+  public const unsafe dealloc(p: *u8, size: usize, align: usize): void {
+    let at = p as usize - HEADER;
+    const head = __word(at);
+    let bytes = head & ~(USED | BEFORE_USED);
+    let before: usize = 0;
+    let next = this.first;
+    while (next != 0 && next < at) {
+      before = next;
+      next = __word(next + WORD);
+    }
+    if (next == at + bytes) {
+      bytes += __word(next) & ~(USED | BEFORE_USED);
+      next = __word(next + WORD);
+    }
+    if ((head & BEFORE_USED) == 0) {
+      // The free block before this one takes it in, and its own place in the list.
+      at -= __word(at - WORD);
+      bytes += __word(at) & ~(USED | BEFORE_USED);
+    } else if (before == 0) {
+      this.__setFirst(at);
+    } else {
+      __setWord(before + WORD, at);
+    }
+    __free(at, bytes, next);
+    __setWord(at + bytes, __word(at + bytes) & ~BEFORE_USED);
+  }
+
+  /// Gives the heap the `bytes` at `start`, which no one else uses from now on.
+  public const unsafe addRegion(start: usize, bytes: usize): void {
+    const from = __roundUp(start, HEADER);
+    // The block that ends the region's list needs its place below the last address.
+    const end = start.saturatingAdd(bytes) / HEADER * HEADER;
+    if (from < start || end < from || end - from < LEAST + HEADER) { return; }
+    const room = end - from - HEADER;
+    __setWord(from + room, USED);
+    __setWord(from, room | USED | BEFORE_USED);
+    this.dealloc((from + HEADER) as *u8, room - HEADER, HEADER);
+  }
+}
+
+/// `alloc` from `heap`, with more memory from `more` when no block has room. That is asked for in large pieces and never
+/// given back.
+private unsafe function __allocGrowing(
+  heap: *FreeListHeap,
+  size: usize,
+  align: usize,
+  more: unsafe fn(bytes: usize) => *u8,
+): *u8 {
+  const p = (*heap).alloc(size, align);
+  if (!p.isNull() || size > isize.MAX as usize / 2) { return p; }
+  // Room for the headers, and for the start that `align` asks for.
+  const bytes = (size + 2 * align + 128).max(REGION);
+  const region = more(bytes);
+  if (region.isNull()) { return region; }
+  (*heap).addRegion(region as usize, bytes);
+  return (*heap).alloc(size, align);
+}
+
+private function __roundUp(n: usize, to: usize): usize { return n.wrappingAdd(to - 1) & ~(to - 1); }
+
+private unsafe function __word(at: usize): usize { return *(at as *usize); }
+
+private unsafe function __setWord(at: usize, v: usize): void { *(at as *usize) = v; }
+
+/// Makes `bytes` bytes at `at` a free block, followed in the list by `next`.
+private unsafe function __free(at: usize, bytes: usize, next: usize): void {
+  __setWord(at, bytes | BEFORE_USED);
+  __setWord(at + WORD, next);
+  __setWord(at + bytes - WORD, bytes);
 }
 
 // The runtime's allocation entry points, which the compiler's array and box code calls (ARCHITECTURE 10).
-@lang("rt_alloc") public unsafe function __rt_alloc(size: usize, align: usize): *u8 {
-  unreachable();
+@lang("rt_alloc") private unsafe function __rt_alloc(size: usize, align: usize): *u8 {
+  const p = __os_alloc(size, align);
+  if (p.isNull()) { panic("out of memory"); }
+  return p;
 }
 
-@lang("rt_dealloc") public unsafe function __rt_dealloc(p: *u8, size: usize, align: usize): void {
-  unreachable();
+@lang("rt_dealloc") private unsafe function __rt_dealloc(p: *u8, size: usize, align: usize): void {
+  __os_dealloc(p, size, align);
+}
+
+/// A buffer for `cap` elements, with the first `len` of the ones at `p`, whose own buffer of `old` is given back.
+private unsafe function __regrow<T>(p: *T, len: usize, old: usize, cap: usize): *T {
+  if (cap > isize.MAX as usize / sizeOf<T>()) { panic("capacity overflow"); }
+  const q = __rt_alloc(cap * sizeOf<T>(), alignOf<T>()) as *T;
+  mem.copy(q, p, len);
+  if (old != 0) { __rt_dealloc(p as *u8, old * sizeOf<T>(), alignOf<T>()); }
+  return q;
 }

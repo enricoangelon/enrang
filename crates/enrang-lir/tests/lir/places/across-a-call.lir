@@ -1,0 +1,9 @@
+; What a call leaves alone holds `v0`; nothing keeps the float but the frame.
+fn across(v0, v1, v2) {
+  regs gxgg
+b0:
+  v3 = call @s0(v2)
+  v3 = add.q v3, v0
+  call @s1(v1, v3)
+  ret v3
+}

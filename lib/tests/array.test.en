@@ -1,0 +1,244 @@
+// `Slice<T>` and `T[]` (SPEC 8.2 and 8.3).
+
+describe("a view", () => {
+  test("length, first, last and get", () => {
+    const xs: &Slice<int> = &[4, 5, 6];
+    expect(xs.length()).toBe(3);
+    expect(xs.isEmpty()).toBeFalse();
+    expect(xs.first()).toBe(4);
+    expect(xs.last()).toBe(6);
+    expect(xs.get(1)).toBe(5);
+    expect(xs.get(3)).toBeNull();
+    expect(xs.get(-1)).toBeNull();
+    const none = xs.slice(3);
+    expect(none.isEmpty()).toBeTrue();
+    expect(none.first()).toBeNull();
+    expect(none.last()).toBeNull();
+  });
+  test.each(
+    "slice",
+    () => [
+      new Cut { a: 1, b: 3, want: "5,6" },
+      new Cut { a: 0, b: 9, want: "4,5,6,7" },
+      new Cut { a: -2, b: 4, want: "6,7" },
+      new Cut { a: 0, b: -1, want: "4,5,6" },
+      new Cut { a: 3, b: 1, want: "" },
+      new Cut { a: -9, b: 1, want: "4" },
+    ],
+    (c: &Cut) => {
+      const xs: &Slice<int> = &[4, 5, 6, 7];
+      expect(xs.slice(c.a, c.b).join(",")).toBe(c.want);
+      // An array's own members find the same.
+      const own = [4, 5, 6, 7];
+      expect(own.slice(c.a, c.b).join(",")).toBe(c.want);
+    },
+  );
+  test("both halves of a split can be written", () => {
+    let xs = [1, 2, 3, 4, 5];
+    const [a, b] = xs.splitAt(2);
+    a[0] = 10;
+    b[0] = 30;
+    a.reverse();
+    expect(xs).toBe([2, 10, 30, 4, 5]);
+  });
+  test("find, findIndex, some, every and includes", () => {
+    const xs = [3, 8, 12, 8];
+    expect(xs.find(x => *x > 5)).toBe(8);
+    expect(xs.find(x => *x > 50)).toBeNull();
+    expect(xs.findIndex(x => *x == 8)).toBe(1);
+    expect(xs.findIndex(x => *x == 9)).toBe(-1);
+    expect(xs.some(x => *x == 12)).toBeTrue();
+    expect(xs.some(x => *x == 13)).toBeFalse();
+    expect(xs.every(x => *x > 2)).toBeTrue();
+    expect(xs.every(x => *x > 3)).toBeFalse();
+    expect(xs.includes(&12)).toBeTrue();
+    expect(xs.includes(&13)).toBeFalse();
+    const names = ["Ada", "Grace"];
+    expect(names.includes("Grace")).toBeTrue();
+  });
+  test("forEach and reduce go in order", () => {
+    const xs = ["a", "b", "c"];
+    let seen = "";
+    xs.forEach(x => { seen += x; });
+    expect(seen).toBe("abc");
+    expect(xs.reduce(0 as isize, (n, x) => n * 10 + x.length())).toBe(111);
+  });
+  test("swap", () => {
+    let xs = ["a", "b", "c"];
+    xs.swap(0, 2);
+    xs.swap(1, 1);
+    expect(xs).toBe(["c", "b", "a"]);
+  });
+  test("a split past an end leaves one side empty", () => {
+    const xs = [1, 2, 3];
+    const [all, none] = xs.splitAt(9);
+    expect(all).toHaveLength(3);
+    expect(none.isEmpty()).toBeTrue();
+    const [two, one] = xs.splitAt(-1);
+    expect(two).toHaveLength(2);
+    expect(one).toBe([3]);
+  });
+});
+
+describe("sorting", () => {
+  test.each("puts any order right", () => [0, 1, 2, 3, 7, 16, 100, 257], (n: &int) => {
+    // The multiples of 101 modulo a prime past `n` are out of order.
+    let xs: int[] = [];
+    for (let i = 0; i < *n; i++) { xs.push(i * 101 % 263); }
+    let sum = 0;
+    for (const x of &xs) { sum += *x; }
+    xs.sort();
+    for (let i: isize = 1; i < xs.length(); i++) { assert(xs[i - 1] <= xs[i]); }
+    for (const x of &xs) { sum -= *x; }
+    expect(sum).toBe(0);
+    expect(xs.length()).toBe(*n as isize);
+  });
+  test("keeps equals in their order", () => {
+    let xs: [int, int][] = [];
+    for (let i = 0; i < 60; i++) { xs.push([i * 7 % 5, i]); }
+    xs.sortBy((a, b) => a[0].compare(&b[0]));
+    for (let i: isize = 1; i < xs.length(); i++) {
+      const before = &xs[i - 1];
+      const after = &xs[i];
+      assert(before[0] < after[0] || before[0] == after[0] && before[1] < after[1]);
+    }
+  });
+  test("strings by their bytes", () => {
+    let xs = ["b", "B", "", "ab", "a"];
+    xs.sort();
+    expect(xs).toBe(["", "B", "a", "ab", "b"]);
+  });
+});
+
+describe("an array", () => {
+  test("push, pop and last", () => {
+    let xs: string[] = [];
+    expect(xs.isEmpty()).toBeTrue();
+    expect(xs.pop()).toBeNull();
+    xs.push("a");
+    xs.push("b");
+    expect(xs.last()).toBe("b");
+    expect(xs.get(0)).toBe("a");
+    expect(xs.get(2)).toBeNull();
+    expect(xs.pop()).toBe("b");
+    expect(xs.length()).toBe(1);
+  });
+  test("insert and remove", () => {
+    let xs = ["b", "d"];
+    xs.insert(0, "a");
+    xs.insert(2, "c");
+    xs.insert(4, "e");
+    expect(xs).toBe(["a", "b", "c", "d", "e"]);
+    expect(xs.remove(0)).toBe("a");
+    expect(xs.remove(3)).toBe("e");
+    expect(xs.swapRemove(0)).toBe("b");
+    expect(xs).toBe(["d", "c"]);
+    expect(xs.swapRemove(1)).toBe("c");
+    expect(xs).toBe(["d"]);
+  });
+  test("truncate and clear", () => {
+    let xs = ["a", "b", "c"];
+    xs.truncate(9);
+    expect(xs.length()).toBe(3);
+    xs.truncate(1);
+    expect(xs).toBe(["a"]);
+    xs.truncate(-1);
+    expect(xs.isEmpty()).toBeTrue();
+    xs.push("d");
+    xs.clear();
+    expect(xs.isEmpty()).toBeTrue();
+  });
+  test("extend takes an array, extendCloned copies a view", () => {
+    let xs = ["a"];
+    const more = ["b", "c"];
+    xs.extendCloned(&more);
+    xs.extend(more);
+    xs.extend([]);
+    expect(xs).toBe(["a", "b", "c", "b", "c"]);
+  });
+  test("capacity", () => {
+    let xs = int[].withCapacity(10);
+    expect(xs.capacity()).toBe(10);
+    xs.reserve(5);
+    expect(xs.capacity()).toBe(10);
+    xs.push(1);
+    xs.reserve(10);
+    expect(xs.capacity()).toBe(20);
+    xs.reserve(-1);
+    expect(xs.capacity()).toBe(20);
+    let none: int[] = [];
+    expect(none.capacity()).toBe(0);
+    none.push(1);
+    expect(none.capacity()).toBe(4);
+  });
+  test("elements of no size", () => {
+    let xs: Empty[] = [];
+    for (let i = 0; i < 1000; i++) { xs.push(new Empty {}); }
+    expect(xs.length()).toBe(1000);
+    expect(xs.capacity()).toBe(isize.MAX);
+    xs.truncate(998);
+    let n = 0;
+    for (const x of xs) { n++; }
+    expect(n).toBe(998);
+  });
+  test("a clone is another array", () => {
+    let xs = ["a", "b"];
+    const copy = xs.clone();
+    xs[0] += "!";
+    expect(copy).toBe(["a", "b"]);
+    expect(xs).toBe(["a!", "b"]);
+  });
+  test("map, filter and join", () => {
+    const xs = [1, 2, 3, 4];
+    expect(xs.map(x => `<${*x}>`)).toBe(["<1>", "<2>", "<3>", "<4>"]);
+    expect(xs.filter(x => *x % 2 == 0)).toBe([2, 4]);
+    expect(xs.join(", ")).toBe("1, 2, 3, 4");
+    expect(xs.slice(1, 2).join(", ")).toBe("2");
+    expect(xs.slice(0, 0).join(", ")).toBe("");
+  });
+  test("a loop that ends early drops what it did not take", () => {
+    const xs = ["a", "b", "c"].map(x => x.clone() + "!");
+    let seen = "";
+    for (const x of xs) {
+      seen += x;
+      if (x == "b!") { break; }
+    }
+    expect(seen).toBe("a!b!");
+  });
+  test("room for a few elements, or for one when they are large", () => {
+    let small: int[] = [];
+    small.push(1);
+    expect(small.capacity()).toBe(4);
+    let large: Large[] = [];
+    large.reserve(1);
+    expect(large.capacity()).toBe(1);
+  });
+  test.panics("insert past the end", "", () => {
+    let xs = [1];
+    xs.insert(2, 1);
+  });
+  test.panics("remove from nothing", "", () => {
+    let xs: int[] = [];
+    xs.remove(0);
+  });
+  test.panics("swapRemove past the end", "", () => {
+    let xs = [1];
+    xs.swapRemove(1);
+  });
+  test.panics("more than the address space holds", "capacity overflow", () => {
+    let xs = [1];
+    xs.reserve(isize.MAX);
+  });
+});
+
+private final class Empty {}
+
+private class Large {
+  public bytes: u8[1025];
+}
+
+private class Cut {
+  public a: isize;
+  public b: isize;
+  public want: string;
+}

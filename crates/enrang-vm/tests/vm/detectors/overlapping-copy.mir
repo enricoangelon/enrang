@@ -1,0 +1,15 @@
+//! vm: fault invalid value
+fn main() -> int {
+  let _1: int[3] temp;
+  let _2: *int temp;
+  let _3: *int temp;
+  region r0: whole;
+  bb0: {
+    _1 = repeat(const 3: int; 3);
+    _2 = addr_of _1[0];
+    _3 = addr_of _1[1];
+    intrinsic MemCopy(copy _2, copy _3, const 2: usize) @ r0; //~
+    _0 = const 0: int;
+    return;
+  }
+}

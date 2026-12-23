@@ -1,0 +1,41 @@
+//! stdout: 0 2 3\n6 1 0\n8 7\n1
+// A `static` method and one each value has may share a name and its parameters.
+let a = new Stack<string>();
+a.push("x");
+a.push("y");
+console.log(Stack<string>.size(), a.size(), a.all());
+const t = new Tally(6);
+console.log(t.of(0), Tally.of(0).of(1), Tally.of(0).start);
+console.log(t.sum(2), Tally.sum(2));
+const read: fn(n: i64) => i64 = Tally.sum;
+console.log(read(-4));
+
+public final class Stack<T> {
+  private items: T[] = [];
+
+  public constructor() {}
+
+  public static size(): i64 { return Stack<T>.count(); }
+
+  public size(): i64 { return this.count(); }
+
+  private static count(): i64 { return 0; }
+
+  private count(): i64 { return this.items.length() as i64; }
+
+  public all(): i64 { return this.count() + Stack<T>.count() + 1; }
+
+  public push(item: T): void { this.items.push(item); }
+}
+
+public class Tally {
+  public constructor(public start: i64) {}
+
+  public static of(start: i64): Tally { return new Tally(start); }
+
+  public of(more: i64): i64 { return this.start + more; }
+
+  public static sum(n: i64): i64 { return n + 5; }
+
+  public sum(n: i64): i64 { return this.start + n; }
+}

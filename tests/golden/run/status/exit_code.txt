@@ -1,0 +1,5 @@
+$ enrang run --vm a.en
+[exit 42]
+[stdout]
+before
+[stderr]

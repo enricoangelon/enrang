@@ -39,11 +39,12 @@
 use std::collections::BTreeSet;
 
 use enrang_base::{Span, Symbol, intern};
-use enrang_diag::{Code, Diagnostic};
+use enrang_diag::{Code, Diagnostic, Help};
 use enrang_hir::{
     AdtId, AdtKind, Bound, DefId, FoundMethod, IfaceDef, LangItem, MemberKind, ParamEnv, ShapeId,
     Tcx, Ty, TyKind, TyList, Vis,
 };
+use enrang_syntax::ast;
 use enrang_target::FeatureSet;
 
 use crate::classes::members::ClassAst;
@@ -85,6 +86,8 @@ pub(crate) enum Clause {
     /// The method is `unsafe` and the interface member is not.
     Unsafe,
     Requires,
+    /// A call through the interface may leave out an argument the method needs.
+    Required,
     Field,
     /// The method matches but is `static`, or is not when the member is.
     Static,
@@ -105,6 +108,7 @@ impl Unmet {
             Clause::NotUnsafe => "is not `unsafe`",
             Clause::Unsafe => "is `unsafe`",
             Clause::Requires => "has `@requires`",
+            Clause::Required => "needs an argument that may be left out",
             Clause::Field => "is a field",
             Clause::Static => "is `static`",
             Clause::Signature => "has another signature",
@@ -349,14 +353,21 @@ fn field_without_eq(tcx: &Tcx, adt: AdtId) -> Option<(Symbol, Ty)> {
     let args = tcx.intern_list(&args);
     (0..class.fields.len()).find_map(|i| {
         let ty = tcx.field_ty(adt, None, enrang_hir::FieldIdx(i as u32), args);
-        (!has_eq(tcx, ty, module, 0)).then(|| (class.fields[i].name, ty))
+        (!has_eq(tcx, ty, module, &ParamEnv::empty(), 0)).then(|| (class.fields[i].name, ty))
     })
 }
 
 /// Whether `==` compares two values of `t` (S:640, S:688): numbers, `bool`,
-/// `string`, raw pointers, payload-free enums, classes that implement `Eq` or have
-/// an `equals`, and nullables, references and tuples of those.
-fn has_eq(tcx: &Tcx, t: Ty, module: enrang_hir::ModuleId, depth: u32) -> bool {
+/// `string`, `void`, raw pointers, payload-free enums, classes that implement `Eq` or
+/// have a method `equals`, and nullables, references and tuples of those; never two
+/// values of an interface type, which may be of different classes.
+pub(crate) fn has_eq(
+    tcx: &Tcx,
+    t: Ty,
+    module: enrang_hir::ModuleId,
+    env: &ParamEnv,
+    depth: u32,
+) -> bool {
     if depth > 16 {
         return true;
     }
@@ -366,18 +377,20 @@ fn has_eq(tcx: &Tcx, t: Ty, module: enrang_hir::ModuleId, depth: u32) -> bool {
         | TyKind::Float(_)
         | TyKind::Str
         | TyKind::Raw(_)
+        | TyKind::Void
+        | TyKind::Never
         | TyKind::Error => true,
-        TyKind::Nullable(inner) | TyKind::Ref(inner) => has_eq(tcx, inner, module, depth + 1),
+        TyKind::Nullable(inner) | TyKind::Ref(inner) => has_eq(tcx, inner, module, env, depth + 1),
         TyKind::Tuple(parts) => tcx
             .list(parts)
             .iter()
-            .all(|&p| has_eq(tcx, p, module, depth + 1)),
-        TyKind::Param(p) => tcx.param_bounded_by(p, &ParamEnv::empty(), LangItem::Eq),
+            .all(|&p| has_eq(tcx, p, module, env, depth + 1)),
+        TyKind::Param(p) => tcx.param_bounded_by(p, env, LangItem::Eq),
         TyKind::Adt(adt, _) => {
-            if let AdtKind::Enum(e) = &tcx.adt(adt).kind
-                && e.is_payload_free()
-            {
-                return true;
+            match &tcx.adt(adt).kind {
+                AdtKind::Enum(e) if e.is_payload_free() => return true,
+                AdtKind::Interface(_) => return false,
+                _ => {}
             }
             let eq = tcx.lang_adt(LangItem::Eq);
             let mut cur = Some(adt);
@@ -402,10 +415,18 @@ fn has_eq(tcx: &Tcx, t: Ty, module: enrang_hir::ModuleId, depth: u32) -> bool {
                     _ => None,
                 });
             }
-            tcx.member(t, intern("equals"), module).is_some()
+            has_equals(tcx, t, module)
         }
-        _ => tcx.member(t, intern("equals"), module).is_some(),
+        _ => has_equals(tcx, t, module),
     }
+}
+
+/// Whether a value of `t` has a method `equals`; a field or a `static` method of that
+/// name compares nothing.
+fn has_equals(tcx: &Tcx, t: Ty, module: enrang_hir::ModuleId) -> bool {
+    let found = tcx.member(t, intern("equals"), module);
+    matches!(found.map(|m| m.kind), Some(MemberKind::Methods(all))
+        if all.iter().any(|m| tcx.takes_this(m.def)))
 }
 
 /// What lookup on a type itself finds of one name.
@@ -497,6 +518,7 @@ fn member(
             Vis::Public if want_sig.unsafety && !sig.unsafety => Some(Clause::NotUnsafe),
             Vis::Public if !want_sig.unsafety && sig.unsafety => Some(Clause::Unsafe),
             Vis::Public if sig.requires != FeatureSet::EMPTY => Some(Clause::Requires),
+            Vis::Public if sig.needs_more_than(want_sig).is_some() => Some(Clause::Required),
             Vis::Public => None,
         };
         match clause {
@@ -605,6 +627,106 @@ fn object(tcx: &Tcx, ty: Ty, shape: ShapeId) -> Result<(), Unmet> {
     Ok(())
 }
 
+/// EN0822 (SPEC 8.1): the type of the `@globalAllocator` satisfies `GlobalAllocator`.
+pub(crate) fn check_allocator(sema: &mut Sema, def: DefId, decl: &ast::UnsafeLet) {
+    let (Some(ty), Some(iface)) = (
+        sema.tcx.item_ty(def),
+        sema.tcx.lang_adt(LangItem::GlobalAllocator),
+    ) else {
+        return;
+    };
+    let iface = sema.tcx.adt_identity(iface);
+    let Err(unmet) = satisfy(sema, ty, iface, &ParamEnv::empty(), decl.ty.span) else {
+        return;
+    };
+    let (name, shown) = (sema.ty_str(ty), "GlobalAllocator");
+    let diag = Diagnostic::new(
+        Code::EN0822,
+        format!("`{name}` does not satisfy `{shown}`: {}", unmet.reason),
+        decl.ty.span,
+        "required by `@globalAllocator`",
+    )
+    .with_help(Help::text(
+        "the library's `FreeListHeap` is one, or write a class that `implements GlobalAllocator`",
+    ));
+    let diag = why_unmet(sema.tcx, diag, ty, iface, shown, &unmet);
+    sema.emit(diag);
+}
+
+/// EN0416 for a method of a user type that has the name of one the language calls
+/// itself, `fmt`, `clone` or `equals`, and is not that one (S:644): it would run
+/// wherever a value is printed, copied or compared.
+pub(crate) fn check_known(sema: &mut Sema, adt: AdtId) {
+    let tcx = &*sema.tcx;
+    let methods = match &tcx.adt(adt).kind {
+        AdtKind::Class(c) => &c.methods,
+        AdtKind::Enum(e) => &e.methods,
+        AdtKind::Interface(i) => &i.methods,
+    };
+    let own: Vec<(DefId, Symbol)> = (methods.iter())
+        .filter(|&&d| tcx.takes_this(d))
+        .filter_map(|&d| Some((d, tcx.def(d).name()?)))
+        .collect();
+    let ty = tcx.adt_identity(adt);
+    let owner = tcx.adt(adt).name;
+    let mut diags = Vec::new();
+    for (item, does) in [
+        (LangItem::Display, "printing"),
+        (LangItem::Clone, "copying"),
+        (LangItem::Eq, "comparing"),
+    ] {
+        let Some(iface) = tcx.lang_adt(item) else {
+            continue;
+        };
+        // `implements` is checked too, but every type meets `Display`.
+        let class = tcx.adt(adt).as_class();
+        let asserted = class.is_some_and(|c| {
+            let is = |&i: &Ty| matches!(tcx.kind(i), TyKind::Adt(a, _) if a == iface);
+            item != LangItem::Display && c.implements.iter().any(is)
+        });
+        if asserted {
+            continue;
+        }
+        let known = tcx.adt(iface).as_interface().map(|i| &i.methods);
+        for &m in known.into_iter().flatten() {
+            let Some(name) = tcx.def(m).name() else {
+                continue;
+            };
+            let met = member(tcx, ty, m, name, &[]);
+            for &(own, _) in own.iter().filter(|o| o.1 == name) {
+                let unmet = match &met {
+                    Ok(None) => continue,
+                    Ok(Some(found)) if *found == own => continue,
+                    Err(unmet) if unmet.found == Some(own) => unmet.clone(),
+                    _ => Unmet::new(Some(m), name, Clause::Signature, Some(own)),
+                };
+                let shown = tcx.adt(iface).name;
+                let diag = Diagnostic::new(
+                    Code::EN0416,
+                    format!(
+                        "`{owner}.{name}` is not the `{name}` of `{shown}`: {}",
+                        unmet.reason
+                    ),
+                    tcx.def(own).name_span,
+                    format!("{does} a `{owner}` would call it"),
+                );
+                let unmet = Unmet {
+                    found: None,
+                    ..unmet
+                };
+                let iface = tcx.adt_identity(iface);
+                let diag = why_unmet(tcx, diag, ty, iface, shown.as_str(), &unmet);
+                diags.push(diag.with_help(Help::text(format!(
+                    "give it another name, or the signature that `{shown}` declares"
+                ))));
+            }
+        }
+    }
+    for diag in diags {
+        sema.emit(diag);
+    }
+}
+
 /// The `implements` list of a user class: EN0401 for what is no interface, EN0419
 /// for a sealed interface, EN0416 for an unmet one; `Copy` is EN0418's.
 pub(crate) fn check_implements(sema: &mut Sema, cx: &ClassAst) {
@@ -704,12 +826,24 @@ fn unmet_diag(
     span: Span,
     unmet: &Unmet,
 ) -> Diagnostic {
-    let mut diag = Diagnostic::new(
+    let diag = Diagnostic::new(
         Code::EN0416,
         format!("`{name}` does not satisfy `{shown}`: {}", unmet.reason),
         span,
         "required by this `implements`",
     );
+    why_unmet(tcx, diag, ty, iface, shown, unmet)
+}
+
+/// `diag` with the declarations behind `unmet`.
+fn why_unmet(
+    tcx: &Tcx,
+    mut diag: Diagnostic,
+    ty: Ty,
+    iface: Ty,
+    shown: &str,
+    unmet: &Unmet,
+) -> Diagnostic {
     let user = |d: DefId| !tcx.module(tcx.def(d).module).library;
     if let Some(found) = unmet.found
         && user(found)
@@ -726,6 +860,12 @@ fn unmet_diag(
             Clause::Unsafe => format!("`{owner}{member}` is `unsafe`"),
             Clause::NotUnsafe => format!("`{owner}{member}` is not `unsafe`"),
             Clause::Requires => format!("`{owner}{member}` has `@requires`"),
+            Clause::Required => {
+                let sig = tcx.sig(found);
+                let p = unmet.member.and_then(|m| sig.needs_more_than(tcx.sig(m)));
+                let p = p.map_or_else(String::new, |p| p.name.to_string());
+                format!("`{p}` has no default here, and `{shown}.{member}` gives it one")
+            }
             Clause::Static
                 if tcx.sig_opt(found).and_then(|s| s.receiver)
                     == Some(enrang_hir::Receiver::Static) =>

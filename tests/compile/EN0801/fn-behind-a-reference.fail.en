@@ -1,0 +1,6 @@
+private unsafe function noop(): void {}
+
+public function each(fs: (unsafe fn() => void)[], f: &(unsafe fn() => void)): void {
+  f(); //~ EN0801 "calling `f` needs `unsafe`"
+  fs.forEach(g => g()); //~ EN0801 "calling `g` needs `unsafe`"
+}

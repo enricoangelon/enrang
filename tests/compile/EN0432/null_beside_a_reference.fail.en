@@ -1,0 +1,9 @@
+const ada = "Ada";
+const short = ada.length() < 4;
+let who: &string | null = null;
+who = short ? 1 : &ada; //~ EN0432 "the branches have different types: `int` and `&string`"
+who = short ? ada : null; //~ EN0612 "missing `&`: a reference is expected here"
+let sure = &ada;
+sure = short ? &ada : null; //~ EN0401 "mismatched types: expected `&string`, found `&string | null`"
+who = short ? ada : ada; //~ EN0422 "`who` is a reference: write through it with `*who`"
+console.log(who, sure);

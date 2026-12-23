@@ -4,14 +4,16 @@
 //! The edges of a module are its own file's imports, each to the module it names
 //! and to the child modules its names reach (`p/x`), re-exports included, since a
 //! `public import` is an import ("the cycle check follows re-exports"); a `.test.en`
-//! part is a unit above its module, so its imports are no edges (SPEC 4.12). For the
-//! order only, every module also depends on the preludes it sees (A:884, SPEC 8.1).
+//! part is a unit above its module, so its imports are no edges (SPEC 4.12). A folder
+//! imported as a namespace leads to every module in it. For the order only, every
+//! module also depends on the preludes it sees (A:884, SPEC 8.1).
 //!
 //! - EN0304: each strongly connected set of user modules, or a module importing
 //!   itself, is one cycle, reported at the import that closes it in the module with
 //!   the least path, the first of its imports (in source order) that leads back into
-//!   the set; the message follows the shortest path back. Library modules are the
-//!   library's own business (rtlib's tests).
+//!   the set; the message follows the shortest path back. A module that sees itself
+//!   only as a member of its own folder is no cycle. Library modules are the library's
+//!   own business (rtlib's tests).
 //! - EN0312: an import, test parts' included, of a module with top-level statements,
 //!   or of a folder as a namespace with such a module below it, with the help to
 //!   write `unsafe let` when one of them is a plain `let` (S:758).
@@ -46,7 +48,7 @@ pub(crate) fn check(sema: &mut Sema) -> Vec<ModuleId> {
 }
 
 /// The modules one import declaration leads to.
-fn reached(edge: &ImportEdge) -> Vec<usize> {
+pub(super) fn reached(edge: &ImportEdge) -> Vec<usize> {
     let mut out = Vec::new();
     if let Some(ImportTarget::Module(m)) = &edge.target {
         out.push(*m);
@@ -56,12 +58,14 @@ fn reached(edge: &ImportEdge) -> Vec<usize> {
 }
 
 /// Each module's own imports, as the modules each declaration leads to, in source
-/// order.
+/// order; a folder's, the modules and folders in it.
 fn import_edges(program: &LoadedProgram) -> Vec<Vec<Vec<usize>>> {
-    program
-        .modules
-        .iter()
-        .map(|m| m.imports.iter().map(reached).collect())
+    let modules = program.modules.iter();
+    modules
+        .map(|m| match m.folder {
+            true => program.inside(m.path).map(|(_, m)| vec![m]).collect(),
+            false => m.imports.iter().map(reached).collect(),
+        })
         .collect()
 }
 
@@ -170,10 +174,14 @@ fn report_cycle(sema: &mut Sema, scc: &[usize], edges: &[Vec<Vec<usize>>]) {
         return;
     }
     let members: BTreeSet<usize> = scc.iter().copied().collect();
-    let first = *scc
-        .iter()
-        .min_by_key(|&&m| program.modules[m].path)
-        .expect("a component has a member");
+    let files = || scc.iter().filter(|&&m| !program.modules[m].folder);
+    let Some(&first) = files().min_by_key(|&&m| program.modules[m].path) else {
+        return;
+    };
+    // A module that sees itself in its own folder.
+    if files().count() == 1 && !edges[first].iter().flatten().any(|&m| m == first) {
+        return;
+    }
     // The first import of the least module that leads back into the set.
     let Some((import, next)) = edges[first].iter().enumerate().find_map(|(i, reached)| {
         reached
@@ -193,8 +201,14 @@ fn report_cycle(sema: &mut Sema, scc: &[usize], edges: &[Vec<Vec<usize>>]) {
             file_name(sema, first),
             file_name(sema, next)
         );
+        let mut from = next;
         for &m in &chain {
-            text.push_str(&format!(", which imports `{}`", file_name(sema, m)));
+            let verb = match program.modules[from].folder {
+                true => "holds",
+                false => "imports",
+            };
+            text.push_str(&format!(", which {verb} `{}`", file_name(sema, m)));
+            from = m;
         }
         text
     };

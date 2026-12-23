@@ -2,7 +2,7 @@
 //! comparing the two.
 
 use enrang_testkit::{
-    Anchor, Harness, Mismatch, Reported, anchors, compare, fixture_target, reported,
+    Anchor, Harness, Mismatch, Reported, anchors, compare, fixture_header, fixture_target, reported,
 };
 
 fn anchor(line: usize, code: &str, substring: Option<&str>) -> Anchor {
@@ -59,7 +59,16 @@ pub fn register(h: &mut Harness) {
                 fixture_target(" //! target:  x86_64-linux \n"),
                 Ok(Some("x86_64-linux".to_owned()))
             );
+            let level = fixture_header("//! target: i386-linux, cpu: i486\n//! library\n");
+            assert_eq!(
+                level.unwrap().check_flags(),
+                ["--library", "--target=i386-linux", "--cpu=i486"]
+            );
             for broken in [
+                "//! target: i386-linux, i486\n",
+                "//! target: i386-linux, cpu:\n",
+                "//! target: i386-linux, cpu: i486, float: soft\n",
+                "//! target: i386-linux, float: soft\n",
                 "//! target:\n",
                 "//! target:   \n",
                 "const a = 1;\n//! target: i386-none\n",

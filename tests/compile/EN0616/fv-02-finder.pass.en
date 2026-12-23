@@ -1,4 +1,5 @@
 //! covers: H28
+//! stdout: [[9], [4, 5]]
 let table: i64[][] = [[1, 2, 3], [4, 5]];
 const hit = find(&table, 1);
 if (hit != null) {

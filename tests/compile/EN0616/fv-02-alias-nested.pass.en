@@ -1,3 +1,4 @@
+//! stdout: 0
 let buf: u8[] = [1];
 const tbl: u8[] = [0];
 let r = Copier.nested(&tbl, &buf);

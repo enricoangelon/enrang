@@ -1,0 +1,22 @@
+//! stdout: fffffffffffffffe:1\n121fa00ad77d7422:236d88fe5618cf00\n1:0 1:0
+// 64 by 64 to 128 bits from 32-bit halves, against products worked out in Python.
+console.log(show(0xFFFFFFFFFFFFFFFF, 0xFFFFFFFFFFFFFFFF));
+console.log(show(0x123456789ABCDEF0, 0xFEDCBA9876543210));
+console.log(show(0x8000000000000000, 2), show(4294967296, 4294967296));
+
+private function show(a: u64, b: u64): string {
+  const [high, low] = multiply(a, b);
+  return `${high.hex()}:${low.hex()}`;
+}
+
+private function multiply(a: u64, b: u64): [u64, u64] {
+  const mask: u64 = 0xFFFFFFFF;
+  const [a0, a1] = [a & mask, a >> 32];
+  const [b0, b1] = [b & mask, b >> 32];
+  const p00 = a0 * b0;
+  const p01 = a0 * b1;
+  const p10 = a1 * b0;
+  const middle = (p00 >> 32) + (p01 & mask) + (p10 & mask);
+  const high = a1 * b1 + (p01 >> 32) + (p10 >> 32) + (middle >> 32);
+  return [high, (middle << 32) | (p00 & mask)];
+}

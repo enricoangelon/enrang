@@ -1,0 +1,11 @@
+//! stdout: 1 4294967295 4294967295
+//! panic: "conversion out of range: 4294967295 as int" at 6:51
+console.log(signed(Flag.Low), Flag.All as u64, Flag.All as i64);
+signed(Flag.All);
+
+private function signed(flag: Flag): i32 { return flag as i32; }
+
+@repr("u32") private enum Flag {
+  Low = 1,
+  All = 4294967295,
+}

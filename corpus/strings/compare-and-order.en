@@ -1,0 +1,18 @@
+//! stdout: file
+const words = ["b", "a", "", "ab", "aa", "B", "é", "z", "abc", "ab"];
+let sorted = words.clone();
+sorted.sort();
+console.log(sorted);
+let line = "";
+for (const a of &words) {
+  for (const b of &words) { line += a.compare(b) < 0 ? "<" : a == b ? "=" : ">"; }
+  line += " ";
+}
+console.log(line.trim());
+const long = "x".repeat(100);
+console.log(
+  long + "a" == long + "b",
+  long + "a" == long + "a",
+  (long + "a").compare(&(long + "b")),
+  long == long.slice(0, 99),
+);

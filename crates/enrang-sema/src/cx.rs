@@ -2,7 +2,7 @@
 //! loaded program, and one state struct per area, each defined in its area's file
 //! (plan h.2).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use enrang_base::Span;
@@ -18,6 +18,7 @@ use crate::load::LoadedProgram;
 use crate::lower::DeclTables;
 use crate::passes::views::ViewUses;
 use crate::resolve::ResolveTables;
+use crate::resolve::scope::imported;
 
 /// The run context. `program` and the AST inside it outlive the run, so the
 /// declaration tables keep references into it for the bodies typed later.
@@ -37,18 +38,20 @@ pub(crate) struct Sema<'a> {
     pub bodies: BTreeMap<DefId, Arc<Body>>,
     pub statements: Option<Arc<Body>>,
     pub field_inits: BTreeMap<AdtId, FieldInits>,
-    /// The whole typed body of each class's field initialisers, arrows included,
-    /// for the passes over every body (the view facts read it).
-    pub field_init_bodies: BTreeMap<AdtId, Arc<Body>>,
     pub tests: Vec<TestItem>,
     /// Set by `entry::check`.
     pub entry: Entry,
     /// Unannotated constants typed on demand, from a use typed before their own
     /// turn, waiting for that turn's passes (`typeck::const_ty`).
     pub early_consts: BTreeMap<DefId, Body>,
+    /// Types refused at the literal that made them, which a local that takes one
+    /// over doesn't report again (`positions::check_literal`).
+    pub refused: BTreeSet<Ty>,
     /// The unannotated constants being typed on demand, outermost first, which a
     /// cycle among their initialisers is read from (EN0412).
     pub typing_consts: Vec<DefId>,
+    /// The first `@globalAllocator` (EN0821).
+    pub global_allocator: Option<Span>,
 }
 
 impl<'a> Sema<'a> {
@@ -68,11 +71,12 @@ impl<'a> Sema<'a> {
             bodies: BTreeMap::new(),
             statements: None,
             field_inits: BTreeMap::new(),
-            field_init_bodies: BTreeMap::new(),
             tests: Vec::new(),
             entry: Entry::None,
             early_consts: BTreeMap::new(),
+            refused: BTreeSet::new(),
             typing_consts: Vec::new(),
+            global_allocator: None,
         }
     }
 
@@ -171,6 +175,8 @@ impl<'a> Sema<'a> {
             })
             .collect();
         let hidden_args = top.hidden.clone();
+        let user = order.iter().filter(|&&m| !tcx.module(m).library);
+        let imported = user.map(|&m| (m, imported(&self, m))).collect();
         CheckedProgram {
             modules: order,
             entry: self.entry,
@@ -181,6 +187,8 @@ impl<'a> Sema<'a> {
             satisfactions,
             hidden_args,
             top_vars,
+            forgets: self.decls.forgets,
+            imported,
         }
     }
 }

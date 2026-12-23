@@ -15,9 +15,10 @@ pub(crate) mod items;
 pub(crate) mod prelude;
 pub(crate) mod scope;
 pub(crate) mod suggest;
+mod testopts;
 pub(crate) mod toplevel;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use enrang_base::{BitSet, Symbol};
 use enrang_hir::{
@@ -101,7 +102,7 @@ pub(crate) struct ResolveTables {
     /// The names imports failed to bind, reported at the import (EN0305 for a path
     /// or a name that names nothing, EN0311 for a private item): load index,
     /// `.test.en` part, local name. A use of one is not reported again.
-    pub failed_imports: std::collections::BTreeSet<(usize, bool, Symbol)>,
+    pub failed_imports: BTreeSet<(usize, bool, Symbol)>,
 }
 
 impl ResolveTables {

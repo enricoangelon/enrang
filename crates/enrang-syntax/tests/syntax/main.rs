@@ -7,6 +7,8 @@
 #![forbid(unsafe_code)]
 
 mod api;
+mod decls;
+mod expect;
 mod explain;
 mod fixtures;
 mod fmt;
@@ -46,6 +48,7 @@ fn main() -> ExitCode {
     recovery::register(&mut h);
     hints::register(&mut h);
     api::register(&mut h);
+    expect::register(&mut h);
     explain::register(&mut h);
     fixtures::register(&mut h);
     fmt::register(&mut h);
@@ -60,5 +63,6 @@ fn main() -> ExitCode {
             assert!(m1 >= M1_SHARE, "{m1} cases, short of {M1_SHARE}");
         },
     );
+    decls::register(&mut h);
     h.run()
 }

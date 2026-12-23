@@ -62,6 +62,7 @@ fn lower(target: &str, mode: ParseMode) -> (String, bool, Tcx, &'static str) {
         dir: PathBuf::from("/nonexistent/enrang-sema-library"),
         lib: LibSource::Embedded,
         library_entry: false,
+        interfaces: None,
     };
     let mut map = SourceMap::new();
     let mut ids = NodeIdGen::new();
@@ -262,14 +263,17 @@ const HOSTED: &[(&str, &str)] = &[
     // `readonly` results).
     ("core/string::string::length", "(this) => isize"),
     ("core/string::string::charCount", "(this) => isize"),
-    ("core/string::string::byteAt", "(this, i: isize) => u8"),
+    (
+        "core/string::string::byteAt",
+        "(const this, i: isize) => u8",
+    ),
     (
         "core/string::string::codePointAt",
         "(this, i: isize) => u32",
     ),
     (
         "core/string::string::slice",
-        "(this, a: isize, b?: isize | null) => readonly &string",
+        "(const this, a: isize, b?: isize | null) => readonly &string",
     ),
     (
         "core/string::string::splitAt",
@@ -300,15 +304,15 @@ const HOSTED: &[(&str, &str)] = &[
     ),
     (
         "alloc/heap::FreeListHeap::alloc",
-        "unsafe (this, size: usize, align: usize) => *u8",
+        "unsafe (const this, size: usize, align: usize) => *u8",
     ),
     (
         "alloc/heap::FreeListHeap::dealloc",
-        "unsafe (this, p: *u8, size: usize, align: usize) => void",
+        "unsafe (const this, p: *u8, size: usize, align: usize) => void",
     ),
     (
         "alloc/heap::FreeListHeap::addRegion",
-        "unsafe (this, start: usize, bytes: usize) => void",
+        "unsafe (const this, start: usize, bytes: usize) => void",
     ),
     // SPEC 8.3 `T[]`; ARCHITECTURE 10: `public let push`, `public get(i): &T | null`,
     // `public last(): &T | null`, `public const slice(a, b?): &Slice<T>`.
@@ -341,7 +345,10 @@ const HOSTED: &[(&str, &str)] = &[
         "alloc/array::Array::truncate",
         "(let this, n: isize) => void",
     ),
-    ("alloc/array::Array::extend", "(let this, o: T[]) => void"),
+    (
+        "alloc/array::Array::extend",
+        "(let this, let o: T[]) => void",
+    ),
     (
         "alloc/array::Array::extendCloned",
         "(let this, o: &Slice<T>) => void where T extends Clone",
@@ -371,7 +378,7 @@ const HOSTED: &[(&str, &str)] = &[
     ("alloc/box::Box::unbox", "(move this) => T"),
     (
         "alloc/box::Box::clone",
-        "(this) => Box<T> where T extends Clone",
+        "(const this) => Box<T> where T extends Clone",
     ),
     // SPEC 8.3 `string`'s growing members.
     (
@@ -390,7 +397,7 @@ const HOSTED: &[(&str, &str)] = &[
     ),
     (
         "alloc/string::#extend0::repeat",
-        "(this, n: isize) => string",
+        "(const this, n: isize) => string",
     ),
     (
         "alloc/string::#extend0::pushByte",
@@ -549,7 +556,7 @@ pub fn register(h: &mut Harness) {
         "library/the embedded library lowers with no diagnostic on every target",
         || {
             for target in all_targets() {
-                for mode in [ParseMode::Build, ParseMode::Test] {
+                for mode in [ParseMode::Build, ParseMode::Check] {
                     let (rendered, analyzed, _, _) = lower(target, mode);
                     assert_eq!(rendered, "", "{target} {mode:?}");
                     assert!(analyzed, "{target} {mode:?}");
@@ -558,23 +565,31 @@ pub fn register(h: &mut Harness) {
         },
     );
     h.case(
-        "library/each lang item of M2 is declared once, in its layer's graph",
+        "library/each lang item is declared once, in its layer's graph",
         || {
             for target in all_targets() {
                 let (_, _, tcx, os_folder) = lower(target, ParseMode::Build);
                 let freestanding = os_folder == "os/none" || os_folder == "os/uefi";
                 for &item in LangItem::ALL {
-                    if item.since() > Milestone::M2 {
+                    if item.since() > Milestone::M4 {
                         continue;
                     }
                     let (expected, folder) = match item.layer() {
-                        LangLayer::OsNone => (freestanding, os_folder),
+                        // The VM has a freestanding layer's interrupt types, for a
+                        // kernel's modules under test (SPEC 8.1).
+                        LangLayer::OsNone => {
+                            let interrupt = item.name().starts_with("interrupt_");
+                            (freestanding || interrupt && os_folder == "os/vm", os_folder)
+                        }
+                        LangLayer::OsHosted => (!freestanding, os_folder),
                         layer => (true, layer.folder()),
                     };
                     let declaring: Vec<_> = tcx
                         .defs()
                         .filter(|(_, d)| d.attrs.lang == Some(item))
                         .map(|(def, d)| (def, d.path.module.as_str().to_owned()))
+                        // It says what `core` and `alloc` may ask of the layer.
+                        .filter(|(_, module)| module != "core/sys")
                         .collect();
                     if !expected {
                         assert!(declaring.is_empty(), "{target}: {item} in {declaring:?}");

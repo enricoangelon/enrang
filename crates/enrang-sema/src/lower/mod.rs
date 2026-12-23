@@ -25,7 +25,7 @@ pub(crate) mod extend;
 pub(crate) mod sigs;
 pub(crate) mod types;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use enrang_hir::{AdtId, BodyOwner, DefId, ModuleId, Ty};
 use enrang_syntax::ast;
@@ -90,8 +90,10 @@ pub(crate) struct DeclTables<'a> {
     pub aliases: BTreeMap<DefId, AliasAst<'a>>,
     /// Aliases being lowered, for EN0437, and those already reported.
     pub alias_visiting: BTreeMap<DefId, bool>,
-    /// The case generator of each `test.each` (`TestExtra::Cases`).
-    pub test_cases: BTreeMap<DefId, &'a ast::ArrowFn>,
+    /// The test whose elements each `test.each` generator makes: a body of its own.
+    pub generators: BTreeMap<DefId, DefId>,
+    /// The bodies that call `mem.forget`.
+    pub forgets: BTreeSet<BodyOwner>,
     /// Every declaration is lowered: a `Result` written from now on is checked at
     /// once (EN0454).
     pub lowered: bool,

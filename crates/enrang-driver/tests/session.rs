@@ -236,6 +236,7 @@ fn checked_on(dir: &Path, entry: &str, on: &str) -> (Result<usize, String>, Stri
             assert!(!module.library);
             Ok(1 + usize::from(module.test_part.is_some()))
         }
+        Err(CheckError::Later(_, what)) => Err(format!("later: {what}")),
         Err(CheckError::Aborted(_)) => Err("aborted".to_owned()),
         Err(CheckError::Unreadable { path, error }) => {
             Err(format!("unreadable {}: {}", path.display(), error.kind()))
@@ -612,7 +613,7 @@ fn invalid_utf8_is_en0001_once_per_place_and_never_en0008() {
         PathBuf::from("bad.en"),
         b"const s = 1; \xe2\x82\nconst t = 2; \xc3\n",
     );
-    session.parse(file, enrang_syntax::ParseMode::Test);
+    session.parse(file, enrang_syntax::ParseMode::Check);
     let diags = session.dcx.take();
     let codes: Vec<Code> = diags.iter().map(|diag| diag.code).collect();
     assert_eq!(codes, [Code::EN0001, Code::EN0001], "{diags:?}");
@@ -624,9 +625,9 @@ fn ids_are_unique_across_the_files_of_a_session() {
     let mut session = Session::new();
     let a = session.add_source(PathBuf::from("a.en"), b"const a = 1;\n");
     let b = session.add_source(PathBuf::from("b.en"), b"const b = 2;\n");
-    session.parse(a, enrang_syntax::ParseMode::Test);
+    session.parse(a, enrang_syntax::ParseMode::Check);
     let after_a = session.ids.count();
-    session.parse(b, enrang_syntax::ParseMode::Test);
+    session.parse(b, enrang_syntax::ParseMode::Check);
     assert!(after_a > 0);
     assert!(session.ids.count() > after_a);
 }

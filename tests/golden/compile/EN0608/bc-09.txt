@@ -25,6 +25,7 @@ error[EN0706]: `w` cannot change while `p` still points into it
   |              - `p` is used again here
   |
   = rule: a value has many shared borrows or one exclusive borrow, never both.
+help: keep a copy: const p = *w.peek();
   = explain: run `enrang explain EN0706`
 
 error: aborting due to 2 previous errors

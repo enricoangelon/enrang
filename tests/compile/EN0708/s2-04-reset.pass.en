@@ -1,3 +1,4 @@
+//! stdout: a abc
 const source = "x";
 const text = "abc";
 let lx = new Lexer(&source);

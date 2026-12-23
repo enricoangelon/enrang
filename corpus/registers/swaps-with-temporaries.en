@@ -1,0 +1,27 @@
+//! stdout: 9 8 1.25 2.25 3.25 false false 7 250
+// The same cycles written with a temporary, over integers, floats and flags together.
+let a: i64 = 3;
+let b: i64 = 5;
+let x = 0.5;
+let y = 1.5;
+let z = 2.5;
+let up = true;
+let down = false;
+let n: u8 = 250;
+let m: u16 = 7;
+for (let i = 0; i < 9; i++) {
+  const t = a;
+  a = b;
+  b = t + 1;
+  const u = x;
+  x = y;
+  y = z;
+  z = u + 0.25;
+  const w = up;
+  up = down;
+  down = !w;
+  const k = n;
+  n = m as u8;
+  m = k as u16;
+}
+console.log(a, b, x, y, z, up, down, n, m);

@@ -1,0 +1,14 @@
+$ enrang check tests/compile/EN0401/view_for_library_type_parameter.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0401]: `T` can't stand for the view `Slice<int>`
+ --> tests/compile/EN0401/view_for_library_type_parameter.fail.en:6:1
+  |
+6 | mem.swap(a, b); //~ EN0401 "`T` can't stand for the view `Slice<int>`"
+  | ^^^^^^^^^^^^^^ this binds `T` to `Slice<int>`
+  |
+  = note: `swap` is the library's, whose body uses `T` by value
+  = explain: run `enrang explain EN0401`
+
+error: aborting due to 1 previous error

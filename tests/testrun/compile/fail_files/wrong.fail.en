@@ -1,0 +1,3 @@
+import { one } from "./a";
+
+const n: string = one(); //~ EN0401

@@ -1,0 +1,9 @@
+//! vm: fault wild pointer
+fn main() -> int {
+  let _1: *int temp;
+  bb0: {
+    _1 = cast(usize_to_raw, const 0: usize, *int);
+    _0 = copy *_1; //~
+    return;
+  }
+}

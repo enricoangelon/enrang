@@ -5,7 +5,8 @@
 //! sites reaching it (A:1007): EN0611 when a site reaches it around a back edge,
 //! else EN0601, EN0602 when none does. Uses rooted at a temporary or the return
 //! slot are never reported: no user path names them, and compiler-built MIR reads
-//! them only once they hold a value.
+//! them only once they hold a value. Code read from an interface file is asked whether
+//! it does ([`unset_temporary`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -14,6 +15,7 @@ use enrang_diag::Code;
 use enrang_mir::{
     BlockId, Body, BodyOwner, BorrowOrigin, Callee, Cfg, DropOrigin, Local, LocalKind, LoopRole,
     LoopSource, Operand, Place, PlaceTy, Point, Proj, Rvalue, StatementKind, TerminatorKind,
+    statement_places, terminator_places,
 };
 
 use crate::cx::BodyCx;
@@ -35,18 +37,53 @@ pub struct MoveError {
 
 /// Every move and init error of `cx.body`, in point order.
 pub fn check(cx: &BodyCx, init: &InitResults) -> Vec<MoveError> {
-    let md = &cx.moves;
+    walked(cx.tcx, cx.body, &cx.moves, init).finish()
+}
+
+/// Whether `b` uses a temporary, or gives back a result, that may hold no value.
+pub fn unset_temporary(tcx: &Tcx, b: &Body) -> bool {
+    let md = &MoveData::build(tcx, b);
+    let init = InitResults::compute(b, md);
+    let mut found = false;
+    init.replay(b, md, |p, _, u| {
+        let unset = |l: Local| unset(md, u, md.root(l), true).is_some();
+        let (places, returns) = match b.stmt_at(p) {
+            Some(st) => (statement_places(&st.kind), false),
+            None => {
+                let term = &b.blocks[p.block].term.kind;
+                let gives = b.ret_ty() != tcx.common().void;
+                (
+                    terminator_places(term),
+                    gives && matches!(term, TerminatorKind::Return),
+                )
+            }
+        };
+        let mut indexes = places
+            .iter()
+            .flat_map(|p| b.projs(*p).iter().copied())
+            .filter_map(|proj| match proj {
+                Proj::Index(l) => Some(l),
+                _ => None,
+            });
+        found |= (returns && unset(Local::RETURN)) || indexes.any(unset);
+    });
+    let c = walked(tcx, b, md, &init);
+    let mut used = (c.uses.iter().map(|u| u.1)).chain(c.again.iter().map(|a| a.1));
+    found || used.any(|n| c.nameless(n))
+}
+
+fn walked<'a>(tcx: &'a Tcx, b: &'a Body, md: &'a MoveData, init: &InitResults) -> Checker<'a> {
     let mut c = Checker {
-        tcx: cx.tcx,
-        b: cx.body,
+        tcx,
+        b,
         md,
-        cfg: Cfg::new(cx.body),
+        cfg: Cfg::new(b),
         errors: Vec::new(),
         uses: Vec::new(),
         again: Vec::new(),
     };
-    init.replay(cx.body, md, |p, i, u| c.point(p, i, u));
-    c.finish()
+    init.replay(b, md, |p, i, u| c.point(p, i, u));
+    c
 }
 
 struct Checker<'a> {
@@ -425,6 +462,16 @@ impl Checker<'_> {
         found
     }
 
+    /// Whether `n` is of a temporary or the return slot.
+    fn nameless(&self, n: MovePathIdx) -> bool {
+        let mut root = n;
+        while let Some(r) = self.md.paths[root].parent {
+            root = r;
+        }
+        let local = self.md.paths[root].key.as_ref().map(|k| k.local);
+        local.is_some_and(|l| matches!(self.b.locals[l].kind, LocalKind::Temp | LocalKind::Return))
+    }
+
     /// One report per set of move sites (A:1007).
     fn finish(mut self) -> Vec<MoveError> {
         let (b, md) = (self.b, self.md);
@@ -436,14 +483,7 @@ impl Checker<'_> {
         let mut groups: BTreeMap<(Vec<Point>, Option<MovePathIdx>), Group> = BTreeMap::new();
         for (p, n, causes) in &self.uses {
             let (p, n) = (*p, *n);
-            let mut root = n;
-            while let Some(r) = md.paths[root].parent {
-                root = r;
-            }
-            let local = md.paths[root].key.as_ref().map(|k| k.local);
-            if local
-                .is_some_and(|l| matches!(b.locals[l].kind, LocalKind::Temp | LocalKind::Return))
-            {
+            if self.nameless(n) {
                 continue;
             }
             let found = self.sites(cfg, &back, p, causes);
@@ -480,14 +520,7 @@ impl Checker<'_> {
         // A path moved by an earlier operand of the same point: that point is the
         // move site, which `sites` cannot see, since it looks before the use.
         for &(p, n, span) in &self.again {
-            let mut root = n;
-            while let Some(r) = md.paths[root].parent {
-                root = r;
-            }
-            let local = md.paths[root].key.as_ref().map(|k| k.local);
-            if local
-                .is_some_and(|l| matches!(b.locals[l].kind, LocalKind::Temp | LocalKind::Return))
-            {
+            if self.nameless(n) {
                 continue;
             }
             groups
@@ -551,7 +584,7 @@ fn reads(b: &Body, p: Point) -> Vec<(Place, bool, bool)> {
         .collect();
     match b.stmt_at(p).map(|s| &s.kind) {
         Some(StatementKind::Assign { value, .. }) => match value {
-            Rvalue::Ref { place, origin } => {
+            Rvalue::Ref { place, origin, .. } => {
                 out.push((*place, *origin == BorrowOrigin::HiddenArg, false))
             }
             Rvalue::Discriminant(pl) => out.push((*pl, false, true)),

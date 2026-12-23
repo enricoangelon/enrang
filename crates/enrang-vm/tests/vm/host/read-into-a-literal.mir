@@ -1,0 +1,17 @@
+//! vm: fault bad host pointer
+fn main() -> int {
+  let _1: string temp;
+  let _2: *string temp;
+  let _3: **u8 temp;
+  let _4: *u8 temp;
+  let _5: isize temp;
+  bb0: {
+    _1 = const "ab": string;
+    _2 = addr_of _1;
+    _3 = cast(raw_to_raw, copy _2, **u8);
+    _4 = copy *_3;
+    _5 = host_call "read"(const 0: i32, copy _4, const 1: usize);
+    _0 = const 0: int;
+    return;
+  }
+}

@@ -1052,3 +1052,46 @@ fn source_map_can_be_shared_between_threads() {
         assert_eq!(handle.join().unwrap(), "two");
     }
 }
+
+#[test]
+fn a_place_is_found_again() {
+    for seed in SEEDS {
+        let (map, added, _) = random_map(seed, 20);
+        for (id, text) in &added {
+            let file = map.file(*id);
+            // The first of the files with this path is the one that is meant.
+            if added
+                .iter()
+                .find(|(id, _)| map.file(*id).path == file.path)
+                .unwrap()
+                .0
+                != *id
+            {
+                continue;
+            }
+            // The mark at a file's start has the place of the character after it.
+            for (at, _) in text.char_indices().filter(|&(_, c)| c != BOM) {
+                let pos = file.start + at as u32;
+                let loc = map.loc(pos);
+                let found = map.find(&file.path, loc.line, loc.col);
+                assert_eq!(found, Some(pos), "{}:{}", loc.line, loc.col);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_place_that_no_file_has() {
+    let (map, id) = single("one\n\nè\n");
+    let path = map.file(id).path.clone();
+    let start = map.file(id).start;
+    let find = |line, col| map.find(&path, line, col).map(|p| p.0 - start.0);
+    assert_eq!(find(1, 4), Some(3), "the end of a line");
+    assert_eq!(find(2, 1), Some(4));
+    assert_eq!(find(3, 1), Some(5));
+    assert_eq!(find(4, 1), Some(8), "after the last line");
+    for (line, col) in [(0, 1), (1, 0), (1, 5), (2, 2), (3, 3), (4, 2), (5, 1)] {
+        assert_eq!(find(line, col), None, "{line}:{col}");
+    }
+    assert_eq!(map.find(Path::new("other"), 1, 1), None);
+}

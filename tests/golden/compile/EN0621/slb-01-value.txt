@@ -43,6 +43,7 @@ error[EN0706]: `s` cannot change while `r` still points into it
    |               - `r` is used again here
    |
    = rule: a value has many shared borrows or one exclusive borrow, never both.
+help: keep a copy: const r = head(&(s += "c")).toString();
    = explain: run `enrang explain EN0706`
 
 error: aborting due to 4 previous errors

@@ -1,0 +1,108 @@
+//! stdout: file
+const a = new Plain();
+console.log(a.twice(4), a.doubled, a.size, a.label);
+const b = new Written(7);
+console.log(b.twice(4), b.doubled, b.size, b.label, b.own(1));
+const c = new Mixed();
+console.log(c.twice(4), c.label, c.word("ab"));
+let d = new Pack<string>();
+d.add("one");
+d.add("two");
+console.log(d.all, d.count(), d.same("x"));
+let e = new Numbers();
+e.add(3);
+console.log(e.all, e.count(), e.limit);
+const f = new Named { size: 9 };
+console.log(f.size, f.label, f.pick(2));
+console.log(new Heir().owner.name, new Child().owner.name, new Kid().owner.name);
+
+private enum Level {
+  Low,
+  High,
+}
+
+private function level(n: i64): Level {
+  if (n > 2) return Level.High;
+  return Level.Low;
+}
+
+private function apply(xs: &i64[], f: (x: i64) => i64): i64[] {
+  let out: i64[] = [];
+  for (const x of xs) { out.push(f(x)); }
+  return out;
+}
+
+private class Plain {
+  private double: fn(x: i64) => i64 = (x: i64) => x * 2;
+  public doubled: i64[] = apply(&[1, 2, 3], x => x * 2);
+  public size: i64 = match (level(5)) {
+    Level.High => 5,
+    Level.Low => 0,
+  };
+  public label: string = `plain ${[1, 2].length()}`;
+  public twice(x: i64): i64 { return this.double(x); }
+}
+
+private class Written {
+  private double: fn(x: i64) => i64 = (x: i64) => {
+    const y = x;
+    return y * 2;
+  };
+  public doubled: i64[] = apply(&[1, 2, 3], x => x * 3);
+  public size: i64 = match (level(1)) {
+    Level.High => 5,
+    Level.Low => 0,
+  };
+  public label: string = "written";
+  private mine: fn(x: i64) => i64;
+  public constructor(n: i64) {
+    const more = apply(&[n], x => x + n);
+    this.mine = (x: i64) => x + 100;
+    this.doubled.push(more[0]);
+  }
+  public twice(x: i64): i64 { return this.double(x); }
+  public own(x: i64): i64 { return this.mine(x); }
+}
+
+private class Mixed extends Plain {
+  private suffix: fn(s: string) => string = (s: string) => s + "!";
+  public override label: string = "mixed";
+  public word(s: string): string { return this.suffix(s); }
+}
+
+private class Pack<T> {
+  public all: T[] = [];
+  private keep: fn(x: T) => T = (x: T) => x;
+  public let add(x: T): void { this.all.push(x); }
+  public count(): isize { return this.all.length(); }
+  public same(x: T): T { return this.keep(x); }
+}
+
+private class Numbers extends Pack<i64> {
+  public limit: i64 = 10;
+}
+
+private class Named {
+  public size: i64 = 1;
+  public label: string = "named";
+  private choose: fn(x: i64) => i64 = (x: i64) => x * x;
+  public pick(x: i64): i64 { return this.choose(x); }
+}
+
+private class Person {
+  public constructor(public name: string) {}
+}
+private class Parent {
+  public owner: Person = new Person("parent");
+}
+// An `override` that gives no default leaves the one above in place.
+private class Heir extends Parent {
+  public override owner: Person;
+}
+private class Child extends Parent {
+  public override owner: Person;
+  public constructor() { super(); }
+}
+private class Kid extends Heir {
+  public override owner: Person = new Person("kid");
+}

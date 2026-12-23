@@ -1,0 +1,15 @@
+//! stdout: programming
+//! panic: "index 0 is out of bounds for length 0" at 8:18
+//! row: The same loop over `["hello", "world", "programming"]`
+console.log(longest(["hello", "world", "programming"]));
+console.log(longest([]));
+
+private function longest(words: string[]): string {
+  let longest = &words[0];
+  for (const w of &words) {
+    if (w.length() > longest.length()) {
+      longest = w;
+    }
+  }
+  return longest.toString();
+}

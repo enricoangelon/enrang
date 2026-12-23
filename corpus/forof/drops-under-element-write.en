@@ -1,0 +1,13 @@
+//! stdout: file
+let ds = [new D(1), new D(2)];
+for (const d of &ds) {
+  const id = d.id;
+  *d = new D(id * 10);
+  console.log("wrote", d.id);
+}
+console.log("end");
+
+private final class D {
+  public constructor(public id: i64) {}
+  public destructor() { console.log("drop", this.id); }
+}

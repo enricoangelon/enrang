@@ -1,0 +1,15 @@
+$ enrang check tests/compile/EN1112/test_in_module.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN1112]: tests go in `test_in_module.fail.test.en`
+ --> tests/compile/EN1112/test_in_module.fail.en:1:1
+  |
+1 | test("bad", () => { //~ EN1112
+  | ^^^^ a test outside a `*.test.en` file
+  |
+  = note: `enrang build` and `enrang run` leave a module's test part out, so the module builds the same without its tests
+help: move it to `test_in_module.fail.test.en`, the test part of this module
+  = explain: run `enrang explain EN1112`
+
+error: aborting due to 1 previous error

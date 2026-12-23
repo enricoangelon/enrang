@@ -1,0 +1,224 @@
+=== EN1101
+--- rule
+`expect` checks a value inside a test: it reports to the test that is running, and there is none anywhere else. It may be written in the body of a `test`, and in a function of a `*.test.en` file, which a test calls; in any other place it is EN1101. In a program, `assert(condition, "message")` stops when something that must hold does not.
+--- failing
+const total = 2 + 2;
+expect(total).toBe(4);
+--- fixed
+const total = 2 + 2;
+assert(total == 4, "sums work");
+--- typescript
+In Jest `expect` is a global function, and calling it outside a test fails when it runs. Enrang finds it while compiling.
+=== EN1102
+--- rule
+A `describe` groups tests under a name, and its body holds only `test`, `describe`, `compileFails` and `compileOk`. Anything else in it is EN1102: a `const`, a call, a loop. The groups are read before any test runs, so that tests can be listed and chosen by name, and code between them would have no moment to run. Declare what the tests share as a function of the file, and call it in each.
+--- failing
+// file: cart.test.en
+describe("cart", () => {
+  const prices = [3, 4];
+  test("adds up", () => { expect(prices[0] + prices[1]).toBe(7); });
+});
+--- fixed
+// file: cart.test.en
+describe("cart", () => {
+  test("adds up", () => {
+    const xs = prices();
+    expect(xs[0] + xs[1]).toBe(7);
+  });
+});
+
+private function prices(): int[] { return [3, 4]; }
+--- typescript
+A Jest `describe` is an ordinary function that runs, so its body may hold any code, and tests share the variables of it. An Enrang test starts from nothing but the functions it calls, so the order of tests never matters.
+=== EN1103
+--- rule
+`expect(x)` is the start of a statement, `expect(x).toBe(y);`, and not a value: it can't be stored, passed or returned, and with no matcher after it nothing is checked. Any other use of it is EN1103. Write the whole check in one statement, and one statement for each check.
+--- failing
+// file: cart.test.en
+test("adds up", () => {
+  const sum = expect(3 + 4);
+  sum.toBe(7);
+});
+--- fixed
+// file: cart.test.en
+test("adds up", () => { expect(3 + 4).toBe(7); });
+--- typescript
+In Jest `expect(x)` returns an object with the matchers as its methods.
+=== EN1104
+--- rule
+This matcher is one of Jest's that Enrang does without, and the help says what to write. `toEqual` and `toStrictEqual` are `toBe`, which already compares by value, to any depth. There is no truthiness, so `toBeTruthy` and `toBeFalsy` have no meaning: say `toBeTrue()`, `not.toBeNull()` or the comparison you want. A panic isn't caught, so `toThrow` becomes `test.panics(name, message, body)`, and a function that returns a `Result` is checked with `toBeErr`. Nothing can be mocked, so for `toHaveBeenCalled` pass the function an object of the test's own that counts.
+--- failing
+// file: cart.test.en
+test("a cart", () => { expect([3, 4]).toEqual([3, 4]); });
+--- fixed
+// file: cart.test.en
+test("a cart", () => { expect([3, 4]).toBe([3, 4]); });
+--- typescript
+Jest's `toBe` compares objects by identity, which is why it has `toEqual`. Enrang values have no identity to compare.
+=== EN1105
+--- rule
+`beforeEach`, `afterEach`, `beforeAll` and `afterAll` do not exist, and calling one in a test file is EN1105. Each test starts with its own empty memory and shares nothing with the others, so there is nothing to set up once or to clean. Write what they did as a function of the file that returns what a test needs, and call it at the start of each test. What it returns is freed when the test ends.
+--- failing
+// file: cart.test.en
+describe("cart", () => {
+  beforeEach(() => {});
+  test("starts empty", () => { expect(cart()).toHaveLength(0); });
+});
+
+private function cart(): string[] { return []; }
+--- fixed
+// file: cart.test.en
+describe("cart", () => {
+  test("starts empty", () => { expect(cart()).toHaveLength(0); });
+});
+
+private function cart(): string[] { return []; }
+=== EN1106
+--- rule
+`test.only` runs one test and skips the others of its file, which is handy while you work on it. Under `--ci`, where a green run has to mean that every test passed, it is EN1106. Take the `.only` away before you commit; to run one test without changing the file, use `enrang test -t "its name"`.
+--- failing
+// file: cart.test.en
+test.only("adds up", () => { expect(3 + 4).toBe(7); });
+
+test("starts empty", () => { expect(0).toBe(0); });
+$ enrang test --ci
+error[EN1106]: `test.only` under `--ci`
+ --> cart.test.en:1:11
+  |
+1 | test.only("adds up", () => { expect(3 + 4).toBe(7); });
+  |           ^^^^^^^^^ it would skip the other tests
+  |
+  = note: a change that keeps `test.only` would pass with most tests never run
+  = explain: run `enrang explain EN1106`
+--- fixed
+// file: cart.test.en
+test("adds up", () => { expect(3 + 4).toBe(7); });
+
+test("starts empty", () => { expect(0).toBe(0); });
+$ enrang test --ci
+--- typescript
+Jest runs `test.only` in CI too, and a forgotten one hides every other test of its file.
+=== EN1107
+--- rule
+`compileFails` and `compileOk` compile the program in their text and compare what the compiler reports with the anchors written in it: `//~ EN0401` at the end of a line says that this code is reported on that line. The two must agree exactly, so an error with no anchor and an anchor with no error are both EN1107, which lists them; a snippet can't pass because of an unrelated typo. `compileFails` needs an anchor for an error, and `compileOk` allows them only for warnings. Text in quotes after the code, `//~ EN0401 "expected"`, must be part of the message.
+--- failing
+// file: rules.test.en
+compileFails(
+  "a number is no text",
+  raw`
+  const n: int = 1;
+  const s: string = n; //~ EN0601
+`,
+);
+$ enrang test
+fail[EN1107]: this `compileFails` and its anchors do not agree
+ --> rules.test.en:5:21
+  |
+5 |   const s: string = n; //~ EN0601
+  |                     ^ no anchor for EN0401: mismatched types: expected `string`, found `int`
+  |                        ---------- EN0601 is not reported here
+  |
+help: rerun this test
+  |
+  | enrang test rules.test.en -t "a number is no text"
+  = explain: run `enrang explain EN1107`
+--- fixed
+// file: rules.test.en
+compileFails(
+  "a number is no text",
+  raw`
+  const n: int = 1;
+  const s: string = n; //~ EN0401
+`,
+);
+$ enrang test
+--- typescript
+The closest in TypeScript is `// @ts-expect-error`, which accepts any error on the next line. An anchor names the one it expects.
+=== EN1108
+--- rule
+There is no matcher by this name. They are `toBe`; `toBeTrue` and `toBeFalse`; `toBeNull`, `toBeOk` and `toBeErr`; `toMatchPattern`, for the case of an enum; `toBeGreaterThan`, `toBeLessThan` and both with `OrEqual`; `toBeCloseTo`, `toBeNaN` and `toHaveBits`, for floats; `toHaveLength`, `toContain`, `toStartWith` and `toEndWith`; `toMatchSnapshot` and `toMatchInlineSnapshot`. Each can follow `.not`. A name close to one of them gets a did-you-mean, and Jest's other matchers are EN1104.
+--- failing
+// file: cart.test.en
+test("a cart", () => { expect([3, 4]).toHaveLenght(2); });
+--- fixed
+// file: cart.test.en
+test("a cart", () => { expect([3, 4]).toHaveLength(2); });
+=== EN1109
+--- rule
+The name of a test, with the names of the `describe`s around it, as in `cart > adds up`, is what the report, `-t` and the snapshots know it by, so it can't be empty, and two tests of one file can't have the same: the second is EN1109, with a note at the first. Give it a name that says what is different about it. The same name in another `describe` or in another file is another test.
+--- failing
+// file: cart.test.en
+test("adds up", () => { expect(3 + 4).toBe(7); });
+
+test("adds up", () => { expect(-1 + 1).toBe(0); });
+$ enrang test
+error[EN1109]: two tests are named `adds up`
+ --> cart.test.en:3:6
+  |
+1 | test("adds up", () => { expect(3 + 4).toBe(7); });
+  |      --------- the first is here
+2 |
+3 | test("adds up", () => { expect(-1 + 1).toBe(0); });
+  |      ^^^^^^^^^ the name is taken
+  |
+  = note: a test's name, after those of its `describe`s, is how `-t`, snapshots and reports find it
+  = explain: run `enrang explain EN1109`
+--- fixed
+// file: cart.test.en
+test("adds up", () => { expect(3 + 4).toBe(7); });
+
+test("adds up below zero", () => { expect(-1 + 1).toBe(0); });
+$ enrang test
+--- typescript
+Jest runs both, and then `-t` and the snapshots can't tell them apart.
+=== EN1110
+--- rule
+A test is declared at the top level of a `*.test.en` file or in a `describe`. One declared inside a function is EN1110: the runner lists the tests before it runs anything, and this one would exist only once somebody called the function. To run the same checks on several values, use `test.each`; to share the checks themselves, put them in a function and call it from the tests.
+--- failing
+// file: cart.test.en
+private function check(n: int): void {
+  test("is even", () => { expect(n % 2).toBe(0); });
+}
+--- fixed
+// file: cart.test.en
+test.each("is even", () => [2, 4, 10], (n: &int) => { expect(*n % 2).toBe(0); });
+--- typescript
+In Jest `test` is a function that registers a test when it runs, so tests may be made in loops.
+=== EN1111
+--- rule
+A test may open only its own directory, which `TMPDIR` names, and what its `allow` option adds, such as `allow: ["read:fixtures/"]`. An `allow` names paths inside the project, relative to its root; one that starts at `/` or has a `..` is EN1111, so that a test file from somebody else can't reach your home directory by asking for it. Copy what the test needs into the project, or give the run the permission yourself, with `enrang test --allow-read=../data`.
+--- failing
+// file: data.test.en
+import { fs } from "os";
+
+test("reads the data", () => { expect(fs.readFile("../data.txt")).toBeOk(); }, {
+  allow: ["read:../data.txt"],
+});
+$ enrang test
+error[EN1111]: `allow` names a path outside the project root
+ --> data.test.en:4:11
+  |
+4 |   allow: ["read:../data.txt"],
+  |           ^^^^^^^^^^^^^^^^^^ outside the project
+  |
+  = note: a test can't widen what it may reach; the command line can, with `--allow-read=`
+  = explain: run `enrang explain EN1111`
+--- fixed
+// file: data.test.en
+import { fs } from "os";
+
+test("reads the data", () => { expect(fs.readFile("data.txt")).toBeOk(); }, {
+  allow: ["read:data.txt"],
+});
+// file: data.txt
+one
+$ enrang test
+=== EN1112
+--- rule
+Tests live in files of their own: those of `cart.en` go in `cart.test.en`, which sees the private functions and classes of `cart.en` without importing them. A `test`, `describe`, `compileFails` or `compileOk` in any other file is EN1112, and the fix moves it. `enrang run` and `enrang build` leave the test files out, so what is in them never reaches the program.
+--- failing
+public function total(xs: &int[]): int { return xs.reduce(0, (a, x) => a + *x); }
+
+test("adds up", () => { expect(total(&[3, 4])).toBe(7); });
+--- fixed
+public function total(xs: &int[]): int { return xs.reduce(0, (a, x) => a + *x); }

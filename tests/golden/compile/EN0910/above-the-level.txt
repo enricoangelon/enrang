@@ -1,0 +1,32 @@
+$ enrang check --target=i386-linux --cpu=i386 tests/compile/EN0910/above-the-level.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0910]: `fetchAdd` needs CPU feature `xadd`, which target level `i386` does not have
+ --> tests/compile/EN0910/above-the-level.fail.en:7:13
+  |
+7 | console.log(count.fetchAdd(1)); //~ EN0910 "`fetchAdd` needs CPU feature `xadd`"
+  |             ^^^^^^^^^^^^^^^^^ `fetchAdd` needs level `i486` or higher
+  |
+help: build for a higher level: `--cpu=i486`
+  = explain: run `enrang explain EN0910`
+
+error[EN0910]: `compareExchange` needs CPU feature `cmpxchg`, which target level `i386` does not have
+ --> tests/compile/EN0910/above-the-level.fail.en:8:13
+  |
+8 | console.log(count.compareExchange(1, 2)); //~ EN0910 "`compareExchange` needs CPU feature `cmpxchg`"
+  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^ `compareExchange` needs level `i486` or higher
+  |
+help: build for a higher level: `--cpu=i486`
+  = explain: run `enrang explain EN0910`
+
+error[EN0910]: `Atomic64` needs CPU feature `cmpxchg8b`, which target level `i386` does not have
+  --> tests/compile/EN0910/above-the-level.fail.en:10:22
+   |
+10 | public function wide(c: &Atomic64): void {} //~ EN0910 "`Atomic64` needs CPU feature `cmpxchg8b`"
+   |                      ^ `Atomic64` needs level `i586` or higher
+   |
+help: build for a higher level: `--cpu=i586`
+   = explain: run `enrang explain EN0910`
+
+error: aborting due to 3 previous errors

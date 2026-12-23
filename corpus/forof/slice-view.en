@@ -1,0 +1,5 @@
+//! stdout: 24
+const xs = [1, 2, 3, 4, 5];
+let product = 1;
+for (const x of xs.slice(1, 4)) { product *= *x; }
+console.log(product);

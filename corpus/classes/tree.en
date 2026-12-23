@@ -1,0 +1,44 @@
+//! stdout: [1, 2, 3, 5, 8, 9] 3
+let tree: Tree | null = null;
+for (const x of [5, 2, 8, 1, 9, 3]) {
+  tree = insert(tree, x);
+}
+let sorted: i64[] = [];
+if (tree != null) {
+  walk(&tree, &sorted);
+  console.log(sorted, depth(&tree));
+}
+
+private function insert(t: Tree | null, x: i64): Tree {
+  if (t == null) {
+    return new Tree { value: x, left: null, right: null };
+  }
+  if (x < t.value) {
+    const left = t.left?.unbox();
+    return new Tree { value: t.value, left: new Box(insert(left, x)), right: t.right };
+  }
+  const right = t.right?.unbox();
+  return new Tree { value: t.value, left: t.left, right: new Box(insert(right, x)) };
+}
+
+private function walk(t: &Tree, out: &i64[]): void {
+  if (t.left != null) {
+    walk(&*t.left, out);
+  }
+  out.push(t.value);
+  if (t.right != null) {
+    walk(&*t.right, out);
+  }
+}
+
+private function depth(t: &Tree): i64 {
+  const left = t.left != null ? depth(&*t.left) : 0;
+  const right = t.right != null ? depth(&*t.right) : 0;
+  return left.max(right) + 1;
+}
+
+public final class Tree {
+  public value: i64;
+  public left: Box<Tree> | null;
+  public right: Box<Tree> | null;
+}

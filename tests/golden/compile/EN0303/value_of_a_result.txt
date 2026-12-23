@@ -1,0 +1,37 @@
+$ enrang check tests/compile/EN0303/value_of_a_result.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0303]: `Result<{ cents: i64 }>` has no member `cents`
+ --> tests/compile/EN0303/value_of_a_result.fail.en:2:15
+  |
+2 | console.log(r.cents); //~ EN0303 "has no member `cents`"
+  |               ^^^^^ no such member
+  |
+help: to use the value and hand an error to the caller, write `(r?).cents`
+  |
+2 | console.log((r?).cents); //~ EN0303 "has no member `cents`"
+  |             ~~~~~
+  = explain: run `enrang explain EN0303`
+
+error[EN0303]: `Result<{ cents: i64 }>` has no member `cents`
+ --> tests/compile/EN0303/value_of_a_result.fail.en:3:22
+  |
+3 | console.log(find(2)?.cents); //~ EN0303 "has no member `cents`"
+  |                      ^^^^^ no such member
+  |
+help: to use the value and hand an error to the caller, write `(find(2)?).cents`
+  |
+3 | console.log((find(2)?).cents); //~ EN0303 "has no member `cents`"
+  |             ~~~~~~~~~~~
+  = explain: run `enrang explain EN0303`
+
+error[EN0303]: `Result<{ cents: i64 }>` has no member `dollars`
+ --> tests/compile/EN0303/value_of_a_result.fail.en:4:15
+  |
+4 | console.log(r.dollars); //~ EN0303 "has no member `dollars`"
+  |               ^^^^^^^ no such member
+  |
+  = explain: run `enrang explain EN0303`
+
+error: aborting due to 3 previous errors

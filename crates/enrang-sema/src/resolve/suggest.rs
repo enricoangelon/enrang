@@ -14,6 +14,8 @@
 //! `a similar name is imported here`. A name from the preludes, a form or a
 //! primitive type gets the help alone.
 //!
+//! A name the library has, but no prelude shows, gets its `import` instead.
+//!
 //! The deferred names of SPEC 16 (S:3455-3482) get their own code instead, only when
 //! they resolve to nothing (plan choice: a program's own `Map` wins): `Worker`,
 //! `spawn` (EN1003); `Rc`, `Arc`, `Cell`, `RefCell` (EN1004); `str` (EN1011); `Map`,
@@ -24,12 +26,14 @@
 
 use enrang_base::{Span, Symbol};
 use enrang_diag::{Code, Diagnostic, Edit, Help, did_you_mean_ordered};
-use enrang_hir::{DefKind, Tcx};
+use enrang_hir::{DefKind, Res, Tcx, Vis};
 use enrang_syntax::ast::Ident;
 
 use crate::cx::Sema;
 use crate::load::graph;
+use crate::load::paths::os_folder;
 use crate::resolve::ScopeAt;
+use crate::resolve::prelude;
 use crate::resolve::scope::{Candidate, candidates, member_candidates};
 use crate::resolve::toplevel;
 
@@ -71,6 +75,12 @@ pub(crate) fn unresolved_with(
         sema.emit(diag);
         return;
     }
+    if kind == NameKind::Value
+        && let Some(diag) = test_word(name)
+    {
+        sema.emit(diag);
+        return;
+    }
     let (code, message) = match kind {
         NameKind::Value => (
             Code::EN0301,
@@ -86,7 +96,21 @@ pub(crate) fn unresolved_with(
         ),
     };
     let mut diag = Diagnostic::new(code, message, name.span, "not found");
-    if let Some((found, place)) = suggestion(sema, at, name, kind, locals) {
+    // A test file with no module beside it is the module.
+    let tests = at.test_part || sema.tcx.module(at.module).path.as_str().ends_with(".test");
+    if tests && name.name.as_str() == "it" {
+        diag = diag.with_help(Help::machine(
+            "a test is declared with `test`",
+            vec![Edit::replace(name.span, "test")],
+        ));
+    } else if kind == NameKind::Type && name.name.as_str() == "boolean" {
+        diag = diag.with_help(Help::machine(
+            "the type of `true` and `false` is `bool`",
+            vec![Edit::replace(name.span, "bool")],
+        ));
+    } else if let Some(help) = library_name(sema, at, name, kind) {
+        diag = diag.with_help(help);
+    } else if let Some((found, place)) = suggestion(sema, at, name, kind, locals) {
         if let Some((span, label)) = secondary(sema.tcx, place) {
             diag = diag.with_secondary(span, label);
         }
@@ -96,6 +120,77 @@ pub(crate) fn unresolved_with(
         ));
     }
     sema.emit(diag);
+}
+
+/// How to reach `name` where only the library has it: through a namespace a prelude
+/// shows, as `mem.swap`, or by the import of a module, as `os`, or of an item, as
+/// `Atomic`.
+fn library_name(sema: &Sema, at: ScopeAt, name: Ident, kind: NameKind) -> Option<Help> {
+    let span = name.span;
+    let name = name.name;
+    let import =
+        |what: &str| Help::text(format!("import it: `import {{ {name} }} from \"{what}\";`"));
+    let layer = format!("{}/", os_folder(sema.tcx.target().os));
+    // Each module as an import writes it: the folder, and the module in it.
+    let modules = sema.program.modules.iter().enumerate();
+    let modules = modules.filter(|(_, m)| m.library && !m.folder);
+    let modules = modules.filter_map(|(index, m)| {
+        let path = m.path.as_str();
+        let (folder, own) = match path.strip_prefix(layer.as_str()) {
+            Some(own) => ("os", own),
+            None => path.split_once('/')?,
+        };
+        (!matches!(own, "prelude" | "rt")).then_some((index, folder, own))
+    });
+    let modules: Vec<(usize, &str, &str)> = modules.collect();
+    if kind != NameKind::Type
+        && let Some((_, folder, _)) = modules.iter().find(|m| m.2 == name.as_str())
+    {
+        return Some(import(folder));
+    }
+    let public = |index: usize| {
+        let defs = sema.res.scopes[index].names.get(&name);
+        defs.is_some_and(|d| d.iter().any(|&d| sema.tcx.def(d).vis == Vis::Public))
+    };
+    // The compiler's own names start with `__`.
+    if kind == NameKind::Namespace || name.as_str().starts_with("__") {
+        return None;
+    }
+    let &(index, folder, own) = modules.iter().find(|m| public(m.0))?;
+    let shown = prelude::visible(sema, sema.tcx.module(at.module).path);
+    let shown = shown.into_iter().flatten();
+    let shown = shown.filter(|(_, res)| **res == Res::Namespace(sema.module_id(index)));
+    Some(match shown.map(|(n, _)| n).next() {
+        Some(space) => {
+            let full = format!("{space}.{name}");
+            Help::machine(format!("write `{full}`"), vec![Edit::replace(span, full)])
+        }
+        None => import(&format!("{folder}/{own}")),
+    })
+}
+
+/// The words of tests where no test may be (S:545, S:1739).
+fn test_word(name: Ident) -> Option<Diagnostic> {
+    let word = name.name.as_str();
+    Some(match word {
+        "expect" => Diagnostic::new(
+            Code::EN1103,
+            "`expect(...)` has no value of its own",
+            name.span,
+            "a matcher must follow it",
+        )
+        .with_help(Help::text("check it at once: `expect(x).toBe(y);`")),
+        "test" | "describe" | "compileFails" | "compileOk" => Diagnostic::new(
+            Code::EN1110,
+            format!("`{word}` inside a function"),
+            name.span,
+            "a test is declared here",
+        )
+        .with_help(Help::text(
+            "declare it at the top level of the module's `*.test.en` file, or in a `describe`",
+        )),
+        _ => return None,
+    })
 }
 
 /// The closest name in scope, and what it is.
