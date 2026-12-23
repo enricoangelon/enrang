@@ -1,0 +1,18 @@
+fn order(v0) {
+  regs g
+b0:
+  br.e.q v0, 0 ? b5 : b1
+b1:
+  v0 = sub.q v0, 1
+  br.g.q v0, 10 ? b2 : b3
+b2:
+  call @s1()
+  jmp b1
+b3:
+  br.e.q v0, 1 ? b4 : b1
+b4:
+  ret v0
+b5:
+  call @s0()
+  trap
+}

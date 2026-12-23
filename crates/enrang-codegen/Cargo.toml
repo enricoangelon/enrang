@@ -1,0 +1,20 @@
+[package]
+name = "enrang-codegen"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+test = false
+
+[dependencies]
+enrang-base = { path = "../enrang-base" }
+enrang-diag = { path = "../enrang-diag" }
+enrang-target = { path = "../enrang-target" }
+enrang-hir = { path = "../enrang-hir" }
+enrang-layout = { path = "../enrang-layout" }
+enrang-mir = { path = "../enrang-mir" }
+enrang-mono = { path = "../enrang-mono" }
+enrang-x86 = { path = "../enrang-x86" }
+enrang-lir = { path = "../enrang-lir" }
+enrang-link = { path = "../enrang-link" }

@@ -1,0 +1,23 @@
+//! stdout: file
+// Division has fixed registers for its operands and results, and others live beside it.
+console.log(all(1000, 7, 3), all(-1000, 7, -3), all(99999, -13, 11));
+console.log(shifts(0x123456789ABCDEF, 3, 9), shifts(1, 63, 0));
+
+private function all(a: i64, b: i64, c: i64): i64 {
+  const q = a / b;
+  const r = a % b;
+  const s = b / c;
+  const t = b % c;
+  const u = (a + b) / (c * c);
+  const v = q % c + r / c;
+  const w = (a / c) % b;
+  return q * 1000000 + r * 100000 + s * 10000 + t * 1000 + u * 100 + v * 10 + w + a % (b * c) / 2;
+}
+
+private function shifts(x: u64, n: u32, m: u32): string {
+  const a = x << n;
+  const b = x >> m;
+  const c = (a >> m) ^ (b << n);
+  const d = (c | 1) << ((n + m) % 64);
+  return `${a} ${b} ${c} ${d} ${n << 2} ${m >> 1} ${(n as u64) << m}`;
+}

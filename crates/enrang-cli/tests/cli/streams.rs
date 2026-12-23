@@ -184,7 +184,7 @@ pub fn register(h: &mut Harness) {
             &["explain", "EN9999"],
             &["targets"],
             &["targets", "--evidence"],
-            &["build"],
+            &["dev"],
             &[],
         ] {
             let args = strings(args);
@@ -244,6 +244,20 @@ pub fn register(h: &mut Harness) {
         outcome("lost\n", "", 0).emit(&mut denied, &mut stderr);
         let text = String::from_utf8(stderr).expect("UTF-8");
         golden(INPROCESS_SUITE, "write_failure.txt", &text)
+    });
+    h.case("golden/no_place_for_the_program.txt", || {
+        let dir = TempDir::new("no-place");
+        dir.write("a.en", "console.log(1);\n");
+        let ran = Command::new(BIN)
+            .args(["run", "a.en"])
+            .current_dir(dir.path())
+            .env("TMPDIR", dir.path().join("missing"))
+            .output()
+            .expect("the command line runs");
+        assert_eq!(ran.status.code(), Some(i32::from(EXIT_FAILURE)));
+        assert_eq!(ran.stdout, b"");
+        let text = String::from_utf8(ran.stderr).expect("UTF-8");
+        golden(INPROCESS_SUITE, "no_place_for_the_program.txt", &text)
     });
     h.case("emit/lost output never hides a worse status", || {
         for status in [EXIT_FAILURE, EXIT_USAGE, EXIT_INTERNAL] {

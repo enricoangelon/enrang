@@ -8,7 +8,8 @@ use enrang_testkit::{Harness, workspace_root};
 use crate::support::{files_under, read, run_here};
 
 /// Where transcripts of the command line are.
-const TRANSCRIPTS: [&str; 3] = [
+const TRANSCRIPTS: [&str; 4] = [
+    "tests/golden/build",
     "tests/golden/cli",
     "tests/golden/run",
     "tests/golden/testrun",

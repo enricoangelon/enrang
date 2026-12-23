@@ -1,0 +1,9 @@
+fn constants(v0) {
+  regs gggg
+b0:
+  guard.b.b 32, 64 !0
+  store.b [v0], 1
+  store.b [v0 + 1], 0
+  ret
+site 0: @s1(b.u 32)
+}

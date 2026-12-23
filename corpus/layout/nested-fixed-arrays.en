@@ -1,0 +1,35 @@
+//! stdout: file
+let cube: i16[4][3][2] = [[[0; 4]; 3]; 2];
+for (let i = 0; i < 2; i++) {
+  for (let j = 0; j < 3; j++) {
+    for (let k = 0; k < 4; k++) { cube[i][j][k] = (i * 100 + j * 10 + k) as i16; }
+  }
+}
+const row = cube[1][2];
+const plane = cube[0];
+cube[1][2] = plane[1];
+cube[0] = cube[1];
+cube[1][0][3] -= 1000;
+console.log(row, plane);
+console.log(cube);
+console.log(sum(&cube), sizeOf<i16[4][3][2]>());
+const boards: Board[2] = [
+  new Board { cells: cube[0], n: 1 },
+  new Board { cells: plane, n: 2 },
+];
+console.log(boards[1].cells[2][3], boards[0].cells[2][3], boards[0].n);
+
+private function sum(cube: &i16[4][3][2]): i32 {
+  let total = 0;
+  for (const plane of cube) {
+    for (const row of plane) {
+      for (const x of row) { total = total * 3 % 10007 + *x as i32; }
+    }
+  }
+  return total;
+}
+
+private final class Board {
+  public cells: i16[4][3];
+  public n: u8;
+}

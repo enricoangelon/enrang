@@ -46,7 +46,7 @@ import { __regrow, __rt_dealloc } from "./heap";
   }
 
   public let insert(i: isize, x: T): void {
-    if (i < 0 || i > this.length()) { __indexPanic(i, this.length()); }
+    if (i < 0 || i > this.length()) { __indexPanic(i.wrap<u64>(), true, this.length()); }
     this.room(1);
     unsafe {
       const p = this.ptr.add(i);
@@ -57,7 +57,7 @@ import { __regrow, __rt_dealloc } from "./heap";
   }
 
   public let remove(i: isize): T {
-    if (i < 0 || i >= this.length()) { __indexPanic(i, this.length()); }
+    if (i < 0 || i >= this.length()) { __indexPanic(i.wrap<u64>(), true, this.length()); }
     this.len--;
     unsafe {
       const p = this.ptr.add(i);
@@ -69,7 +69,7 @@ import { __regrow, __rt_dealloc } from "./heap";
 
   /// Takes element `i` out and puts the last one in its place.
   public let swapRemove(i: isize): T {
-    if (i < 0 || i >= this.length()) { __indexPanic(i, this.length()); }
+    if (i < 0 || i >= this.length()) { __indexPanic(i.wrap<u64>(), true, this.length()); }
     this.len--;
     unsafe {
       const p = this.ptr.add(i);

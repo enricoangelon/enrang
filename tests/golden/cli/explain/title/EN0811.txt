@@ -3,5 +3,5 @@ $ enrang explain EN0811
 [stdout]
 EN0811: second `@panicHandler`
 
-No explain page yet: it arrives with milestone M9, and this is milestone M4.
+No explain page yet: it arrives with milestone M9, and this is milestone M5.
 [stderr]

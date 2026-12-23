@@ -1,0 +1,8 @@
+//! stdout: 1e+300
+//! panic: "conversion out of range: Infinity as u64" at 7:15
+let x = 1e300;
+while (true) {
+  console.log(x);
+  x *= x;
+  console.log(x as u64);
+}

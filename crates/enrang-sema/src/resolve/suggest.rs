@@ -103,6 +103,11 @@ pub(crate) fn unresolved_with(
             "a test is declared with `test`",
             vec![Edit::replace(name.span, "test")],
         ));
+    } else if kind == NameKind::Type && name.name.as_str() == "boolean" {
+        diag = diag.with_help(Help::machine(
+            "the type of `true` and `false` is `bool`",
+            vec![Edit::replace(name.span, "bool")],
+        ));
     } else if let Some(help) = library_name(sema, at, name, kind) {
         diag = diag.with_help(help);
     } else if let Some((found, place)) = suggestion(sema, at, name, kind, locals) {

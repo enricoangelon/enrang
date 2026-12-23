@@ -1,0 +1,9 @@
+//! target: i386-linux, cpu: i586
+import { Atomic, Atomic64 } from "core/atomic";
+
+const count = new Atomic<u32>(0);
+console.log(count.fetchAdd(1));
+console.log(count.compareExchange(1, 2));
+wide(&new Atomic64(0));
+
+public function wide(c: &Atomic64): void {}

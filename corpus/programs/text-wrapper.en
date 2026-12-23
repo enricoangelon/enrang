@@ -1,0 +1,81 @@
+//! stdout: file
+// Greedy wrapping with long words cut, then lines set left, right, centred and justified.
+private enum Align {
+  Left,
+  Right,
+  Centre,
+  Full,
+}
+
+private function main(): void {
+  const text =
+    "The compiler and the machine agree on every byte, or one of them is wrong. " +
+    "A word such as incomprehensibilities may be longer than the line that holds" +
+    " it, and then it is cut. Short words fit.";
+  for (const [width, align] of settings()) {
+    console.log(`${width} ${align}`);
+    const lines = wrapped(&text, width);
+    for (let i = 0; i < lines.length(); i++) {
+      console.log(`|${set(&lines[i], width, align, i == lines.length() - 1)}|`);
+    }
+  }
+}
+
+private function settings(): [isize, Align][] {
+  return [
+    [16, Align.Left],
+    [30, Align.Right],
+    [41, Align.Centre],
+    [36, Align.Full],
+  ];
+}
+
+private function wrapped(text: &string, width: isize): string[] {
+  let lines: string[] = [];
+  let line = "";
+  for (const word of text.split(" ")) {
+    let rest: &string = &word;
+    while (rest.length() > width) {
+      if (line != "") {
+        lines.push(line);
+        line = "";
+      }
+      const [head, tail] = rest.splitAt(width);
+      lines.push(head.toString());
+      rest = tail;
+    }
+    if (line == "") {
+      line = rest.toString();
+    } else if (line.length() + 1 + rest.length() <= width) {
+      line += " ";
+      line += rest;
+    } else {
+      lines.push(line);
+      line = rest.toString();
+    }
+  }
+  if (line != "") { lines.push(line); }
+  return lines;
+}
+
+private function set(line: &string, width: isize, align: Align, last: bool): string {
+  const space = width - line.length();
+  return match (align) {
+    Align.Left => line + " ".repeat(space),
+    Align.Right => " ".repeat(space) + line,
+    Align.Centre => " ".repeat(space / 2) + line + " ".repeat(space - space / 2),
+    Align.Full => last ? line + " ".repeat(space) : justified(line, space),
+  };
+}
+
+private function justified(line: &string, space: isize): string {
+  const words = line.split(" ");
+  const gaps = words.length() - 1;
+  if (gaps == 0) { return line + " ".repeat(space); }
+  let out = words[0].clone();
+  for (let i = 1; i <= gaps; i++) {
+    out += " ".repeat(1 + space / gaps + (i <= space % gaps ? 1 : 0));
+    out += &words[i];
+  }
+  return out;
+}

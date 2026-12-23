@@ -1,0 +1,20 @@
+; `v1` is made in `v5`, where the loop has it; `v4` not in `v2`, which the panic reads.
+fn place(v0) {
+  regs gggggg
+b0:
+  v2 = 0
+  v5 = 1
+  jmp b1
+b1:
+  v1 = add.q v5, 3
+  v5 = v1
+  v3 = mul.q v0, v0
+  v0 = v3
+  v4 = add.q v0, 1
+  guard.g.q v0, 100 !0
+  v2 = v4
+  br.l.q v2, 50 ? b1 : b2
+b2:
+  ret v5
+site 0: @s0(q.i v2)
+}

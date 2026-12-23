@@ -2,7 +2,7 @@
 //! its fields are silent there and defined here).
 
 use enrang_base::{BitSet, FileId, Span, Symbol};
-use enrang_target::FeatureSet;
+use enrang_target::{AsmAttrs, FeatureSet};
 
 use crate::ids::{AdtId, DefId, GenericsId, HostCallId, ModuleId};
 use crate::intrinsic::IntrinsicName;
@@ -160,6 +160,16 @@ pub struct Attrs {
     pub was: Option<Symbol>,
     pub dev_migrate: bool,
     pub owner: bool,
+}
+
+impl Attrs {
+    pub fn asm(&self) -> AsmAttrs {
+        AsmAttrs {
+            requires: self.requires,
+            naked: self.naked,
+            bits: self.bits,
+        }
+    }
 }
 
 /// `@repr("C" | "u8" | "u16" | "u32")` (SPEC 7.6).

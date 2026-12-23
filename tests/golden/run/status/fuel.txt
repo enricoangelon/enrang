@@ -3,6 +3,6 @@ $ enrang run --vm --fuel=1000 a.en
 [stdout]
 [stderr]
 error: the program ran out of fuel after 1000 statements
-  --> a.en:2:16
+  --> a.en:2:8
 stack:
-  <top level> (a.en:2:16)
+  <top level> (a.en:2:8)

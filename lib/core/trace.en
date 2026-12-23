@@ -1,0 +1,176 @@
+// SPEC 9.1, the report of a panic outside the VM: `core/trace`.
+// The compiler's table of where calls return to (ARCHITECTURE 7.8) gives each frame of the stack its name and place. It is
+// a `__TraceTable`, a `TracedFunction` for each, their sites, the file names' places as `u32`s, and the names, each with a
+// zero after it. The sites of a function are their number, then for each the bytes from the one before, the lines from it,
+// the column and the file, as LEB128 numbers, the lines signed. Places are in bytes from the start of the table.
+import { __part } from "./string";
+
+/// The frames of a long stack that a report shows, from each of its ends.
+private const INNERMOST: isize = 20;
+private const OUTERMOST: isize = 4;
+
+private final class __TraceTable {
+  /// `ENRT`.
+  private magic: u32;
+  private functions: u32;
+  /// Where the sites start.
+  private sites: u32;
+  /// Where the places of the files' names are.
+  private files: u32;
+}
+
+private final class TracedFunction {
+  /// Its first byte, from the start of the code.
+  public start: u32;
+  /// Where its name is, or 0 for the library's.
+  public name: u32;
+}
+
+/// The code, its table and the part of the stack that the program uses.
+private final class TraceMap implements Copy {
+  /// Null in a program with no table.
+  public table: *__TraceTable;
+  public code: usize;
+  /// Above every frame.
+  public top: usize;
+}
+
+/// Where a frame is, at `line` 0 for a place that the source does not have. `file` is 0 when the table leaves it out.
+private final class Place implements Copy {
+  public file: u32;
+  public line: i32;
+  public column: u32;
+}
+
+/// Reads the numbers of the sites.
+private final class Sites {
+  private at: *u8;
+
+  public let unsafe next(): u32 {
+    let n: u32 = 0;
+    let shift: u32 = 0;
+    while (true) {
+      const b = *this.at;
+      this.at = this.at.add(1);
+      n |= (b & 127) as u32 << shift;
+      shift += 7;
+      if (b < 128) { return n; }
+    }
+  }
+
+  /// Every second number counts down from -1.
+  public let unsafe nextSigned(): i32 {
+    const n = this.next();
+    return (n >> 1) as i32 ^ -((n & 1) as i32);
+  }
+}
+
+private unsafe function __function(const m: &TraceMap, i: isize): *TracedFunction {
+  return (m.table.add(1) as *TracedFunction).add(i);
+}
+
+/// The part of the table at `place`.
+private unsafe function __tablePart(const m: &TraceMap, place: u32): *u8 {
+  return (m.table as *u8).add(place as isize);
+}
+
+/// The function that calls what returns to `at`: how many come before it.
+private unsafe function __functionOf(const m: &TraceMap, at: usize): isize {
+  // The call may be the last thing in its function, so it is looked for before where it returns to.
+  const offset = at - m.code - 1;
+  let i = (*m.table).functions as isize - 1;
+  while ((*__function(m, i)).start as usize > offset) { i--; }
+  return i;
+}
+
+private unsafe function __placeOf(const m: &TraceMap, i: isize, at: usize): Place {
+  const table = m.table;
+  let sites = new Sites { at: __tablePart(m, (*table).sites) };
+  for (let k: isize = 0; k <= i; k++) {
+    let offset = m.code + (*__function(m, k)).start as usize;
+    let line: i32 = 0;
+    for (let left = sites.next(); left > 0; left--) {
+      offset += sites.next() as usize;
+      line += sites.nextSigned();
+      const column = sites.next();
+      const file = sites.next() as isize;
+      if (k == i && offset == at) {
+        return new Place {
+          file: *(__tablePart(m, (*table).files) as *u32).add(file),
+          line,
+          column,
+        };
+      }
+    }
+  }
+  return new Place { file: 0, line: 0, column: 0 };
+}
+
+private unsafe function __writeName(const m: &TraceMap, place: u32, let f: &Formatter): void {
+  const name = __tablePart(m, place);
+  let n: isize = 0;
+  while (*name.add(n) != 0) { n++; }
+  f.write(__part(name, n as usize));
+}
+
+private unsafe function __writePlace(const m: &TraceMap, const p: &Place, let f: &Formatter): void {
+  if (p.line == 0) {
+    f.write("?");
+    return;
+  }
+  __writeName(m, p.file, f);
+  writeTo(f, `:${p.line as i64}:${p.column as i64}`);
+}
+
+/// The frame of the caller, or 0 above the first. Each is above the one it called.
+private unsafe function __caller(const m: &TraceMap, frame: usize): usize {
+  const next = *(frame as *usize);
+  return next > frame && next < m.top && next % sizeOf<usize>() == 0 ? next : 0;
+}
+
+/// The report of a panic whose innermost frame, of a function of the library's, is at `innermost`.
+private unsafe function __report(
+  const m: &TraceMap,
+  innermost: usize,
+  const message: &string,
+  let f: &Formatter,
+): void {
+  writeTo(f, `panic: ${message}\n`);
+  if (m.table.isNull()) { return; }
+  let shown: isize = 0;
+  for (let at = innermost; at != 0; at = __caller(m, at)) {
+    const back = *(at as *usize).add(1);
+    if ((*__function(m, __functionOf(m, back))).name != 0) { shown++; }
+  }
+  // One line fewer for one line more is no gain.
+  const hidden = shown > INNERMOST + OUTERMOST + 1 ? shown - INNERMOST - OUTERMOST : 0;
+  let n: isize = 0;
+  for (let at = innermost; at != 0; at = __caller(m, at)) {
+    const back = *(at as *usize).add(1);
+    const i = __functionOf(m, back);
+    const name = (*__function(m, i)).name;
+    if (name == 0) { continue; }
+    if (n < INNERMOST || n >= INNERMOST + hidden) {
+      const place = __placeOf(m, i, back);
+      if (n == 0) {
+        if (place.file != 0) {
+          f.write("  --> ");
+          __writePlace(m, &place, f);
+          f.write("\n");
+        }
+        f.write("stack:");
+      }
+      f.write("\n  ");
+      __writeName(m, name, f);
+      if (place.file != 0) {
+        f.write(" (");
+        __writePlace(m, &place, f);
+        f.write(")");
+      }
+    } else if (n == INNERMOST) {
+      writeTo(f, `\n  ... ${hidden as i64} more`);
+    }
+    n++;
+  }
+  f.write(n == 0 ? "stack:\n  \n" : "\n");
+}

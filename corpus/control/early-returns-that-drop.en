@@ -1,0 +1,25 @@
+//! stdout: file
+for (const n of 0..6) { console.log(n, work(n)); }
+
+private function work(n: i32): i32 {
+  const _a = new Tag("a");
+  if (n == 0) { return 10; }
+  const b = new Tag("b");
+  for (const i of 0..3) {
+    const _c = new Tag(`c${i}`);
+    if (n == 1) { return 20 + i; }
+    if (n == 2 && i == 1) { break; }
+    if (n == 3) { continue; }
+    if (n == 4) {
+      dispose(b);
+      return 40;
+    }
+  }
+  const _d = n == 5 ? b : new Tag("d");
+  return 50;
+}
+
+private class Tag {
+  public constructor(private name: string) {}
+  public destructor() { console.log("  drop", this.name); }
+}

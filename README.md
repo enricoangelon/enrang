@@ -13,7 +13,7 @@
 Enrang is a programming language being built from scratch, for applications and for operating systems.
 
 > [!IMPORTANT]
-> **Enrang can't compile a program yet.** The compiler checks programs for syntax, type and borrow errors, and runs them and their tests in its own VM, but it doesn't generate machine code yet. You can already try the code on this page with `enrang run --vm` and `enrang test`.
+> **Enrang is at an early stage.** The compiler checks programs for syntax, type and borrow errors, runs them and their tests in its own VM, and makes native programs for 64-bit Linux. Windows, older CPUs and operating systems are still to come. You can try the code on this page with `enrang run` and `enrang test`.
 
 ## Hello, world
 
@@ -33,7 +33,7 @@ test("greets by name", () => {
 });
 ```
 
-`enrang init hello` starts a project with this program and its test. In its folder, `enrang run --vm` prints `Hello, world!` and `enrang test` runs the test. Native programs arrive with the [next milestone](docs/ARCHITECTURE.md#12-milestones).
+`enrang init hello` starts a project with this program and its test. In its folder, `enrang run` prints `Hello, world!`, `enrang test` runs the test, and `enrang build` writes a native program of 16 KB, `out/hello`, that needs nothing else to run.
 
 ## The story
 
@@ -43,7 +43,7 @@ There's also a machine behind this: my family's old Acer, with a Core 2 Quad Q84
 
 In 2024 I tried. [enan](https://github.com/enricoangelon/enan) stopped at a README and a licence, because a compiler felt too big for one person. AI agents changed that: I design and decide, agents help write and attack the code, and independent tests check it.
 
-The name is mine too: **Enr**ico **Ang**elon. Enrang can't compile a program yet. One day it will boot that Acer.
+The name is mine too: **Enr**ico **Ang**elon. One day it will boot that Acer.
 
 ## Why Enrang?
 

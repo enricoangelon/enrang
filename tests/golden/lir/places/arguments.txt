@@ -1,0 +1,7 @@
+v0: rdi
+v1: rsi
+v2: r8
+v3: rsi
+v4: xmm1
+v5: xmm0
+saved: 

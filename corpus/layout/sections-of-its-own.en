@@ -1,0 +1,19 @@
+//! stdout: 12\n6 20 3\n0 7\n111
+unsafe {
+  counter += 5;
+  console.log(counter);
+  console.log(twice(3), table[1], table.length());
+  seen[2] = 7;
+  console.log(seen[0], seen[2]);
+}
+console.log(total(&table));
+
+@section(".text.often") private function twice(x: i32): i32 { return x * 2; }
+@section(".text.often") private function total(xs: &Slice<i32>): i32 {
+  let sum = 51 as i32;
+  for (const x of xs) { sum += x; }
+  return sum;
+}
+@section(".rodata.table") private const table: i32[3] = [10, 20, 30];
+@section(".bss.seen") private unsafe let seen: u32[4];
+@section(".data.counter") private unsafe let counter: u32 = 7;

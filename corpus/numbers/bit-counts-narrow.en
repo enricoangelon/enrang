@@ -1,0 +1,13 @@
+//! stdout: file
+const i8Values: i8[] = [-128, -2, 0, 3, 127];
+for (const x of &i8Values) { console.log(x.leadingZeros(), x.trailingZeros(), x.countOnes(), ~*x); }
+const u8Values: u8[] = [0, 1, 6, 128, 255];
+for (const x of &u8Values) { console.log(x.leadingZeros(), x.trailingZeros(), x.countOnes(), ~*x); }
+const i16Values: i16[] = [-32768, -2, 0, 3, 32767];
+for (const x of &i16Values) {
+  console.log(x.leadingZeros(), x.trailingZeros(), x.countOnes(), ~*x);
+}
+const u16Values: u16[] = [0, 1, 6, 32768, 65535];
+for (const x of &u16Values) {
+  console.log(x.leadingZeros(), x.trailingZeros(), x.countOnes(), ~*x);
+}

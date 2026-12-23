@@ -1,0 +1,23 @@
+; A comparison goes where its result is tested, by its truth and by its falsity.
+fn compare(v0, v1, v2, v3) {
+  regs ggxxggggg
+b0:
+  v4 = set.l.d v0, v1
+  br.ne.b v4, 0 ? b1 : b5
+b1:
+  v5 = set.b.q v0, 9
+  br.e.b v5, 0 ? b2 : b5
+b2:
+  v6 = fset.lt.d v2, v3
+  br.ne.b v6, 0 ? b3 : b5
+b3:
+  v7 = fset.eq.s v2, v3
+  br.e.b v7, 0 ? b4 : b5
+b4:
+  v8 = set.a.w v0, v1
+  guard.ne.b v8, 0 !0
+  ret v8
+b5:
+  trap
+site 0: @s0()
+}

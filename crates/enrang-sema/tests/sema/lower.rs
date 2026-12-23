@@ -1113,7 +1113,10 @@ console.log(kept());
             ["write `public final class Stats`", "or give it a value: `= new Stats {}`"]
         );
         let r = main_en("public class Stats { public n: i64; }\n@at(0xB8000) private unsafe let stats: Stats = new Stats { n: 0 };\n");
-        assert_eq!(r.codes(), ["EN0802"], "`@at` storage is never filled");
+        assert_eq!(r.codes(), ["EN0806"], "`@at` storage is never filled");
+        let r = main_en("public class Stats { public n: i64; }\n@at(0xB8000) private unsafe let stats: Stats;\n");
+        assert_eq!(reported(&r), one("EN0802", "an `unsafe let` can't hold a `Stats`"));
+        assert_eq!(r.diags[0].helps.len(), 1, "no value to give it");
         main_en("public final class Stats { public n: i64; private p: *u8; }\nprivate unsafe let stats: Stats;\n@at(0xB8000) private unsafe let screen: u16[2000];\n").clean();
         main_en("public class Stats { public n: i64; }\nprivate unsafe let stats: Stats = new Stats { n: 0 };\n").clean();
     });

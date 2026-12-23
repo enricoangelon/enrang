@@ -1,0 +1,10 @@
+['small1', 'big two', 'sub3', 'plain']
+drop small1
+taken big two
+drop big two 40
+drop small22
+drop small21
+left 2
+drop small31
+drop base3
+drop small5

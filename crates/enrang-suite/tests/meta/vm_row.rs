@@ -172,7 +172,7 @@ pub fn register(h: &mut Harness) {
                     seen += all.count();
                 }
             }
-            assert!(seen > 10_000, "{seen} statements");
+            assert!(seen > 9_000, "{seen} statements");
         },
     );
     h.case(

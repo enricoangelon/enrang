@@ -48,9 +48,33 @@ const FLAGS: &[(&str, &[&str])] = &[
     ("init --kernel", &["init", "--kernel"]),
 ];
 
-/// The flags of the commands that run programs, which the scenarios show, each in
+/// The flags of the commands that build and run programs, which the scenarios show, each in
 /// some command line of [`SCENARIO_TRANSCRIPTS`].
 const RUNNING_FLAGS: &[(&str, &[&str])] = &[
+    (
+        "build",
+        &[
+            "--help",
+            "-h",
+            "-o",
+            "--format",
+            "--symbols",
+            "--trace",
+            "--opt",
+            "--regalloc",
+            "--alloc-stats",
+            "--target",
+            "--cpu",
+            "--float",
+            "--color",
+            "--error-format",
+            "--emit",
+            "--image",
+            "--base",
+            "--stack-size",
+            "--no-stack-limit",
+        ],
+    ),
     (
         "run",
         &[
@@ -77,6 +101,9 @@ const RUNNING_FLAGS: &[(&str, &[&str])] = &[
             "--target",
             "--cpu",
             "--float",
+            "--trace",
+            "--opt",
+            "--regalloc",
             "--emit",
         ],
     ),
@@ -103,7 +130,6 @@ const RUNNING_FLAGS: &[(&str, &[&str])] = &[
             "--cpu",
             "--float",
             "--matrix",
-            "--isolate",
             "--watch",
             "--emit",
         ],
@@ -111,7 +137,11 @@ const RUNNING_FLAGS: &[(&str, &[&str])] = &[
 ];
 
 /// Where the goldens of the scenarios are, each a list of commands and their output.
-const SCENARIO_TRANSCRIPTS: [&str; 2] = ["tests/golden/run", "tests/golden/testrun"];
+const SCENARIO_TRANSCRIPTS: [&str; 3] = [
+    "tests/golden/build",
+    "tests/golden/run",
+    "tests/golden/testrun",
+];
 
 /// The arguments of every `enrang` a scenario's golden runs.
 fn scenario_commands() -> Vec<Vec<String>> {
@@ -360,6 +390,7 @@ pub fn register(h: &mut Harness) {
             &["explain", "EN1301"],
             &["explain", "EN1302"],
             &["explain", "EN0901"],
+            &["explain", "EN0809"],
             &["explain", "EN9999"],
             &["explain", "EN0704"],
             &["explain"],

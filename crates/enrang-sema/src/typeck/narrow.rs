@@ -977,32 +977,26 @@ impl FnCtxt<'_, '_> {
     /// payload `T`, read as operators and C08 read through one reference (S:739).
     /// `e` itself otherwise.
     pub(crate) fn read_narrowed(&mut self, e: hir::Expr) -> hir::Expr {
-        let Some(mut path) = self.adjusted_path(&e) else {
+        let Some(p) = self.narrowed_referent(&e) else {
             return e;
         };
-        let TyKind::Ref(inner) = self.kind(self.adjusted_ty(&e)) else {
-            return e;
+        let reads = self.kind(p.ty) == TyKind::Str || self.sema.tcx.is_copy(p.ty, &self.env);
+        if reads { p } else { e }
+    }
+
+    /// The payload `*e` of a reference path `e` to a nullable that a fact narrows.
+    pub(crate) fn narrowed_referent(&mut self, e: &hir::Expr) -> Option<hir::Expr> {
+        let mut path = self.adjusted_path(e)?;
+        let TyKind::Ref(inner) = self.kind(self.adjusted_ty(e)) else {
+            return None;
         };
         let inner = self.shallow(inner);
-        let TyKind::Nullable(payload) = self.kind(inner) else {
-            return e;
-        };
-        let payload = self.shallow(payload);
-        let tcx = &*self.sema.tcx;
-        if !(self.kind(payload) == TyKind::Str || tcx.is_copy(payload, &self.env)) {
-            return e;
-        }
+        let payload = self.nullable_payload(inner)?;
         path.steps.push(PathStep::Deref);
-        let Some((_, id)) = self.fact_at(&path, true) else {
-            return e;
-        };
-        let span = e.span;
-        let referent = self.mk_expr(inner, span, ExprKind::Deref(Box::new(e)));
-        self.mk_expr(
-            payload,
-            span,
-            ExprKind::NarrowedPayload(Box::new(referent), PRESENT, id),
-        )
+        let (_, id) = self.fact_at(&path, true)?;
+        let referent = self.mk_expr(inner, e.span, ExprKind::Deref(Box::new(e.clone())));
+        let narrowed = ExprKind::NarrowedPayload(Box::new(referent), PRESENT, id);
+        Some(self.mk_expr(payload, e.span, narrowed))
     }
 
     // -----------------------------------------------------------------------------

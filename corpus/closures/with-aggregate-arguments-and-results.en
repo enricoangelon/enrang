@@ -1,0 +1,30 @@
+//! stdout: Vec { x: 31, y: 10, z: 21.5 }\nVec { x: 2, y: 3.5, z: 1 }\n1 9\na+b/c d+ ['a', 'd']
+let origin = new Vec { x: 1.0, y: 2.0, z: 3.0 };
+const moved = apply(
+  v => new Vec { x: v.y + origin.x, y: v.z, z: v.x },
+  new Vec { x: 10.0, y: 20.0, z: 30.0 },
+);
+console.log(moved);
+origin = apply(v => new Vec { x: v.z, y: v.x, z: v.y }, origin);
+console.log(origin);
+const [low, high] = split([5, 1, 9, 3], xs => [xs[0].min(xs[1]), xs[2].max(xs[3])]);
+console.log(low, high);
+let log: string[] = [];
+const name = (first: string, rest: &Slice<string>): string => {
+  log.push(first.clone());
+  return first + "+" + rest.join("/");
+};
+console.log(name("a", &["b".toString(), "c".toString()]), name("d", &[]), log);
+
+private final class Vec implements Copy {
+  public x: f64;
+  public y: f64;
+  public z: f64;
+}
+
+private function apply(f: (v: Vec) => Vec, let v: Vec): Vec {
+  v = f(v);
+  v.x += 0.5;
+  return f(v);
+}
+private function split(xs: i64[4], f: (xs: i64[4]) => [i64, i64]): [i64, i64] { return f(xs); }

@@ -1,0 +1,19 @@
+//! target: i386-linux, cpu: i486
+import { cpu } from "core";
+
+if (cpu.has("cpuid") && cpu.has("cmov")) {
+  unsafe { guarded(1); }
+}
+
+public unsafe function swap(x: u32, p: *u32): u32 {
+  let r: u32;
+  asm(`bswap eax`, { in: { eax: x }, out: { eax: r } });
+  asm(`xadd [ecx], edx`, { in: { ecx: p, edx: x }, clobbers: ["edx"] });
+  asm(`lock cmpxchg [ecx], edx`, { in: { ecx: p, eax: 0, edx: 1 }, clobbers: ["eax"] });
+  return r;
+}
+
+@requires("cpuid", "cmov") private unsafe function guarded(x: u32): void {
+  asm("cpuid", { clobbers: ["eax", "ebx", "ecx", "edx"] });
+  asm(`cmovz eax, ecx`, { in: { eax: x, ecx: 0 }, clobbers: ["eax"] });
+}

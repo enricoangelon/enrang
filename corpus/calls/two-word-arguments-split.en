@@ -1,0 +1,39 @@
+//! stdout: file
+// Slices and strings take two words each: here a pair falls across the last register.
+const xs = [10, 20, 30, 40];
+const s = "stack";
+console.log(five(1, 2, 3, 4, 5, &xs, 6, &s, 7));
+console.log(five(1, 2, 3, 4, 5, xs.slice(1, 3), 6, s.slice(2), 7));
+console.log(many(&xs, &s, xs.slice(2), "in", xs.slice(0, 1), "a", 9));
+console.log(back(&xs, 3, "x"));
+
+private function five(
+  a: i64,
+  b: i64,
+  c: i64,
+  d: i64,
+  e: i64,
+  xs: &Slice<i32>,
+  f: i64,
+  s: &string,
+  g: i64,
+): string {
+  return `${a}${b}${c}${d}${e} ${xs} ${xs.length()} ${f} ${s} ${s.length()} ${g}`;
+}
+
+private function many(
+  a: &Slice<i32>,
+  s: &string,
+  b: &Slice<i32>,
+  t: &string,
+  c: &Slice<i32>,
+  u: &string,
+  n: i64,
+): string {
+  return `${a} ${s} ${b} ${t} ${c} ${u} ${n}`;
+}
+
+private function back(xs: &Slice<i32>, left: i32, s: &string): string {
+  if (left == 0) { return `${s}|${xs}`; }
+  return `${s}${back(xs.slice(1), left - 1, xs.length() > 2 ? "long" : "short")}`;
+}

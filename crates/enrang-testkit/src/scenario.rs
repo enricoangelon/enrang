@@ -1,13 +1,13 @@
-//! Scenarios: `run` and `test` over whole directories (M4 plan e.5 and e.9).
+//! Scenarios: `build`, `run` and `test` over whole directories (M4 plan e.5 and e.9).
 //!
 //! - `tests/testrun/must-fail/<name>.test.en`: tests that each have to fail, with the
 //!   exact report as a golden (TESTING 4.3).
-//! - `tests/testrun/<topic>/<name>/` and `tests/run/<topic>/<name>/`: a directory that is
+//! - `tests/<suite>/<topic>/<name>/`, for `build`, `run` and `testrun`: a directory that is
 //!   copied to a fresh place, where the lines of its `cmd` run one after the other. The
 //!   golden holds what each line did.
 //!
-//! A line of `cmd` is `enrang <args> => <status>`, `cat <file>`, `cp <from> <to>` or
-//! `rm <file>`. Statuses are written by hand, so blessing never changes which outcome a
+//! A line of `cmd` is `enrang <args> => <status>`, `./<program> <args> => <status>`, which
+//! runs a program that was built, `ls <dir>`, `cat <file>`, `cp <from> <to>` or `rm <file>`. Statuses are written by hand, so blessing never changes which outcome a
 //! command has. What a line prints is kept as it is, but for milliseconds, addresses and
 //! fuel: those say nothing of the scenario, and change with the library.
 //!
@@ -16,13 +16,14 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use crate::golden::workspace_root;
 use crate::temp::TempDir;
 
 /// The directories of `tests/` that hold scenarios, and of `tests/golden/` that hold what
 /// they do.
-pub const SCENARIO_SUITES: [&str; 2] = ["run", "testrun"];
+pub const SCENARIO_SUITES: [&str; 3] = ["build", "run", "testrun"];
 
 const MUST_FAIL: &str = "must-fail";
 
@@ -155,16 +156,27 @@ fn play(from: &Path, enrang: &CommandLine<'_>) -> String {
         let words: Vec<&str> = line.split(' ').collect();
         let at = |i: usize| dir.path().join(words[i]);
         match words[0] {
-            "enrang" => {
-                let (args, status) = line["enrang ".len()..]
+            name if name == "enrang" || name.starts_with("./") => {
+                let (command, status) = line
                     .rsplit_once(" => ")
                     .unwrap_or_else(|| panic!("`{line}` says no status"));
-                let args = arguments(args);
-                let ran = enrang(dir.path(), &args);
-                let text = transcript(&args, &ran);
+                let args = arguments(&command[name.len()..]);
+                let (ran, text) = match name {
+                    "enrang" => {
+                        let ran = enrang(dir.path(), &args);
+                        let text = transcript(&args, &ran);
+                        (ran, text)
+                    }
+                    _ => {
+                        let ran = program(&dir.path().join(name), dir.path(), &args);
+                        let text = format!("$ {command}\n{}", ran.body());
+                        (ran, text)
+                    }
+                };
                 assert_eq!(ran.code.to_string(), status, "the status of:\n{text}");
                 out.push_str(&steady(&text));
             }
+            "ls" => out.push_str(&format!("$ {line}\n{}\n", all_names(&at(1)).join("\n"))),
             "cat" => {
                 let text = fs::read_to_string(at(1)).unwrap_or_else(|e| format!("{e}\n"));
                 out.push_str(&format!("$ {line}\n{text}"));
@@ -181,6 +193,27 @@ fn play(from: &Path, enrang: &CommandLine<'_>) -> String {
         }
     }
     out
+}
+
+/// The names in a directory, hidden ones too.
+fn all_names(dir: &Path) -> Vec<String> {
+    let entries = fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display()));
+    let mut names: Vec<String> = (entries.map(|e| e.expect("an entry")))
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+/// What a program that was built does.
+fn program(path: &Path, dir: &Path, args: &[String]) -> Ran {
+    let done = Command::new(path).args(args).current_dir(dir).output();
+    let done = done.unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    Ran {
+        stdout: String::from_utf8_lossy(&done.stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&done.stderr).into_owned(),
+        code: done.status.code().unwrap_or(-1),
+    }
 }
 
 /// The words of `text`, where `'…'` is one.

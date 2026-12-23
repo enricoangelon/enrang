@@ -1,0 +1,180 @@
+//! stdout: file
+// A tokenizer over bytes: words, numbers in two bases, floats, escapes, comments, places.
+private enum Token {
+  Word { text: string },
+  Keyword { text: string },
+  Int { value: i64 },
+  Float { value: f64 },
+  Text { text: string },
+  Sign { text: string },
+  Bad { byte: u8 },
+}
+
+private class Lexer {
+  private at: isize = 0;
+  private line: i32 = 1;
+  private start: isize = 0;
+
+  public constructor(private source: &string) {}
+
+  private peek(ahead: isize): u8 {
+    const i = this.at + ahead;
+    return i < this.source.length() ? this.source.byteAt(i) : 0;
+  }
+
+  private newline(): void {
+    this.line += 1;
+    this.start = this.at + 1;
+  }
+
+  /// Skips blanks and both kinds of comment. False at the end of the source.
+  private skip(): bool {
+    while (this.at < this.source.length()) {
+      const c = this.peek(0);
+      if (c == 10) {
+        this.newline();
+      } else if (c == 47 && this.peek(1) == 47) {
+        while (this.at < this.source.length() && this.peek(0) != 10) { this.at += 1; }
+        continue;
+      } else if (c == 47 && this.peek(1) == 42) {
+        while (!(this.peek(0) == 42 && this.peek(1) == 47)) {
+          if (this.peek(0) == 10) { this.newline(); }
+          this.at += 1;
+        }
+        this.at += 1;
+      } else if (c != 32) {
+        return true;
+      }
+      this.at += 1;
+    }
+    return false;
+  }
+
+  public next(): [i32, isize, Token] | null {
+    if (!this.skip()) { return null; }
+    const column = this.at - this.start + 1;
+    const line = this.line;
+    return [line, column, this.token()];
+  }
+
+  private token(): Token {
+    const c = this.peek(0);
+    const from = this.at;
+    if (letter(c)) {
+      while (letter(this.peek(0)) || digit(this.peek(0))) { this.at += 1; }
+      const text = this.source.slice(from, this.at).toString();
+      return match (&text) {
+        "let", "if", "else", "return" => Token.Keyword { text },
+        default => Token.Word { text },
+      };
+    }
+    if (digit(c)) { return this.number(); }
+    if (c == 34) { return this.text(); }
+    for (const sign of [">=", "!=", "&&", "<<"]) {
+      if (c == sign.byteAt(0) && this.peek(1) == sign.byteAt(1)) {
+        this.at += 2;
+        return Token.Sign { text: sign.toString() };
+      }
+    }
+    this.at += 1;
+    if ("=+*(-);{}>".includes(this.source.slice(from, this.at))) {
+      return Token.Sign { text: this.source.slice(from, this.at).toString() };
+    }
+    return Token.Bad { byte: c };
+  }
+
+  private number(): Token {
+    let value: i64 = 0;
+    if (this.peek(0) == 48 && this.peek(1) == 120) {
+      this.at += 2;
+      let d = hexDigit(this.peek(0));
+      while (d != null) {
+        value = value * 16 + d as i64;
+        this.at += 1;
+        d = hexDigit(this.peek(0));
+      }
+      return Token.Int { value };
+    }
+    value = this.digits(0);
+    let real = value as f64;
+    let float = false;
+    if (this.peek(0) == 46) {
+      float = true;
+      this.at += 1;
+      const from = this.at;
+      const all = this.digits(value);
+      let scale = 1.0;
+      for (const _ of from..this.at) { scale *= 10.0; }
+      real = all as f64 / scale;
+    }
+    if (this.peek(0) == 101) {
+      float = true;
+      this.at += 1;
+      for (const _ of 0..this.digits(0)) { real *= 10.0; }
+    }
+    return float ? Token.Float { value: real } : Token.Int { value };
+  }
+
+  private digits(from: i64): i64 {
+    let value = from;
+    while (digit(this.peek(0))) {
+      value = value * 10 + (this.peek(0) - 48) as i64;
+      this.at += 1;
+    }
+    return value;
+  }
+
+  private text(): Token {
+    let text = "";
+    this.at += 1;
+    let from = this.at;
+    while (this.peek(0) != 34) {
+      if (this.peek(0) == 92) {
+        text += this.source.slice(from, this.at);
+        this.at += 1;
+        from = this.at;
+      }
+      this.at += 1;
+    }
+    text += this.source.slice(from, this.at);
+    this.at += 1;
+    return Token.Text { text };
+  }
+}
+
+private function letter(c: u8): bool {
+  return c == 95 || c >= 65 && c <= 90 || c >= 97 && c <= 122;
+}
+
+private function digit(c: u8): bool { return c >= 48 && c <= 57; }
+
+private function hexDigit(c: u8): u8 | null {
+  return match (c) {
+    48..58 => c - 48,
+    65..71 => c - 55,
+    97..103 => c - 87,
+    default => null,
+  };
+}
+
+private function main(): void {
+  const source =
+    "let x1 = 0x1F + 42*(y_2 - 3.25e2); // note\n" +
+    'if (x1 >= 10 && name != "a\\"b") { return x1 << 2; } /* two\nlines */ else { s = "é"; }\n@';
+  let lexer = new Lexer(&source);
+  let next = lexer.next();
+  while (next != null) {
+    const [line, column, token] = next;
+    const text = match (&token) {
+      Token.Word => `word ${token.text}`,
+      Token.Keyword => `keyword ${token.text}`,
+      Token.Int => `int ${token.value}`,
+      Token.Float => `float ${token.value}`,
+      Token.Text => `text ${token.text}`,
+      Token.Sign => `sign ${token.text}`,
+      Token.Bad => `error byte ${token.byte}`,
+    };
+    console.log(`${line}:${column} ${text}`);
+    next = lexer.next();
+  }
+}

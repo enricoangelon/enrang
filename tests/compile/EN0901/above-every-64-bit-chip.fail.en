@@ -1,0 +1,5 @@
+public unsafe function ones(x: u32): u32 {
+  let r: u32;
+  asm(`popcnt eax, ecx`, { in: { ecx: x }, out: { eax: r } }); //~ EN0901 "`popcnt`, which target level `x86-64`"
+  return r;
+}

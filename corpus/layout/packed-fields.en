@@ -1,0 +1,43 @@
+//! stdout: file
+// Fields at odd offsets, read, written, updated and copied out whole.
+let p = new Packed {
+  a: 1,
+  b: -9223372036854775807,
+  c: 65535,
+  d: 1.5,
+  e: [7, 8, 9],
+  f: -2.25,
+  g: true,
+  h: 4000000000,
+};
+console.log(p);
+p.b += 7;
+p.c -= 1;
+p.d *= 3.0;
+p.e[1] = 200;
+p.f = p.d as f32;
+p.h ^= 0xFFFF;
+const copy = p;
+p.b = 0;
+console.log(copy.a, copy.b, copy.c, copy.d, copy.e, copy.f, copy.g, copy.h);
+let many: Packed[] = [copy, p, copy];
+many[1].b = many[0].b / 1000;
+many[2].c >>= 3;
+console.log(many[1].b, many[2].c, many[0].c, total(&many), sizeOf<Packed>());
+
+private function total(ps: &Slice<Packed>): i64 {
+  let sum: i64 = 0;
+  for (const p of ps) { sum += p.b / 7 + p.c as i64 + p.e[2] as i64 + p.h as i64; }
+  return sum;
+}
+
+@packed public final class Packed implements Copy {
+  public a: u8;
+  public b: i64;
+  public c: u16;
+  public d: f64;
+  public e: u8[3];
+  public f: f32;
+  public g: bool;
+  public h: u32;
+}

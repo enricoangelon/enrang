@@ -17,12 +17,12 @@ Atom                                    sse2; x86-64 on 64-bit parts  planned  p
 Core 2 Duo, Core 2 Quad, Q8400          sse2, x86-64                  planned  planned  planned  planned
 Newer                                   sse2, x86-64                  planned  planned  planned  planned
 
-Nothing has been achieved: this is milestone M4, which generates no code, and no
-chip has run any Enrang output. `no hardware` means no such chip is available to test on.
+No test run is recorded yet, so nothing is claimed.
+`no hardware` means no such chip is available to test on.
 
 C1  level-proven: encoder tags, assembler oracle, disassembly audit, single-step
     classification
 C2  run at that level on the development host, which proves the code, not the chip
 C3  emulated, naming the model
-C4  real hardware, only from the owner's report
+C4  real hardware: the owner's report, or the development host for programs under a system
 [stderr]

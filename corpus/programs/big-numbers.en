@@ -1,0 +1,106 @@
+//! stdout: file
+// Unsigned numbers of any size in base 2^32: factorials, powers, Fibonacci and division.
+private final class Big {
+  private digits: u32[];  // least significant first, with no leading zero
+
+  public static of(n: u64): Big {
+    let digits: u32[] = [];
+    let rest = n;
+    while (rest > 0) {
+      digits.push(rest.wrap<u32>());
+      rest >>= 32;
+    }
+    return new Big { digits };
+  }
+
+  public plus(other: &Big): Big {
+    let digits: u32[] = [];
+    let carry: u64 = 0;
+    const n = this.digits.length().max(other.digits.length());
+    for (let i = 0; i < n; i++) {
+      const sum =
+        carry + (*(this.digits.get(i) ?? &ZERO)) as u64 + (*(other.digits.get(i) ?? &ZERO)) as u64;
+      digits.push(sum.wrap<u32>());
+      carry = sum >> 32;
+    }
+    if (carry > 0) { digits.push(carry as u32); }
+    return new Big { digits };
+  }
+
+  public times(other: &Big): Big {
+    let digits: u32[] = [];
+    for (const _ of 0..this.digits.length() + other.digits.length()) { digits.push(0); }
+    for (let i = 0; i < this.digits.length(); i++) {
+      let carry: u64 = 0;
+      const a = this.digits[i] as u64;
+      for (let j = 0; j < other.digits.length(); j++) {
+        const cell = digits[i + j] as u64 + a * other.digits[j] as u64 + carry;
+        digits[i + j] = cell.wrap<u32>();
+        carry = cell >> 32;
+      }
+      digits[i + other.digits.length()] = carry as u32;
+    }
+    while (digits.length() > 0 && digits[digits.length() - 1] == 0) { digits.pop(); }
+    return new Big { digits };
+  }
+
+  /// Divides in place and returns the remainder.
+  public divide(by: u32): u32 {
+    let rest: u64 = 0;
+    for (let i = this.digits.length() - 1; i >= 0; i--) {
+      const cell = rest << 32 | this.digits[i] as u64;
+      this.digits[i] = (cell / by as u64) as u32;
+      rest = cell % by as u64;
+    }
+    while (this.digits.length() > 0 && this.digits[this.digits.length() - 1] == 0) {
+      this.digits.pop();
+    }
+    return rest as u32;
+  }
+
+  public pow(n: u32): Big {
+    let result = Big.of(1);
+    let base = this.clone();
+    let left = n;
+    while (left > 0) {
+      if (left % 2 == 1) { result = result.times(&base); }
+      left /= 2;
+      if (left > 0) { base = base.times(&base); }
+    }
+    return result;
+  }
+
+  public text(): string {
+    if (this.digits.isEmpty()) { return "0"; }
+    let rest = this.clone();
+    let groups: u32[] = [];
+    while (!rest.digits.isEmpty()) { groups.push(rest.divide(1000000000)); }
+    let out = `${groups.pop() ?? 0}`;
+    while (true) {
+      const g = groups.pop();
+      if (g == null) { return out; }
+      const digits = `${g}`;
+      out += "0".repeat(9 - digits.length()) + digits;
+    }
+  }
+}
+
+private const ZERO: u32 = 0;
+
+private function main(): void {
+  let factorial = Big.of(1);
+  for (let i: u64 = 2; i <= 60; i++) { factorial = factorial.times(&Big.of(i)); }
+  console.log(factorial.text());
+  console.log(Big.of(3).pow(200).text());
+  console.log(Big.of(18446744073709551615).pow(5).text());
+  let [a, b] = [Big.of(0), Big.of(1)];
+  for (const _ of 0..300) {
+    const next = a.plus(&b);
+    a = b;
+    b = next;
+  }
+  console.log(a.text());
+  let odd = Big.of(7).pow(40);
+  console.log(odd.divide(4294967295), odd.text());
+  console.log(Big.of(0).text(), Big.of(0).times(&odd).text(), Big.of(1000000000).text());
+}

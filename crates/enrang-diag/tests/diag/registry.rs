@@ -518,11 +518,11 @@ pub fn register(h: &mut Harness) {
             );
         }
     });
-    h.case("registry/the current milestone is M4", || {
-        assert_eq!(CURRENT_MILESTONE, Milestone::M4);
+    h.case("registry/the current milestone is M5", || {
+        assert_eq!(CURRENT_MILESTONE, Milestone::M5);
     });
     h.case(
-        "registry/M4 reaches M0's commands, M1's syntax and command-line rows, M2's type rows, M3's borrow rows and its own",
+        "registry/M5 reaches M0's commands, M1's syntax and command-line rows, M2's type rows, M3's borrow rows, M4's and its own",
         || {
             let reached: Vec<Code> = Code::ALL.iter().copied().filter(|c| c.reached()).collect();
             let of = |milestone: Milestone| -> Vec<Code> {
@@ -537,9 +537,10 @@ pub fn register(h: &mut Harness) {
             let m2 = of(Milestone::M2);
             let m3 = of(Milestone::M3);
             let m4 = of(Milestone::M4);
+            let m5 = of(Milestone::M5);
             assert_eq!(
                 reached.len(),
-                2 + m1.len() + m2.len() + m3.len() + m4.len()
+                2 + m1.len() + m2.len() + m3.len() + m4.len() + m5.len()
             );
             // ARCHITECTURE 12's M1 row: the syntax-owned rows, and what `check`'s flags
             // report before any source is read.
@@ -595,10 +596,10 @@ pub fn register(h: &mut Harness) {
                 .filter(|code| code.severity() == Severity::Warning)
                 .count();
             assert_eq!(warnings, 6);
-            // The sema rows of M2 and M4 are reached; those of M5, M6 and M9 wait for
-            // the features that report them.
+            // The sema rows of M2, M4 and M5 are reached; those of M6 and M9 wait for the
+            // features that report them.
             for code in Code::ALL.iter().filter(|code| code.owner() == Owner::Sema) {
-                let reached = matches!(code.since(), Milestone::M2 | Milestone::M4);
+                let reached = matches!(code.since(), Milestone::M2 | Milestone::M4 | Milestone::M5);
                 assert_eq!(code.reached(), reached, "{code}");
             }
             // ARCHITECTURE 12's M3 row: moves, read-only marks, loans, contracts and R3,
@@ -634,8 +635,7 @@ pub fn register(h: &mut Harness) {
                 assert!(code.reached(), "{code}");
             }
             // ARCHITECTURE 12's M4 row: making a program concrete, the VM, the allocator
-            // attributes, interface files, and every row of the test runner but T0008,
-            // the native watchdog's.
+            // attributes, interface files, and every row of the test runner but T0008.
             assert_eq!(m4.len(), 31, "{m4:?}");
             assert!(m4.contains(&Code::EN0316));
             for (owner, count) in [
@@ -649,7 +649,28 @@ pub fn register(h: &mut Harness) {
                 let own = m4.iter().filter(|code| code.owner() == owner).count();
                 assert_eq!(own, count, "{owner}");
             }
-            assert!(!Code::T0008.reached());
+            // ARCHITECTURE 12's M5 row: `asm` and the processor's levels, all of phase 4
+            // but the interpolation in an `asm`, which its text has at the types; the
+            // file that `enrang build` writes, and the native watchdog.
+            assert_eq!(m5.len(), 13, "{m5:?}");
+            for (owner, count) in [
+                (Owner::Codegen, 9),
+                (Owner::Sema, 2),
+                (Owner::Cli, 1),
+                (Owner::Testrun, 1),
+            ] {
+                let own = m5.iter().filter(|code| code.owner() == owner).count();
+                assert_eq!(own, count, "{owner}");
+            }
+            for &code in &m5 {
+                let phase = match code {
+                    Code::EN0915 => Phase::Types,
+                    Code::EN1306 => Phase::CommandLine,
+                    Code::T0008 => Phase::Runtime,
+                    _ => Phase::Layout,
+                };
+                assert_eq!(code.phase(), phase, "{code}");
+            }
         },
     );
     h.case(

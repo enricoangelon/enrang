@@ -1,0 +1,5 @@
+//! target: i386-linux, cpu: i386
+public unsafe function keep(): void {
+  asm(`pusha; nop; popa`); //~ EN0914 "`popa` can corrupt `eax` on an 80386"
+  asm(`pushad; popad`); //~ EN0914 "`popad`"
+}

@@ -1,0 +1,38 @@
+# Where `as` 2.42 and our feature table disagree about a CPU (docs/TESTING.md 15.3). Our
+# table is the source of truth. The level oracle of `enrang-x86` fails on a disagreement
+# that has no row here, and on a row that is no longer one: at each `-march` of a row, every
+# form the row names has to be accepted by the one side and refused by the other.
+#
+# An instruction is a mnemonic, which may end in `*`, or one form as the table prints it, or
+# in brackets the features every form it stands for needs, `ia32` aside.
+#
+# instruction | -march | `as` | our table | reason
+
+[fpu]       | i586 pentium k6 k6_2 i686 pentiumpro pentiumii pentiumiii athlon pentium4 prescott core | accepts | refuses | `fpu` is in no 32-bit level; the probe forms are for code that asked `cpu.has`, and i386+387 and i486+387 check their tags
+[fpu fcomi] | i686 pentiumpro pentiumii pentiumiii athlon pentium4 prescott core | accepts | refuses | `fpu` is in no 32-bit level
+[fpu cmov]  | i686 pentiumpro pentiumii pentiumiii athlon pentium4 prescott core | accepts | refuses | `fpu` is in no 32-bit level
+
+mov r32, cr4 | i386 i386+387 i486 i486+387 generic32 | accepts | refuses | A 386 has no CR4; `cr4` comes with `i586`
+mov cr4, r32 | i386 i386+387 i486 i486+387 generic32 | accepts | refuses | A 386 has no CR4; `cr4` comes with `i586`
+cpuid        | i486 i486+387 | accepts | refuses | Early 486s lack it; `cpuid` comes with `i586`
+ud2          | i386 i386+387 i486 i486+387 generic32 i586 pentium k6 k6_2 | accepts | refuses | Tagged P6 (`i686`); generated code never has it, as panics use `int3`
+
+cmov*        | athlon k8 opteron | refuses | accepts | Every real K7 and K8 has it
+fxsave       | i686 pentiumpro pentiumii pentiumiii | accepts | refuses | Pentium Pro and Klamath lack it; `fxsave` comes with `sse2`
+fxrstor      | i686 pentiumpro pentiumii pentiumiii | accepts | refuses | Pentium Pro and Klamath lack it; `fxsave` comes with `sse2`
+sysenter     | i686 pentiumpro pentiumii pentiumiii athlon | accepts | refuses | Pentium Pro lacks it, and no feature names it; tagged `fxsave`, as every chip with FXSAVE has it
+sysexit      | i686 pentiumpro pentiumii pentiumiii athlon | accepts | refuses | Pentium Pro lacks it, and no feature names it; tagged `fxsave`, as every chip with FXSAVE has it
+[nopl]       | pentiumpro pentiumii pentiumiii athlon pentium4 prescott core | accepts | refuses | NOPL is in no 32-bit level: no K7 source was found, and `i686` includes K7
+
+[sse]        | pentiumiii | accepts | refuses | `sse` alone is never a rung, because it cannot do `f64`; it comes with `sse2`
+sfence       | athlon | accepts | refuses | K7 has it without SSE; tagged `sse`, which comes with `sse2`
+prefetch*    | athlon | accepts | refuses | K7 has them without SSE; tagged `sse`, which comes with `sse2`
+clflush      | k8 opteron | refuses | accepts | Every real K8 has it; tagged `sse2`
+
+cmpxchg16b   | nocona core2 corei7 | accepts | refuses | Not in the baseline: early 64-bit chips lack it
+lahf         | corei7 | accepts | refuses | Not in the baseline: early 64-bit chips lack it in 64-bit code
+sahf         | corei7 | accepts | refuses | Not in the baseline: early 64-bit chips lack it in 64-bit code
+popcnt       | corei7 | accepts | refuses | Not in the baseline: Core 2 lacks it
+
+jmp m48      | i8086 | accepts | refuses | `as` writes the 386 prefix `66` whatever the CPU
+call m48     | i8086 | accepts | refuses | `as` writes the 386 prefix `66` whatever the CPU

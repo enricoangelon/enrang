@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use enrang_cli::{Env, Outcome, run_in};
-use enrang_diag::{Code, Milestone};
+use enrang_diag::{Code, Phase};
 use enrang_testkit::{
     Case, Expected, Harness, StreamSource, TempDir, extract_cases, golden, workspace_root,
 };
@@ -111,18 +111,18 @@ pub fn spec_case(id: &str) -> &'static Case {
 }
 
 /// The cases of SPEC 14 whose whole output `check` reaches now that it runs phase 3
-/// (M3 plan f.2): each `enrang check`, of milestone M1, M2 or M3 in
-/// `tests/trace/case_since.txt`. The meta suite runs them as processes once their
-/// milestone is the current one; until the bump to M3 this suite does.
-const EXACT: [&str; 22] = [
+/// (M3 plan f.2), each run by the command of its own: `enrang check`, or `enrang build`,
+/// which checks first.
+const EXACT: [&str; 23] = [
     "G01", "G02", "G03", "G04", "G05", "G06", "G07", "G08", "G09", "G10", "G11", "G12", "G13",
-    "G16", "G17", "G18", "G19", "G20", "G21", "G22", "G23", "G24",
+    "G15", "G16", "G17", "G18", "G19", "G20", "G21", "G22", "G23", "G24",
 ];
 
-/// Whether `check` reports `code` now: a code of phases 1 to 4 as built, every
-/// code whose `since` is M3 or earlier.
+/// Whether `check` reports `code` now: one of its phases, 0 to 4, that has arrived.
 fn reached_code(code: &str) -> bool {
-    Code::from_name(code).is_some_and(|code| code.since() <= Milestone::M3)
+    Code::from_name(code).is_some_and(|code| {
+        code.reached() && !matches!(code.phase(), Phase::Reachability | Phase::Runtime)
+    })
 }
 
 /// The diagnostics of a rendered stderr, in order, each as its code and its text
@@ -797,9 +797,9 @@ pub fn register(h: &mut Harness) {
             format!("project/{id} is SPEC 14 byte for byte, as a process"),
             move || {
                 let spec = spec_case(id);
-                let case =
-                    ProjectCase::new(id, &["check", &spec.files[0].name], spec.exit).spec(id);
-                assert_eq!(spec.cmd, format!("enrang check {}", spec.files[0].name));
+                let words: Vec<&str> = spec.cmd.split(' ').skip(1).collect();
+                assert!(matches!(words[0], "check" | "build"), "{}", spec.cmd);
+                let case = ProjectCase::new(id, &words, spec.exit).spec(id);
                 let dir = case.directory();
                 let ran = case.run(dir.path());
                 assert_eq!(ran.code, spec.exit, "{ran:?}");

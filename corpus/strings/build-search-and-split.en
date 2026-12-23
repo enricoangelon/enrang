@@ -1,0 +1,42 @@
+//! stdout: file
+const text = "the quick brown fox jumps over the lazy dog the end";
+const words = text.split(" ");
+let counts: Count[] = [];
+for (const w of &words) {
+  const at = counts.findIndex(c => c.word == w);
+  if (at < 0) {
+    counts.push({ word: w.clone(), n: 1 });
+  } else {
+    counts[at].n += 1;
+  }
+}
+counts.sortBy((a, b) => {
+  const c = b.n.compare(&a.n);
+  return c != 0 ? c : a.word.compare(&b.word);
+});
+console.log(counts.map(c => `${c.word}=${c.n}`).join(","));
+console.log(
+  text.indexOf("the"),
+  text.indexOf("lazy"),
+  text.indexOf("cat"),
+  text.indexOf(""),
+  text.includes("ox j"),
+);
+let from: isize = 0;
+let found: isize[] = [];
+while (true) {
+  const at = text.slice(from).indexOf("the");
+  if (at < 0) { break; }
+  found.push(from + at);
+  from += at + 1;
+}
+console.log(found, text.startsWith("the q"), text.endsWith("end"), text.endsWith("send"));
+console.log("a,,b,".split(","), "".split(","), "abab".split("ab"), "né".split(""));
+console.log(
+  "aXbXc".replace("X", "--"),
+  "aXb".replace("Y", "z"),
+  "x".repeat(0).length(),
+  " \t pad\n ".trim(),
+);
+
+private type Count = { word: string, n: i32 };

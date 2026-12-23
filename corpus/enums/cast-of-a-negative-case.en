@@ -1,0 +1,11 @@
+//! stdout: -3 -3 4 4
+//! panic: "conversion out of range: -3 as u64" at 6:53
+console.log(Step.Back as i32, Step.Back as i64, Step.On as i8, unsigned(Step.On));
+unsigned(Step.Back);
+
+private function unsigned(step: Step): u64 { return step as u64; }
+
+private enum Step {
+  Back = -3,
+  On = 4,
+}

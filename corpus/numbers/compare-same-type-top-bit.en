@@ -1,0 +1,45 @@
+//! stdout: file
+{
+  const left: u8[] = [0, 128, 255];
+  const right: u8[] = [0, 128, 255];
+  for (const a of &left) {
+    for (const b of &right) { u8WithU8(*a, *b); }
+  }
+}
+{
+  const left: i16[] = [-32768, -1, 128];
+  const right: i16[] = [-32768, -1, 128];
+  for (const a of &left) {
+    for (const b of &right) { i16WithI16(*a, *b); }
+  }
+}
+{
+  const left: u32[] = [255, 2147483648, 4294967295];
+  const right: u32[] = [255, 2147483648, 4294967295];
+  for (const a of &left) {
+    for (const b of &right) { u32WithU32(*a, *b); }
+  }
+}
+{
+  const left: u64[] = [4294967295, 9223372036854775808, 18446744073709551615];
+  const right: u64[] = [4294967295, 9223372036854775808, 18446744073709551615];
+  for (const a of &left) {
+    for (const b of &right) { u64WithU64(*a, *b); }
+  }
+}
+
+private function u8WithU8(a: u8, b: u8): void {
+  console.log(a, b, a < b, a <= b, a > b, a >= b, a == b, a != b);
+}
+
+private function i16WithI16(a: i16, b: i16): void {
+  console.log(a, b, a < b, a <= b, a > b, a >= b, a == b, a != b);
+}
+
+private function u32WithU32(a: u32, b: u32): void {
+  console.log(a, b, a < b, a <= b, a > b, a >= b, a == b, a != b);
+}
+
+private function u64WithU64(a: u64, b: u64): void {
+  console.log(a, b, a < b, a <= b, a > b, a >= b, a == b, a != b);
+}

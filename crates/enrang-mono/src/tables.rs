@@ -62,6 +62,7 @@ impl Mono<'_> {
             relocs: Vec::new(),
             rodata: true,
             align: self.out.ptr(),
+            fixed: None,
         })
     }
 
@@ -431,8 +432,11 @@ impl Mono<'_> {
                 let slots = self.iface_slots(ty);
                 self.shapes.shapes[id].kind = ShapeKind::Iface { slots };
             } else if self.has_table(ty) {
+                let below = |c: &&Ty| self.chain(**c).contains(&ty);
+                let used = self.tables.made.iter().find(below).copied();
                 let info = ClassInfo {
                     table: self.table_of(ty),
+                    used: used.map(|c| self.table_of(c)),
                     slots: self.method_slots(ty),
                 };
                 self.shapes.shapes[id].kind = ShapeKind::Record { class: Some(info) };

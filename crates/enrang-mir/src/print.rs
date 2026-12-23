@@ -593,18 +593,18 @@ impl<'t> Printer<'t> {
                 self.operands(b, args)
             ),
             StatementKind::Asm(asm) => {
-                let mut parts = vec![quote(asm.template.as_str())];
+                let mut parts = vec![quote(asm.template.text.as_str())];
                 for (name, op) in &asm.ins {
-                    parts.push(format!("{name} in {}", self.operand(b, op)));
+                    parts.push(format!("{} in {}", name.text, self.operand(b, op)));
                 }
                 for (name, p) in &asm.outs {
                     match p {
-                        Some(p) => parts.push(format!("{name} out {}", self.place(b, *p))),
-                        None => parts.push(format!("{name} out")),
+                        Some(p) => parts.push(format!("{} out {}", name.text, self.place(b, *p))),
+                        None => parts.push(format!("{} out", name.text)),
                     }
                 }
                 for c in &asm.clobbers {
-                    parts.push(format!("clobber {}", quote(c.as_str())));
+                    parts.push(format!("clobber {}", quote(c.text.as_str())));
                 }
                 format!("asm({})", parts.join(", "))
             }

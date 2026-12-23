@@ -1,0 +1,29 @@
+//! stdout: file
+const patterns: u64[] = [
+  0x0000000000000001,
+  0x000FFFFFFFFFFFFF,
+  0x0010000000000000,
+  0x3FEFFFFFFFFFFFFF,
+  0x7FEFFFFFFFFFFFFF,
+  0x7FF0000000000000,
+  0x8000000000000001,
+  0xC000000000000000,
+];
+for (const p of &patterns) {
+  const x = f64.fromBits(*p);
+  console.log(x, x.toBits() == *p, (-x).toBits().hex(), (x + 0.0).toBits().hex());
+}
+// Every `NaN` shows one pattern, whatever its sign and payload.
+for (const p of [
+  0x7FF8000000000000 as u64,
+  0xFFF8000000000001,
+  0x7FF0000000000001,
+  0xFFFFFFFFFFFFFFFF,
+]) {
+  const x = f64.fromBits(p);
+  console.log(x, x.toBits().hex(), (-x).toBits().hex(), (x * 2.0).toBits().hex());
+}
+for (const p of [0x7FC00000 as u32, 0xFFC00001, 0x7F800001, 0x3F800000, 0x80000000]) {
+  const x = f32.fromBits(p);
+  console.log(x, x.toBits().hex(), (x as f64).toBits().hex());
+}

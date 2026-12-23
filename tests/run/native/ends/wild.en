@@ -1,0 +1,2 @@
+const p = 16 as usize as *i32;
+unsafe { console.log(*p); }

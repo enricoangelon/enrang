@@ -211,11 +211,24 @@ pub fn register(h: &mut Harness) {
             };
             assert_eq!(lang_set("os/none"), lang_set("os/uefi"));
             // The VM's layer also has the interrupt types of a freestanding one, for the
-            // tests of a kernel's modules (SPEC 8.1).
-            for root in hosted {
+            // tests of a kernel's modules (SPEC 8.1). What starts a program is in the
+            // layers that are written so far, and the VM starts one itself.
+            let started = ["os_start", "os_test_pick"];
+            let shared = |root: &str| -> BTreeSet<String> {
                 let mut items = lang_set(root);
-                items.retain(|name| !name.starts_with("interrupt_"));
-                assert_eq!(items, lang_set(hosted[0]), "{root}");
+                items.retain(|name| {
+                    !name.starts_with("interrupt_") && !started.contains(&name.as_str())
+                });
+                items
+            };
+            for root in hosted {
+                assert_eq!(shared(root), shared(hosted[0]), "{root}");
+                let starts = started
+                    .iter()
+                    .filter(|s| lang_set(root).contains(**s))
+                    .count();
+                let written = root == "os/linux_x64";
+                assert_eq!(starts, if written { 2 } else { 0 }, "{root}");
             }
         },
     );

@@ -1,19 +1,21 @@
-//! Running one test: each run, and each case of a `test.each`, gets a VM, a heap and
-//! a directory of its own (SPEC 12.4; TESTING 4).
+//! Running one test: each run, and each case of a `test.each`, gets a VM or a process,
+//! a heap and a directory of its own (SPEC 12.4; TESTING 4).
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use enrang_base::Span;
+use enrang_base::{SourceMap, Span};
 use enrang_mono::Native;
 use enrang_vm::{
-    Capabilities, FrameLine, Grant, Io, Limits, RunUntil, Scope, StartAt, Vm, VmConfig, VmEvent,
-    faults,
+    Capabilities, FrameLine, Grant, Io, Limits, PanicReport, PreparedProgram, RunUntil, Scope,
+    StartAt, Vm, VmConfig, VmEvent, VmFault, faults,
 };
 
 use crate::channel::{self, Message};
-use crate::file::{Program, Run, Test, TestFile, TestKind};
+use crate::file::{Built, Program, Run, Test, TestFile, TestKind};
+use crate::process::{Executable, How, Reports};
 use crate::{Outcome, Problem, Status, TestConfig, snippet, verdict};
 
 const FUEL: u64 = 200_000_000;
@@ -23,17 +25,38 @@ const PAST: u64 = i32::MAX as u64;
 
 /// What one run of a test did.
 pub struct Ran {
-    pub event: VmEvent,
+    pub end: End,
     pub messages: Vec<Message>,
-    /// The heap blocks it left: size, and where each was allocated.
-    pub leaks: Vec<(u64, Span)>,
-    /// Where it stopped, innermost first.
+    pub left: Left,
+    /// Where it stopped, innermost first; a native run tells it for a panic alone.
     pub stack: Vec<FrameLine>,
     pub printed: String,
-    pub fuel: u64,
+    /// What it used of `limit`, in the VM.
+    pub fuel: Option<u64>,
     pub limit: u64,
     /// Whether it was still making the list of a `test.each`'s cases.
     pub listing: bool,
+}
+
+/// How a run ended.
+pub enum End {
+    Exited(i32),
+    Panicked(PanicReport),
+    /// In the VM.
+    Fault(VmFault),
+    OutOfFuel,
+    /// Outside it: what the system ended the process with, and the runner's own clock.
+    Signal(i32),
+    OutOfTime,
+}
+
+/// The heap blocks a run left.
+#[derive(Default)]
+pub struct Left {
+    pub blocks: u64,
+    pub bytes: u64,
+    /// Of each block, how big it is and where it was made; empty for a native run.
+    pub at: Vec<(u64, Span)>,
 }
 
 /// Runs `test`, or each case of it.
@@ -56,11 +79,11 @@ pub fn run(cfg: &TestConfig, file: &TestFile, test: &Test) -> Result<Vec<Outcome
         return Ok(vec![out]);
     }
     if !run.entry.each {
-        let ran = once(cfg, program, run, 0)?;
+        let ran = once(cfg, file, program, run, 0)?;
         return Ok(vec![judged(cfg, file, (test, run), test.id.clone(), &ran)]);
     }
     let whole = test.cases.is_none();
-    let mut ran = once(cfg, program, run, PAST)?;
+    let mut ran = once(cfg, file, program, run, PAST)?;
     let Some(&Message::NoCase(count)) = ran.messages.last() else {
         ran.listing = true;
         return Ok(vec![judged(cfg, file, (test, run), test.id.clone(), &ran)]);
@@ -76,7 +99,7 @@ pub fn run(cfg: &TestConfig, file: &TestFile, test: &Test) -> Result<Vec<Outcome
         if test.cases.as_ref().is_some_and(|c| !c.picks(&id)) {
             continue;
         }
-        let ran = once(cfg, program, run, case as u64)?;
+        let ran = once(cfg, file, program, run, case as u64)?;
         out.push(judged(cfg, file, (test, run), id, &ran));
         if cfg.bail && out.last().is_some_and(|o| o.status == Status::Fail) {
             break;
@@ -93,15 +116,102 @@ fn judged(
     ran: &Ran,
 ) -> Outcome {
     let mut out = verdict::judge(cfg, file, (test, run), id, ran);
-    if cfg.ci {
+    if cfg.ci && file.cell.native.is_none() {
         out.remark = grants(cfg, run);
     }
     out
 }
 
-fn once(cfg: &TestConfig, program: &Program, run: &Run, case: u64) -> Result<Ran, Problem> {
+fn once(
+    cfg: &TestConfig,
+    file: &TestFile,
+    program: &Program,
+    run: &Run,
+    case: u64,
+) -> Result<Ran, Problem> {
     let own = OwnDir::make()?;
     let dir = own.0.to_string_lossy().into_owned();
+    match &program.built {
+        Built::Vm(prepared) => in_vm(cfg, program, prepared, run, case, dir),
+        Built::Native(made) => alone(cfg, file, program, made, [run.index as u64, case], &dir),
+    }
+}
+
+/// Runs a test as a process, which nothing keeps from the rest of the machine.
+fn alone(
+    cfg: &TestConfig,
+    file: &TestFile,
+    program: &Program,
+    made: &Executable,
+    which: [u64; 2],
+    dir: &str,
+) -> Result<Ran, Problem> {
+    let args = which.map(|n| n.to_string());
+    let env = [("TMPDIR", dir)];
+    let ended = (made.run(&cfg.dir, &args, Some(&env), &[], cfg.time))
+        .map_err(|e| Problem::Refused(format!("cannot run a test: {e}")))?;
+    let reports = Reports::read(&ended.reports);
+    let messages = channel::messages(&reports.frames, &program.shown).map_err(Problem::Internal)?;
+    let panic = reports.panic.map(|text| panic_of(&file.map, &text));
+    let mut printed = String::from_utf8_lossy(&ended.stdout).into_owned();
+    printed.push_str(&String::from_utf8_lossy(&ended.stderr));
+    let left = reports.counts.map_or(Left::default(), |c| Left {
+        blocks: c.blocks,
+        bytes: c.bytes,
+        at: Vec::new(),
+    });
+    Ok(Ran {
+        end: match (ended.how, panic) {
+            (How::OutOfTime, _) => End::OutOfTime,
+            (_, Some(panic)) => End::Panicked(panic),
+            (How::Exit(code), None) => End::Exited(code),
+            (How::Signal(signal), None) => End::Signal(signal),
+        },
+        messages,
+        left,
+        stack: Vec::new(),
+        printed,
+        fuel: None,
+        limit: 0,
+        listing: false,
+    })
+}
+
+/// A panic as a native program tells it (SPEC 9.1), with its places found again.
+fn panic_of(map: &SourceMap, text: &str) -> PanicReport {
+    let text = text.strip_prefix("panic: ").unwrap_or(text);
+    let (message, stack) = text.rsplit_once("\nstack:\n").unwrap_or((text, ""));
+    // Its first frame's place, which `stack` has too.
+    let message = message.rsplit_once("\n  --> ").map_or(message, |m| m.0);
+    let frame = |line: &str| {
+        let (function, at) = line.trim().rsplit_once(" (")?;
+        Some(FrameLine {
+            function: function.to_owned(),
+            at: place(map, at.strip_suffix(')')?)?,
+        })
+    };
+    PanicReport {
+        message: message.to_owned(),
+        stack: stack.lines().filter_map(frame).collect(),
+    }
+}
+
+/// The place that `file:line:column` names.
+fn place(map: &SourceMap, text: &str) -> Option<Span> {
+    let (rest, column) = text.rsplit_once(':')?;
+    let (path, line) = rest.rsplit_once(':')?;
+    let lo = map.find(Path::new(path), line.parse().ok()?, column.parse().ok()?)?;
+    Some(Span { lo, hi: lo })
+}
+
+fn in_vm(
+    cfg: &TestConfig,
+    program: &Program,
+    prepared: &Arc<PreparedProgram>,
+    run: &Run,
+    case: u64,
+    dir: String,
+) -> Result<Ran, Problem> {
     let limit = run.options.fuel.or(cfg.fuel).unwrap_or(FUEL);
     let config = VmConfig {
         oracle: cfg.oracle,
@@ -128,19 +238,29 @@ fn once(cfg: &TestConfig, program: &Program, run: &Run, case: u64) -> Result<Ran
         dir: cfg.dir.clone(),
         ..VmConfig::default()
     };
-    let mut vm = Vm::new(program.prepared.clone(), config);
+    let mut vm = Vm::new(Arc::clone(prepared), config);
     let event = vm.run(RunUntil::Exit);
     let output = vm.output();
     let messages = channel::messages(&output.frames, &program.shown).map_err(Problem::Internal)?;
     let mut printed = String::from_utf8_lossy(&output.stdout).into_owned();
     printed.push_str(&String::from_utf8_lossy(&output.stderr));
+    let leaks = vm.leaks();
     Ok(Ran {
-        event,
+        end: match event {
+            VmEvent::Exited(code) => End::Exited(code),
+            VmEvent::Panicked(panic) => End::Panicked(panic),
+            VmEvent::Fault(fault) => End::Fault(fault),
+            VmEvent::OutOfFuel | VmEvent::Paused => End::OutOfFuel,
+        },
         messages,
-        leaks: vm.leaks(),
+        left: Left {
+            blocks: leaks.len() as u64,
+            bytes: leaks.iter().map(|l| l.0).sum(),
+            at: leaks,
+        },
         stack: vm.stack(),
         printed,
-        fuel: vm.fuel_used(),
+        fuel: Some(vm.fuel_used()),
         limit,
         listing: false,
     })

@@ -37,11 +37,12 @@ pub enum Cells {
 }
 
 impl Cells {
-    /// Whether the program runs on the VM cell `name`: the VM's OS layer has every
-    /// function of a hosted one.
-    pub fn on_vm(&self, name: &str) -> bool {
+    /// Whether the program runs on the cell `name`, a VM's or a hosted one: the VM's OS
+    /// layer has every function that a hosted one has.
+    pub fn has(&self, name: &str) -> bool {
         match self {
-            Cells::All | Cells::Hosted | Cells::Vm => true,
+            Cells::All | Cells::Hosted => true,
+            Cells::Vm => name.starts_with("vm"),
             Cells::One(cell) => cell == name,
         }
     }
@@ -174,7 +175,7 @@ pub fn program_header(text: &str) -> Result<ProgramHeader, String> {
                     "all" => Cells::All,
                     "hosted" => Cells::Hosted,
                     "vm" => Cells::Vm,
-                    "vm64" | "vm32" => Cells::One(value.to_owned()),
+                    "vm64" | "vm32" | "lx64" => Cells::One(value.to_owned()),
                     _ => return Err(wrong()),
                 };
             }

@@ -1,0 +1,13 @@
+//! stdout: file
+let x = 1e308;
+const ten = 10.0;
+console.log(x * ten / ten, x + x, -x - x, x * ten - x * ten, 1.0 / (x * ten));
+let steps = 0;
+let y = 1.0;
+while (y < 1.0 / 0.0) {
+  y *= 1024.0;
+  steps += 1;
+}
+console.log(steps, y, y - y, y == y, y > 1.7976931348623157e308);
+const f: f32 = 1e30;
+console.log(f * f, (f as f64) * (f as f64), f / 1e-30, 1.0 / (f * f));

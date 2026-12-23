@@ -1,0 +1,6 @@
+//! stdout: 127
+//! panic: "conversion out of range: 128 as i8" at 6:45
+console.log(whole(127.96875));
+console.log(whole(128.0));
+
+private function whole(x: f64): i8 { return x as i8; }

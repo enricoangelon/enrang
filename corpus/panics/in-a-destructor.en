@@ -1,0 +1,14 @@
+//! stdout: left 0\nassigned
+//! panic: "integer overflow: 0 - 1" at 11:5
+let d = new Countdown { left: 1 };
+d = new Countdown { left: 0 };
+console.log("assigned");
+dispose(d);
+
+private class Countdown {
+  public left: u16;
+  public destructor() {
+    this.left -= 1;
+    console.log("left", this.left);
+  }
+}

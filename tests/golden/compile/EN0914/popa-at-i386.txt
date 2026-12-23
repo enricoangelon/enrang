@@ -1,0 +1,19 @@
+$ enrang check --target=i386-linux --cpu=i386 tests/compile/EN0914/popa-at-i386.fail.en
+[exit 0]
+[stdout]
+[stderr]
+warning[EN0914]: `popa` can corrupt `eax` on an 80386
+ --> tests/compile/EN0914/popa-at-i386.fail.en:3:20
+  |
+3 |   asm(`pusha; nop; popa`); //~ EN0914 "`popa` can corrupt `eax` on an 80386"
+  |                    ^^^^ a `nop` goes after it, which avoids the worst of it
+  |
+help: pop the registers one at a time, as `pop edi`
+
+warning[EN0914]: `popad` can corrupt `eax` on an 80386
+ --> tests/compile/EN0914/popa-at-i386.fail.en:4:16
+  |
+4 |   asm(`pushad; popad`); //~ EN0914 "`popad`"
+  |                ^^^^^ a `nop` goes after it, which avoids the worst of it
+  |
+help: pop the registers one at a time, as `pop edi`

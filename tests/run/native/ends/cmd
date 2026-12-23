@@ -1,0 +1,7 @@
+enrang run panic.en => 101
+enrang run error.en => 1
+enrang run exit.en => 3
+enrang run wild.en => 139
+enrang run deep.en => 139
+enrang run --target=i386-linux exit.en => 2
+enrang run --target=i386-none exit.en => 1

@@ -1,0 +1,5 @@
+//! stdout: a b
+//! panic: "unexpected null" at 5:21
+let xs = ["b", "a"].map(s => s.toString());
+console.log(xs.pop()!, xs.pop()!);
+console.log(xs.pop()!);

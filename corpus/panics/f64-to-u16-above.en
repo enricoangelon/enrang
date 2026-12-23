@@ -1,0 +1,6 @@
+//! stdout: 65535
+//! panic: "conversion out of range: 65536 as u16" at 6:46
+console.log(whole(65535.5));
+console.log(whole(65536.0));
+
+private function whole(x: f64): u16 { return x as u16; }

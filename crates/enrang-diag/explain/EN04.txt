@@ -119,7 +119,7 @@ console.log(big);
 A TypeScript number holds integers exactly up to 2^53. Enrang integers have fixed widths, and the default `int` has 32 bits, so that a loop counter fits one register on `i386`.
 === EN0412
 --- rule
-A `const` initialiser, an array length, a repeat count and a compile-time `assert` are evaluated when the program is compiled, and evaluation can fail: arithmetic that overflows the constant's type, a division by zero, an operand that is not a constant, a constant that uses itself through others, a spread `...`, which allocates at run time, `sizeOf` of a class that holds a reference, and an `@repr` value that does not fit. Widen the type, or change the expression; the label shows the values that failed.
+A `const` initialiser, an array length, a repeat count and a compile-time `assert` are evaluated when the program is compiled, and evaluation can fail: arithmetic that overflows the constant's type, a division by zero, an operand that is not a constant, a constant that uses itself through others, a spread `...`, which allocates at run time, `sizeOf` of a class that holds a reference, and an enum value that does not fit the type of its `@repr`, or `int` without one. Widen the type, or change the expression; the label shows the values that failed.
 --- failing
 public const LIMIT: u8 = 200;
 public const DOUBLE: u8 = LIMIT * 2;
@@ -833,7 +833,7 @@ public function lookup(key: &string): Result<string> {
 }
 === EN0456
 --- rule
-An enum's `=` values are all integers, its discriminants, or all texts, which its cases carry and print; a mix of the two is refused. Pick one kind for every case. An integer enum converts to its number with `as`; a text enum has no number.
+An enum's `=` values are all integers, its discriminants, or all texts, which its cases carry and print; a mix of the two is refused. Pick one kind for every case. An integer enum converts to its number with `as`; a text enum has no number. The number is also what the program tells the cases apart by, so no two cases can have the same one, not even one that follows from the case before.
 --- failing
 public enum Level {
   Low = 1,

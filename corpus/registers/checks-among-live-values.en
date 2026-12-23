@@ -1,0 +1,20 @@
+//! stdout: 1659 369976 -66 18616 8
+// Every step can panic, and each panic's values come from other registers.
+const xs: i32[] = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8];
+let at: isize = 0;
+let sum: i32 = 1;
+let product: i64 = 1;
+let low: i8 = 0;
+let high: u16 = 1;
+let hops = 0;
+while (hops < 200) {
+  const x = xs[at];
+  sum = sum + x * 3 - xs[(at + 1) % xs.length()];
+  product = product * (x as i64 + 1) % 1000003;
+  low = low - (x as i8) + (sum % 7) as i8;
+  if (low < -100) { low += 90; }
+  high = high / 3 + (product % 40000) as u16;
+  at = (at + x as isize + (high % 5) as isize) % xs.length();
+  hops += 1;
+}
+console.log(sum, product, low, high, at);

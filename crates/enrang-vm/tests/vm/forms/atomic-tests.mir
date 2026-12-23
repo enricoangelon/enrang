@@ -1,9 +1,9 @@
 //! vm: exit 4110
 // The atomic operations that answer: the count of a bit is taken modulo the width.
 fn main() -> int {
-  let _1: u8 temp;
-  let _2: *u8 temp;
-  let _3: u8 temp;
+  let _1: u16 temp;
+  let _2: *u16 temp;
+  let _3: u16 temp;
   let _4: bool temp;
   let _5: int temp;
   let _6: int temp;
@@ -14,7 +14,7 @@ fn main() -> int {
   let _11: int temp;
   let _12: int temp;
   bb0: {
-    _1 = const 255: u8;
+    _1 = const 65535: u16;
     _2 = addr_of _1;
     _4 = intrinsic AtomicIncDecTest<true>(copy _2);
     _5 = cast(bool_to_int, copy _4, int);
@@ -27,7 +27,7 @@ fn main() -> int {
     _7 = cast(bool_to_int, copy _4, int);
     _0 = checked_mul(copy _0, const 2: int);
     _0 = checked_add(copy _0, copy _7);
-    _4 = intrinsic AtomicBitTest<true>(copy _2, const 9: u32);
+    _4 = intrinsic AtomicBitTest<true>(copy _2, const 17: u32);
     _8 = cast(bool_to_int, copy _4, int);
     _0 = checked_mul(copy _0, const 2: int);
     _0 = checked_add(copy _0, copy _8);

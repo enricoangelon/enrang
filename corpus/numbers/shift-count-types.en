@@ -1,0 +1,13 @@
+//! stdout: 1 15 8589934592 16 16140901064495857666 4026531840\n1 128 2
+const x: u64 = 0xF000000000000001;
+console.log(by8(x, 63), by16(x, 60), by32(x, 33), by64(x, 4), byS8(x, 1), bySize(x, 32));
+const small: u8 = 0x81;
+console.log(small >> wide(7), small << wide(7), small << wide(1));
+
+private function by8(x: u64, n: u8): u64 { return x >> n; }
+private function by16(x: u64, n: u16): u64 { return x >> n; }
+private function by32(x: u64, n: u32): u64 { return x << n; }
+private function by64(x: u64, n: i64): u64 { return x << n; }
+private function byS8(x: u64, n: i8): u64 { return x << n; }
+private function bySize(x: u64, n: isize): u64 { return x >> n; }
+private function wide(n: u64): u64 { return n; }

@@ -1,0 +1,3 @@
+console.log(down(1));
+
+private function down(n: i64): i64 { return 1 + down(n + 1); }

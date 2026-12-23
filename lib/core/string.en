@@ -22,7 +22,7 @@ import { Slice, __clampIndex } from "./slice";
   @mustUse public isEmpty(): bool { return this.len == 0; }
 
   @mustUse public const byteAt(i: isize): u8 {
-    if (i < 0 || i >= this.length()) { __indexPanic(i, this.length()); }
+    if (i < 0 || i >= this.length()) { __indexPanic(i.wrap<u64>(), true, this.length()); }
     unsafe { return *this.ptr.add(i); }
   }
 

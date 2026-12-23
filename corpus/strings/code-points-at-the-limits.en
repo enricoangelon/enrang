@@ -1,0 +1,14 @@
+//! stdout: file
+let s = "";
+for (const c of [0x7F as u32, 0x80, 0x7FF, 0x800, 0xD7FF, 0xE000, 0xFFFF, 0x10000, 0x10FFFF]) {
+  const before = s.length();
+  s.pushCodePoint(c);
+  console.log(c.hex(), s.length() - before, s.codePointAt(before) == c, bytes(s.slice(before)));
+}
+console.log(s.length(), s.charCount());
+
+private function bytes(s: &string): string {
+  let out = "";
+  for (let i = 0; i < s.length(); i++) { out += `${s.byteAt(i).hex()}`; }
+  return out;
+}

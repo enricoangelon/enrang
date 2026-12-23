@@ -1,0 +1,6 @@
+console.log(half(4)?, half(3)?);
+
+private function half(n: i32): Result<i32> {
+  if (n % 2 == 1) { return Err(`${n} is odd`); }
+  return Ok(n / 2);
+}

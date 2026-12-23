@@ -1,0 +1,6 @@
+//! stdout: 4294967291
+//! panic: "integer overflow: 4294967290 + 6" at 6:53
+console.log(work(4294967290, 1));
+console.log(work(4294967290, 6));
+
+private function work(a: u32, b: u32): u32 { return a + b; }

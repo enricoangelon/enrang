@@ -1,12 +1,69 @@
-// SPEC 8.4, `fs`: `os/linux_x64/fs`. Signatures; bodies arrive with the target's backend.
+// SPEC 8.4, `fs`: `os/linux_x64/fs`.
+import { __os_write, __readAll, __syscall3 } from "./rt";
+
+private const OPEN: usize = 2;
+private const CLOSE: usize = 3;
+
+// To read, or to write from an empty file, made when there is none; closed in another program.
+private const TO_READ: usize = 0x80000;
+private const TO_WRITE: usize = 0x80241;
+
 public enum IoError {
   NotFound,
   PermissionDenied,
   Other { code: i32 },
 }
 
-public function readFile(const p: &string): Result<string, IoError> { unreachable(); }
+/// The error of a call that answered `r`, a system error `e` as `-e`.
+private function failed(r: isize): IoError {
+  const code = (-r) as i32;
+  return code == 2
+    ? IoError.NotFound
+    : code == 13 || code == 1 ? IoError.PermissionDenied : IoError.Other { code };
+}
 
+// A path that holds a zero byte (`EINVAL`), one too long for the system (`ENAMETOOLONG`), and bytes that are no text
+// (`EILSEQ`).
+private const NO_PATH: isize = -22;
+private const TOO_LONG: isize = -36;
+private const NOT_TEXT: i32 = 84;
+
+private const PATH_BYTES: usize = 4096;
+
+private unsafe function __open(const path: &string, flags: usize): isize {
+  if (path.includes("\0")) { return NO_PATH; }
+  if (path.len >= PATH_BYTES) { return TOO_LONG; }
+  // The system wants a zero after the path.
+  let text: u8[4096] = [0; 4096];
+  mem.copy(text.asPtr(), path.ptr, path.len);
+  return __syscall3(OPEN, text.asPtr() as usize, flags, 0o666);
+}
+
+private unsafe function __close(fd: i32): void { __syscall3(CLOSE, fd as usize, 0, 0); }
+
+/// The text of the file at `p`, which must be UTF-8.
+public function readFile(const p: &string): Result<string, IoError> {
+  unsafe {
+    const opened = __open(p, TO_READ);
+    if (opened < 0) { return Err(failed(opened)); }
+    const fd = opened as i32;
+    let bytes: u8[] = [];
+    const r = __readAll(fd, &bytes);
+    __close(fd);
+    if (r < 0) { return Err(failed(r)); }
+    const text = string.fromUtf8(bytes);
+    if (text == null) { return Err(IoError.Other { code: NOT_TEXT }); }
+    return Ok(text);
+  }
+}
+
+/// Makes `s` the whole text of the file at `p`, which is created when there is none.
 public function writeFile(const p: &string, const s: &string): Result<void, IoError> {
-  unreachable();
+  unsafe {
+    const fd = __open(p, TO_WRITE);
+    if (fd < 0) { return Err(failed(fd)); }
+    const r = __os_write(fd as i32, s.ptr, s.len);
+    __close(fd as i32);
+    if (r < 0) { return Err(failed(r)); }
+  }
 }

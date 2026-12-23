@@ -36,6 +36,7 @@ fn page_cases() -> Vec<GoldenCase> {
         ("EN0001", "source is not valid UTF-8"),
         ("EN0101", "missing `;`"),
         ("EN0201", "`===` or `!==`: use `==` and `!=`"),
+        ("EN0901", "instruction above the target CPU level"),
         ("EN0909", "unknown or rejected `--cpu`"),
         ("EN1001", "async functions"),
         ("EN1041", "`--multiboot`, `--coverage`"),
@@ -69,10 +70,6 @@ fn title_cases() -> Vec<GoldenCase> {
             "EN0824",
             "allocation reachable from an interrupt handler, panic handler or the allocator",
         ),
-        ("EN0901", "instruction above the target CPU level"),
-        ("EN0902", "unknown mnemonic"),
-        ("EN0903", "invalid operands"),
-        ("EN0910", "atomic operation or `Atomic64` above the level"),
         ("EN1210", "reload refused: migration impossible, with path"),
         ("EN1211", "`@devMigrate` hook called from code"),
         ("EN1212", "stale migration hook"),
@@ -86,8 +83,6 @@ fn title_cases() -> Vec<GoldenCase> {
             "EN1217",
             "migration hook reaches user `unsafe`, an `unsafe let` or a host call",
         ),
-        ("EN1306", "output path not writable"),
-        ("T0008", "native watchdog timeout"),
     ];
     rows.iter()
         .map(|(code, title)| {
@@ -301,16 +296,6 @@ fn command_table_cases() -> Vec<GoldenCase> {
             "alias/with_arguments/start_help",
             &["start", "--help"],
             "error[EN1302]: `start` is not an `enrang` command",
-        ),
-        (
-            "later/with_arguments/build_file",
-            &["build", "main.en"],
-            "error: `enrang build` arrives with milestone M5",
-        ),
-        (
-            "later/with_arguments/build_help",
-            &["build", "--help"],
-            "error: `enrang build` arrives with milestone M5",
         ),
         (
             "later/with_arguments/dev_file",

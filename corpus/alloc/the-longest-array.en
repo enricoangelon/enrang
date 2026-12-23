@@ -1,0 +1,4 @@
+//! panic: "out of memory" at 3:12
+// As many bytes as a length can say, which the heap refuses by itself.
+const xs = i64[].withCapacity(isize.MAX / 8);
+console.log(xs.capacity());

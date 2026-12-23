@@ -1,7 +1,0 @@
-$ enrang explain EN1306
-[exit 0]
-[stdout]
-EN1306: output path not writable
-
-No explain page yet: it arrives with milestone M5, and this is milestone M4.
-[stderr]

@@ -66,17 +66,25 @@ fn check_static(sema: &mut Sema, def: DefId, u: &enrang_syntax::ast::UnsafeLet, 
         return;
     }
     let at = tcx.def(def).attrs.at.is_some();
+    if let Some(value) = u.value.as_ref().filter(|_| at) {
+        let diag = Diagnostic::new(
+            Code::EN0806,
+            "an `@at` static can't have a first value".to_owned(),
+            value.span,
+            "nothing would write it: that address is outside the program",
+        );
+        let help = Help::text("write it in the code that runs first");
+        sema.emit(diag.with_help(help));
+        return;
+    }
     let refused = if tcx.kind(ty) == TyKind::Void {
         Some(Refused::Void)
     } else {
         held(tcx, ty, &mut BTreeSet::new()).or_else(|| {
-            if u.value.is_none() {
-                not_zeroable(tcx, ty, &mut BTreeSet::new())
-            } else if at {
-                extendable_inline(tcx, ty)
-            } else {
-                None
+            if u.value.is_some() {
+                return None;
             }
+            not_zeroable(tcx, ty, &mut BTreeSet::new())
         })
     };
     let Some(refused) = refused else { return };
@@ -101,8 +109,10 @@ fn check_static(sema: &mut Sema, def: DefId, u: &enrang_syntax::ast::UnsafeLet, 
             if class.modifier != ClassModifier::Final {
                 let vis = tcx.def(tcx.adt(adt).def).vis.word();
                 helps.push(format!("write `{vis} final class {name}`"));
-                helps.push(format!("or give it a value: `= new {name} {{}}`"));
-            } else {
+                if !at {
+                    helps.push(format!("or give it a value: `= new {name} {{}}`"));
+                }
+            } else if !at {
                 helps.push(format!("give it a value: `= new {name} {{}}`"));
             }
             format!(
@@ -110,7 +120,9 @@ fn check_static(sema: &mut Sema, def: DefId, u: &enrang_syntax::ast::UnsafeLet, 
             )
         }
         Refused::NotZeroable(t) => {
-            helps.push("give it a value".to_owned());
+            if !at {
+                helps.push("give it a value".to_owned());
+            }
             format!("`{}` has no all-zero value", tcx.ty_string(t))
         }
     };
@@ -171,17 +183,5 @@ fn not_zeroable(tcx: &Tcx, ty: Ty, visiting: &mut BTreeSet<AdtId>) -> Option<Ref
             None => Some(Refused::NotZeroable(ty)),
         },
         _ => Some(Refused::NotZeroable(ty)),
-    }
-}
-
-/// A class carrying a hidden pointer that `ty` holds inline.
-fn extendable_inline(tcx: &Tcx, ty: Ty) -> Option<Refused> {
-    match tcx.kind(ty) {
-        TyKind::Adt(adt, _) => match tcx.adt(adt).as_class() {
-            Some(class) if class.hidden_table => Some(Refused::Extendable(adt)),
-            _ => None,
-        },
-        TyKind::Fixed(inner, _) => extendable_inline(tcx, inner),
-        _ => None,
     }
 }

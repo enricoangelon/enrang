@@ -1,0 +1,8 @@
+function untested(n: &(Node | null)): i32 {
+  return get(n); //~ EN0401
+}
+let a: Node | null = new Node(3);
+console.log(untested(&a));
+
+private function get(n: &Node): i32 { return n.v; }
+private class Node { public constructor(public v: i32) {} }

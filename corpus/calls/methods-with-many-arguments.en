@@ -1,0 +1,39 @@
+//! stdout: Machine { a: 1, p: 0.5, b: 2, q: 1.5, c: 3, d: 4, e: 5, f: 6, on: true }\n23.5\n-48 21 0
+const m = new Machine(1, 0.5, 2, 1.5, 3, 4, 5, 6, true);
+console.log(m);
+console.log(m.weigh(1, 2, 3, 4, 5, 6, 0.25, 7));
+let n = m.clone();
+n.shift(1, 2, 3, 4, 5, 6, 7);
+console.log(n.total(), m.total(), Machine.zero().total());
+
+private final class Machine {
+  public constructor(
+    private a: i64,
+    private p: f64,
+    private b: i64,
+    private q: f64,
+    private c: i64,
+    private d: i64,
+    private e: i64,
+    private f: i64,
+    private on: bool,
+  ) {}
+  public static zero(): Machine { return new Machine(0, 0.0, 0, 0.0, 0, 0, 0, 0, false); }
+  public weigh(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, x: f64, g: i64): f64 {
+    const whole = a * this.a + b * this.b + c * this.c + d * this.d + e * this.e + f * this.f + g;
+    return whole as f64 * x + this.p - this.q;
+  }
+  public shift(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64): void {
+    this.a += g;
+    this.b += f;
+    this.c += e;
+    this.d += d;
+    this.e += c;
+    this.f += b * a;
+    this.on = !this.on;
+  }
+  public total(): i64 {
+    const sum = this.a + this.b + this.c + this.d + this.e + this.f;
+    return this.on ? sum : -sum;
+  }
+}

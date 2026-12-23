@@ -137,7 +137,7 @@ pub fn register(h: &mut Harness) {
         for heading in ["Failing:", "Fixed:", "From TypeScript:"] {
             assert!(page.contains(heading), "{heading}");
         }
-        let title = inproc(&["explain", "EN0901"]).stdout;
+        let title = inproc(&["explain", "EN0809"]).stdout;
         for heading in ["Failing:", "Fixed:", "From TypeScript:"] {
             assert!(!title.contains(heading), "{heading}");
         }
@@ -145,12 +145,10 @@ pub fn register(h: &mut Harness) {
     h.case("explain/the milestone named is the row's own", || {
         let rows: &[(&str, &str)] = &[
             ("EN1211", "M6"),
-            ("EN1306", "M5"),
-            ("EN0901", "M5"),
             ("EN1210", "M6"),
             ("EN1212", "M6"),
             ("EN0809", "M9"),
-            ("T0008", "M5"),
+            ("EN0811", "M9"),
         ];
         for (code, milestone) in rows {
             let text = inproc(&["explain", code]).stdout;

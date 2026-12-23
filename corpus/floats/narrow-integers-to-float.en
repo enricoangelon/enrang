@@ -1,0 +1,11 @@
+//! stdout: file
+// What the register holds above a narrow integer must not reach the float.
+const a: u8 = 200;
+const b: i8 = -100;
+const c: u16 = 65535;
+const d: i16 = -32768;
+const e: u32 = 4294967295;
+console.log(a.wrappingAdd(100) as f64, b.wrappingSub(100) as f32, c.wrappingAdd(2) as f32);
+console.log(d.wrappingSub(1) as f64, e as f64, e as f32, e.wrappingAdd(2) as f64, (e >> 1) as f32);
+console.log((a as f32) / 3.0, (b as f64) / 3.0, i32.MIN as f32, i32.MAX as f32, i32.MAX as f64);
+console.log(true as i32 as f64, (a > 100) as u8 as f32 + 0.5);

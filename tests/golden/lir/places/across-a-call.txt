@@ -1,0 +1,5 @@
+v0: rbx
+v1: word 0 of the frame
+v2: rsi
+v3: r12
+saved: rbx, r12

@@ -1,0 +1,42 @@
+//! stdout: 1195505\n{ most: 7, order: [99, -2, 97, -4, -5, 94, -7, -8], sum: 9 }\n471
+// Each frame owns the array it was given and the one it returns.
+console.log(permute([1, 2, 3, 4], 0));
+const sums = halves([8, 7, 6, 5, 4, 3, 2, 1]);
+console.log(sums);
+console.log(walk(new State { depth: 0, path: [0; 6], tag: 7 }));
+
+private function permute(let xs: i32[4], at: isize): i64 {
+  if (at == 3) { return ((xs[0] * 1000 + xs[1] * 100 + xs[2] * 10 + xs[3]) * xs[0]) as i64; }
+  let total: i64 = 0;
+  for (let i = at; i < 4; i++) {
+    xs.swap(at, i);
+    total = total * 3 % 1000003 + permute(xs, at + 1);
+  }
+  return total;
+}
+
+private function halves(xs: i64[8]): { sum: i64, most: i64, order: i64[8] } {
+  if (xs[0] <= 0) { return { sum: 0, most: 0, order: xs }; }
+  let next = xs;
+  for (const x of &next) { *x -= 3; }
+  const rest = halves(next);
+  let order = rest.order;
+  order[(xs[0] % 8) as isize] += 100;
+  return { sum: rest.sum + xs[0] + xs[7], most: rest.most.max(xs[1]), order };
+}
+
+private function walk(let s: State): i64 {
+  s.path[s.depth] = (s.depth * 3 + 1) as u8;
+  s.tag = s.tag * 2 - 1;
+  if (s.depth == 5) { return s.path.reduce(s.tag, (sum: i64, b) => sum + (*b as i64)); }
+  const here = s.depth;
+  s.depth += 1;
+  const below = walk(s);
+  return below + s.path[here] as i64 + s.path[5] as i64;
+}
+
+private final class State implements Copy {
+  public depth: isize;
+  public path: u8[6];
+  public tag: i64;
+}

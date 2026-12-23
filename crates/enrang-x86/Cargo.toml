@@ -1,0 +1,20 @@
+[package]
+name = "enrang-x86"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+test = false
+
+[dependencies]
+enrang-base = { path = "../enrang-base" }
+enrang-target = { path = "../enrang-target" }
+
+[dev-dependencies]
+enrang-testkit = { path = "../enrang-testkit" }
+
+[[test]]
+name = "x86"
+path = "tests/x86/main.rs"
+harness = false

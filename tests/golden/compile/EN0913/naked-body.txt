@@ -1,0 +1,55 @@
+$ enrang check tests/compile/EN0913/naked-body.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0913]: the body of the `@naked` function `empty` must be one `asm`
+ --> tests/compile/EN0913/naked-body.fail.en:1:32
+  |
+1 | @naked private unsafe function empty(): void {} //~ EN0913 "must be one `asm`"
+  |                                ^^^^^ it has no frame, so nothing else can run in it
+  |
+  = explain: run `enrang explain EN0913`
+
+error[EN0913]: the body of the `@naked` function `plain` must be one `asm`
+ --> tests/compile/EN0913/naked-body.fail.en:2:32
+  |
+2 | @naked private unsafe function plain(x: u32): u32 { return x; } //~ EN0913 "must be one `asm`"
+  |                                ^^^^^ it has no frame, so nothing else can run in it
+  |
+  = explain: run `enrang explain EN0913`
+
+error[EN0913]: the body of the `@naked` function `twice` must be one `asm`
+ --> tests/compile/EN0913/naked-body.fail.en:3:32
+  |
+3 | @naked private unsafe function twice(): void { asm(`nop`); asm(`ret`); } //~ EN0913 "must be one `asm`"
+  |                                ^^^^^ it has no frame, so nothing else can run in it
+  |
+  = explain: run `enrang explain EN0913`
+
+error[EN0913]: the body of the `@naked` function `more` must be one `asm`
+ --> tests/compile/EN0913/naked-body.fail.en:4:32
+  |
+4 | @naked private unsafe function more(): void { console.log(1); asm(`ret`); } //~ EN0913 "must be one `asm`"
+  |                                ^^^^ it has no frame, so nothing else can run in it
+  |
+  = explain: run `enrang explain EN0913`
+
+error[EN0913]: the `asm` of a `@naked` function has no operands
+ --> tests/compile/EN0913/naked-body.fail.en:5:86
+  |
+5 | @naked private unsafe function bound(x: u32): u32 { asm(`mov eax, ecx; ret`, { in: { ecx: x } }); } //~ EN0913 "has no operands"
+  |                                                                                      ^^^ nothing puts a value here: such a function has only its own instructions
+  |
+help: read the arguments from the registers the caller puts them in
+  = explain: run `enrang explain EN0913`
+
+error[EN0913]: the `asm` of a `@naked` function has no operands
+ --> tests/compile/EN0913/naked-body.fail.en:6:71
+  |
+6 | @naked private unsafe function lost(): void { asm(`ret`, { clobbers: ["eax"] }); } //~ EN0913 "has no operands"
+  |                                                                       ^^^^^ nothing puts a value here: such a function has only its own instructions
+  |
+help: read the arguments from the registers the caller puts them in
+  = explain: run `enrang explain EN0913`
+
+error: aborting due to 6 previous errors

@@ -1,0 +1,57 @@
+$ enrang check tests/compile/EN0904/unknown.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0904]: unknown register `eex`
+ --> tests/compile/EN0904/unknown.fail.en:2:12
+  |
+2 |   asm(`mov eex, 1`); //~ EN0904 "unknown register `eex`"
+  |            ^^^ no such register in 64-bit code
+  |
+help: did you mean `eax`?
+  = explain: run `enrang explain EN0904`
+
+error[EN0904]: unknown register `cr1`
+ --> tests/compile/EN0904/unknown.fail.en:3:17
+  |
+3 |   asm(`mov eax, cr1`, { clobbers: ["eax"] }); //~ EN0904
+  |                 ^^^ no such register in 64-bit code
+  |
+help: did you mean `cr0`?
+  = explain: run `enrang explain EN0904`
+
+error[EN0904]: `exc` is no register that an `asm` can bind
+ --> tests/compile/EN0904/unknown.fail.en:4:30
+  |
+4 |   asm(`nop`, { in: { edx: x, exc: x } }); //~ EN0904 "`exc` is no register that an `asm` can bind"
+  |                              ^^^ not a general register, and not an SSE one
+  |
+help: did you mean `ecx`?
+  = explain: run `enrang explain EN0904`
+
+error[EN0904]: `memory` is no register that an `asm` can bind
+ --> tests/compile/EN0904/unknown.fail.en:5:34
+  |
+5 |   asm(`nop`, { clobbers: ["eax", "memory"] }); //~ EN0904 "`memory`"
+  |                                  ^^^^^^^^ not a general register, and not an SSE one
+  |
+help: leave it out: flags and memory always count as changed
+  = explain: run `enrang explain EN0904`
+
+error[EN0904]: `st0` is no register that an `asm` can bind
+ --> tests/compile/EN0904/unknown.fail.en:6:27
+  |
+6 |   asm(`nop`, { clobbers: ["st0"] }); //~ EN0904 "`st0`"
+  |                           ^^^^^ not a general register, and not an SSE one
+  |
+  = explain: run `enrang explain EN0904`
+
+error[EN0904]: `cr0` is no register that an `asm` can bind
+ --> tests/compile/EN0904/unknown.fail.en:7:27
+  |
+7 |   asm(`nop`, { clobbers: ["cr0"] }); //~ EN0904 "`cr0`"
+  |                           ^^^^^ not a general register, and not an SSE one
+  |
+  = explain: run `enrang explain EN0904`
+
+error: aborting due to 6 previous errors

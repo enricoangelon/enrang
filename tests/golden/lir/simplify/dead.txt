@@ -1,0 +1,9 @@
+fn dead(v0) {
+  regs ggggxgg
+b0:
+  v2 = mul.q.i v0, v0 !0
+  v3 = load.q [v0]
+  v5 = call @s0()
+  ret
+site 0: @s0()
+}

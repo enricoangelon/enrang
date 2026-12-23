@@ -113,7 +113,8 @@ pub fn build(
             hi: file.start,
         };
         let d = Diagnostic::new(Code::EN0310, text, start, "nothing in this file runs");
-        let help = "write what the program does at the top level, or in `function main(): void`";
+        let help =
+            "write what the program does at the top level, or in `private function main(): void`";
         session.dcx.emit(d.with_help(Help::text(help)));
     }
     session.dcx.finish_phase().map_err(CheckError::Aborted)?;

@@ -1,0 +1,4 @@
+enrang build a.en => 1
+enrang run a.en => 1
+enrang check a.en => 0
+ls .

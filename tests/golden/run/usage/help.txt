@@ -1,15 +1,25 @@
 $ enrang run --help
 [exit 0]
 [stdout]
-Run a program in the VM, with `--vm`; M5 runs it natively.
+Build a program and run it, or run it in the VM with `--vm`.
 
-Usage: enrang run --vm [file] [flags] [-- args]
+Usage: enrang run [file] [flags] [-- args]
 
 With no file, `run` takes the entry of `enrang.json` in this directory. What follows `--`
-goes to the program. It reaches its standard streams and nothing else, but for what
-the flags below grant.
+goes to the program, which reaches what any program of yours does.
 
 Flags:
+  --trace=<how much>       What a panic tells of the stack: full, fn for names alone, or none
+  --opt=<level>            0 or 1, which is the usual one
+  --regalloc=<how>         linear, or none and chaos:<seed>, which test the compiler
+  --target=<target>        x86_64-linux; `enrang targets` lists what is to come
+  --cpu=<level>            A CPU level or an alias
+  --float=<strategy>       soft, sse2 or x87
+  --color=<when>           auto, always or never
+  --error-format=<format>  human or json, for what compiling reports
+  -h, --help               Print this help
+
+In the VM, with `--vm`, it reaches its standard streams and what these flags grant:
   --vm                     Run in the VM, which checks every memory access
   --allow-read[=<paths>]   Let the program read these paths, or all
   --allow-write[=<paths>]  Let it write these paths, or all
@@ -28,22 +38,29 @@ Flags:
   --fuel=<n>               Stop after this many MIR statements
   --max-memory=<size>      The memory it may use, 1G unless given
   --max-stack=<size>       The stack it may use, 8M unless given
-  --color=<when>           auto, always or never
-  --error-format=<format>  human or json, for what compiling reports
-  -h, --help               Print this help
 [stderr]
 $ enrang run -h
 [exit 0]
 [stdout]
-Run a program in the VM, with `--vm`; M5 runs it natively.
+Build a program and run it, or run it in the VM with `--vm`.
 
-Usage: enrang run --vm [file] [flags] [-- args]
+Usage: enrang run [file] [flags] [-- args]
 
 With no file, `run` takes the entry of `enrang.json` in this directory. What follows `--`
-goes to the program. It reaches its standard streams and nothing else, but for what
-the flags below grant.
+goes to the program, which reaches what any program of yours does.
 
 Flags:
+  --trace=<how much>       What a panic tells of the stack: full, fn for names alone, or none
+  --opt=<level>            0 or 1, which is the usual one
+  --regalloc=<how>         linear, or none and chaos:<seed>, which test the compiler
+  --target=<target>        x86_64-linux; `enrang targets` lists what is to come
+  --cpu=<level>            A CPU level or an alias
+  --float=<strategy>       soft, sse2 or x87
+  --color=<when>           auto, always or never
+  --error-format=<format>  human or json, for what compiling reports
+  -h, --help               Print this help
+
+In the VM, with `--vm`, it reaches its standard streams and what these flags grant:
   --vm                     Run in the VM, which checks every memory access
   --allow-read[=<paths>]   Let the program read these paths, or all
   --allow-write[=<paths>]  Let it write these paths, or all
@@ -62,20 +79,17 @@ Flags:
   --fuel=<n>               Stop after this many MIR statements
   --max-memory=<size>      The memory it may use, 1G unless given
   --max-stack=<size>       The stack it may use, 8M unless given
-  --color=<when>           auto, always or never
-  --error-format=<format>  human or json, for what compiling reports
-  -h, --help               Print this help
 [stderr]
 $ enrang test --help
 [exit 0]
 [stdout]
-Run tests in the VM; M5 runs them natively too.
+Run tests in the VM, or natively for a `--target`.
 
 Usage: enrang test [paths] [flags]
 
 A path is a `.test.en` file, a module that has one, or a directory; with none, the
-whole project is searched. Each test runs alone, and reaches nothing outside it but
-what its `allow` or the flags below grant.
+whole project is searched. Each test runs alone. In the VM it reaches nothing outside
+it but what its `allow` or the flags below grant.
 
 Flags:
   -t <pattern>             Run the tests whose ID holds this text, `*` standing for any other
@@ -88,10 +102,14 @@ Flags:
   --fuel=<n>               The MIR statements a test may run, 200000000 unless it says
   --allow-read[=<paths>]   Let tests read these paths, or all
   --allow-write[=<paths>]  Let tests write these paths, or all
-  --layout=<layout>        vm64 or vm32
+  --matrix                 Run the tests in every way this machine has, in the VM and natively
+  --layout=<layout>        vm64 or vm32, of the VM
   --oracle                 Check every use of a reference against its borrow
   --jobs=<n>               Threads to use, one for each core unless given
   --shuffle=<seed>         Run the tests in another order
+  --target=<target>        Run them as programs for this target; `enrang targets` lists them
+  --cpu=<level>            The same, for a CPU level or an alias
+  --float=<strategy>       The same, for soft, sse2 or x87
   --color=<when>           auto, always or never
   --error-format=<format>  human or json, for what compiling reports
   -h, --help               Print this help
@@ -99,13 +117,13 @@ Flags:
 $ enrang test -h
 [exit 0]
 [stdout]
-Run tests in the VM; M5 runs them natively too.
+Run tests in the VM, or natively for a `--target`.
 
 Usage: enrang test [paths] [flags]
 
 A path is a `.test.en` file, a module that has one, or a directory; with none, the
-whole project is searched. Each test runs alone, and reaches nothing outside it but
-what its `allow` or the flags below grant.
+whole project is searched. Each test runs alone. In the VM it reaches nothing outside
+it but what its `allow` or the flags below grant.
 
 Flags:
   -t <pattern>             Run the tests whose ID holds this text, `*` standing for any other
@@ -118,10 +136,14 @@ Flags:
   --fuel=<n>               The MIR statements a test may run, 200000000 unless it says
   --allow-read[=<paths>]   Let tests read these paths, or all
   --allow-write[=<paths>]  Let tests write these paths, or all
-  --layout=<layout>        vm64 or vm32
+  --matrix                 Run the tests in every way this machine has, in the VM and natively
+  --layout=<layout>        vm64 or vm32, of the VM
   --oracle                 Check every use of a reference against its borrow
   --jobs=<n>               Threads to use, one for each core unless given
   --shuffle=<seed>         Run the tests in another order
+  --target=<target>        Run them as programs for this target; `enrang targets` lists them
+  --cpu=<level>            The same, for a CPU level or an alias
+  --float=<strategy>       The same, for soft, sse2 or x87
   --color=<when>           auto, always or never
   --error-format=<format>  human or json, for what compiling reports
   -h, --help               Print this help

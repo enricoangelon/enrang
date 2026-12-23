@@ -1,0 +1,10 @@
+7f 1 true 7f
+80 2 true c280
+7ff 2 true dfbf
+800 3 true e0a080
+d7ff 3 true ed9fbf
+e000 3 true ee8080
+ffff 3 true efbfbf
+10000 4 true f0908080
+10ffff 4 true f48fbfbf
+25 9

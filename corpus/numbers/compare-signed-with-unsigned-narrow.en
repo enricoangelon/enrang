@@ -1,0 +1,46 @@
+//! stdout: file
+// Two integer types compare by their true values.
+{
+  const left: i8[] = [-128, -1, 127];
+  const right: u8[] = [0, 128, 255];
+  for (const a of &left) {
+    for (const b of &right) { i8WithU8(*a, *b); }
+  }
+}
+{
+  const left: i8[] = [-128, -1, 127];
+  const right: u16[] = [128, 32768, 65535];
+  for (const a of &left) {
+    for (const b of &right) { i8WithU16(*a, *b); }
+  }
+}
+{
+  const left: u8[] = [0, 128, 255];
+  const right: i16[] = [-32768, -1, 128];
+  for (const a of &left) {
+    for (const b of &right) { u8WithI16(*a, *b); }
+  }
+}
+{
+  const left: i16[] = [-32768, -1, 128];
+  const right: u16[] = [128, 32768, 65535];
+  for (const a of &left) {
+    for (const b of &right) { i16WithU16(*a, *b); }
+  }
+}
+
+private function i8WithU8(a: i8, b: u8): void {
+  console.log(a, b, a < b, a <= b, a > b, a >= b, a == b, a != b);
+}
+
+private function i8WithU16(a: i8, b: u16): void {
+  console.log(a, b, a < b, a <= b, a > b, a >= b, a == b, a != b);
+}
+
+private function u8WithI16(a: u8, b: i16): void {
+  console.log(a, b, a < b, a <= b, a > b, a >= b, a == b, a != b);
+}
+
+private function i16WithU16(a: i16, b: u16): void {
+  console.log(a, b, a < b, a <= b, a > b, a >= b, a == b, a != b);
+}

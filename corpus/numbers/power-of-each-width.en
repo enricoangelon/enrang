@@ -1,0 +1,12 @@
+//! stdout: file
+const a: i8 = -2;
+const b: u8 = 3;
+const c: i16 = -3;
+const d: u16 = 2;
+const e: i32 = 7;
+const f: u32 = 15;
+const g: i64 = -7;
+const h: u64 = 3;
+console.log(a.pow(7), b.pow(5), c.pow(9), d.pow(15), e.pow(11), f.pow(8), g.pow(22), h.pow(40));
+console.log(a.pow(0), a.pow(1), h.pow(0), g.pow(1));
+console.log(d.isPowerOfTwo(), h.isPowerOfTwo(), a.isPowerOfTwo(), i8.MIN.isPowerOfTwo());

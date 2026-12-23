@@ -1,0 +1,33 @@
+//! stdout: b 8 b/2 2\nb 111 b/100 3\ndb 114 db/100 104\ndb 12000 db/7000 8\n89299
+// Five classes deep: overridden, inherited, `super` and abstract methods through base references.
+const e = new E(1);
+const all: Box<A>[] = [new Box(new B(2)), new Box(new C(3)), new Box(new D(4)), new Box(e)];
+for (const a of &all) { console.log(a.name(), a.weight(1, 2, 3), a.both(), a.fixed()); }
+let sum: i64 = 0;
+for (const a of &all) { sum += through(a, 10); }
+console.log(sum);
+
+private abstract class A {
+  public constructor(protected n: i64) {}
+  public abstract name(): string;
+  public weight(x: i64, y: i64, z: i64): i64 { return this.n * x + y * z; }
+  public both(): string { return `${this.name()}/${this.weight(1, 0, 0)}`; }
+  public fixed(): i64 { return this.n; }
+}
+private class B extends A {
+  public override name(): string { return "b"; }
+}
+private class C extends B {
+  public extra: i64 = 100;
+  public override weight(x: i64, y: i64, z: i64): i64 { return super.weight(z, y, x) + this.extra; }
+}
+private class D extends C {
+  public override name(): string { return `d${super.name()}`; }
+  public override fixed(): i64 { return this.extra + super.fixed(); }
+}
+private final class E extends D {
+  public override extra: i64 = 7;
+  public override weight(x: i64, y: i64, z: i64): i64 { return super.weight(x, y, z) * 1000; }
+}
+
+private function through(a: &A, k: i64): i64 { return a.weight(k, a.fixed(), 1); }

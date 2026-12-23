@@ -1,0 +1,17 @@
+$ enrang check tests/compile/EN0302/boolean.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0302]: cannot find type `boolean` in this scope
+ --> tests/compile/EN0302/boolean.fail.en:3:36
+  |
+3 | private function done(tries: int): boolean { return tries == 3; } //~ EN0302
+  |                                    ^^^^^^^ not found
+  |
+help: the type of `true` and `false` is `bool`
+  |
+3 | private function done(tries: int): bool { return tries == 3; } //~ EN0302
+  |                                    ~~~~
+  = explain: run `enrang explain EN0302`
+
+error: aborting due to 1 previous error

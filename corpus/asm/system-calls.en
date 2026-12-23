@@ -1,0 +1,20 @@
+//! cells: lx64
+//! stdout: before\nfrom asm\nwrote 9\n-9
+console.log("before");
+const text = "from asm\n";
+unsafe {
+  const wrote = call(1, 1, text.asPtr() as usize, text.length() as usize);
+  console.log("wrote", wrote);
+  // No file has this number.
+  console.log(call(1, 999, 0, 0));
+}
+
+private unsafe function call(n: usize, a: usize, b: usize, c: usize): isize {
+  let r: isize;
+  asm(`syscall`, {
+    in: { rax: n, rdi: a, rsi: b, rdx: c },
+    out: { rax: r },
+    clobbers: ["rcx", "r11"],
+  });
+  return r;
+}

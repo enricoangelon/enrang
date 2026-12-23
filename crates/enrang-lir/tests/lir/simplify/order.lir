@@ -1,0 +1,19 @@
+; What a block goes to follows it, and what stops the program comes last.
+fn order(v0) {
+  regs g
+b0:
+  br.e.q v0, 0 ? b1 : b2
+b1:
+  call @s0()
+  trap
+b2:
+  v0 = sub.q v0, 1
+  br.g.q v0, 10 ? b3 : b4
+b3:
+  call @s1()
+  jmp b2
+b4:
+  br.e.q v0, 1 ? b5 : b2
+b5:
+  ret v0
+}

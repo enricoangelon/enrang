@@ -1,0 +1,6 @@
+//! stdout: [2, 4]
+//! panic: "division by zero" at 6:25
+// The place is the arrow's own, though the library calls it.
+const xs: i32[] = [4, 2, 0, 1];
+console.log(xs.slice(0, 2).map(x => 8 / x));
+console.log(xs.map(x => 8 / x));

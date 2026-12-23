@@ -1,0 +1,16 @@
+//! stdout: NaN NaN NaN NaN 5 5\n-0 -0 0 0\n-9 7.25 16.25\n-3.5 2 3.5 -1 NaN NaN Infinity
+const zero = 0.0;
+const nan = zero / zero;
+const top = 1.0 / zero;
+console.log(1.0.min(nan), nan.min(1.0), 1.0.max(nan), nan.max(-top), top.min(5.0), (-top).max(5.0));
+console.log((-zero).min(zero), zero.min(-zero), (-zero).max(zero), zero.max(-zero));
+const values = [2.5, -1.5, 7.25, -9.0, 0.5];
+let low = top;
+let high = -top;
+for (const v of &values) {
+  low = low.min(*v);
+  high = high.max(*v);
+}
+console.log(low, high, high - low);
+const a: f32 = -3.5;
+console.log(a.min(2.0), a.max(2.0), a.abs(), a.sign(), nan.sign(), nan.abs(), (-top).abs());

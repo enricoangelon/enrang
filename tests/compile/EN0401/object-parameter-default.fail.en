@@ -1,0 +1,12 @@
+// A by-value parameter of an object type or an interface has the type of each call's
+// argument, so no one value can be its default.
+function sum(p: { x: i32, y: i32 } = { x: 1, y: 2 }): i32 { return p.x + p.y; } //~ EN0401
+function say(s: Speaker = new Dog()): void { console.log(s.name()); } //~ EN0401
+console.log(sum({ x: 3, y: 4 }));
+say(new Dog());
+
+private interface Speaker { name(): string; }
+private class Dog implements Speaker {
+  public constructor() {}
+  public name(): string { return "dog"; }
+}

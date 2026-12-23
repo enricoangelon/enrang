@@ -1,0 +1,105 @@
+//! stdout: 42\n-6\n-36\n32\n152\n338\n72\n-288\n-756\n-166\n560\n1436\n396
+console.log(f0());
+console.log(f1(-3));
+console.log(f2(-3, 10));
+console.log(f3(-3, 10, 17));
+console.log(f4(-3, 10, 17, -24));
+console.log(f5(-3, 10, 17, -24, 31));
+console.log(f6(-3, 10, 17, -24, 31, 38));
+console.log(f7(-3, 10, 17, -24, 31, 38, -45));
+console.log(f8(-3, 10, 17, -24, 31, 38, -45, 52));
+console.log(f9(-3, 10, 17, -24, 31, 38, -45, 52, 59));
+console.log(f10(-3, 10, 17, -24, 31, 38, -45, 52, 59, -66));
+console.log(f11(-3, 10, 17, -24, 31, 38, -45, 52, 59, -66, 73));
+console.log(f12(-3, 10, 17, -24, 31, 38, -45, 52, 59, -66, 73, 80));
+
+private function f0(): i64 { return 42; }
+private function f1(a: i64): i64 { return 0 + a * 2; }
+private function f2(a: i64, b: i64): i64 { return 0 + a * 2 - b * 3; }
+private function f3(a: i64, b: i64, c: i64): i64 { return 0 + a * 2 - b * 3 + c * 4; }
+private function f4(a: i64, b: i64, c: i64, d: i64): i64 {
+  return 0 + a * 2 - b * 3 + c * 4 - d * 5;
+}
+private function f5(a: i64, b: i64, c: i64, d: i64, e: i64): i64 {
+  return 0 + a * 2 - b * 3 + c * 4 - d * 5 + e * 6;
+}
+private function f6(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64): i64 {
+  return 0 + a * 2 - b * 3 + c * 4 - d * 5 + e * 6 - f * 7;
+}
+private function f7(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64): i64 {
+  return 0 + a * 2 - b * 3 + c * 4 - d * 5 + e * 6 - f * 7 + g * 8;
+}
+private function f8(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64): i64 {
+  return 0 + a * 2 - b * 3 + c * 4 - d * 5 + e * 6 - f * 7 + g * 8 - h * 9;
+}
+private function f9(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64, i: i64): i64 {
+  return 0 + a * 2 - b * 3 + c * 4 - d * 5 + e * 6 - f * 7 + g * 8 - h * 9 + i * 10;
+}
+private function f10(
+  a: i64,
+  b: i64,
+  c: i64,
+  d: i64,
+  e: i64,
+  f: i64,
+  g: i64,
+  h: i64,
+  i: i64,
+  j: i64,
+): i64 {
+  return 0 + a * 2 - b * 3 + c * 4 - d * 5 + e * 6 - f * 7 + g * 8 - h * 9 + i * 10 - j * 11;
+}
+private function f11(
+  a: i64,
+  b: i64,
+  c: i64,
+  d: i64,
+  e: i64,
+  f: i64,
+  g: i64,
+  h: i64,
+  i: i64,
+  j: i64,
+  k: i64,
+): i64 {
+  return 0 +
+    a * 2 -
+    b * 3 +
+    c * 4 -
+    d * 5 +
+    e * 6 -
+    f * 7 +
+    g * 8 -
+    h * 9 +
+    i * 10 -
+    j * 11 +
+    k * 12;
+}
+private function f12(
+  a: i64,
+  b: i64,
+  c: i64,
+  d: i64,
+  e: i64,
+  f: i64,
+  g: i64,
+  h: i64,
+  i: i64,
+  j: i64,
+  k: i64,
+  l: i64,
+): i64 {
+  return 0 +
+    a * 2 -
+    b * 3 +
+    c * 4 -
+    d * 5 +
+    e * 6 -
+    f * 7 +
+    g * 8 -
+    h * 9 +
+    i * 10 -
+    j * 11 +
+    k * 12 -
+    l * 13;
+}

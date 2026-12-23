@@ -1,0 +1,39 @@
+//! stdout: file
+// A guard that fails goes on to the later arms, with the subject's tag already known.
+const shapes: Shape[] = [
+  Shape.Circle { r: 1 },
+  Shape.Circle { r: 50 },
+  Shape.Circle { r: -3 },
+  Shape.Rect { w: 2, h: 2 },
+  Shape.Rect { w: 2, h: 9 },
+  Shape.Rect { w: 0, h: 9 },
+  Shape.Empty,
+];
+for (const s of &shapes) { console.log(name(s, 10), name(s, 0)); }
+console.log(kind(5, true), kind(5, false), kind(50, true), kind(-1, false));
+
+private enum Shape {
+  Circle { r: i64 },
+  Rect { w: i64, h: i64 },
+  Empty,
+}
+
+private function name(s: &Shape, limit: i64): string {
+  return match (s) {
+    Shape.Circle if s.r > limit => `big ${s.r}`,
+    Shape.Rect if s.w == s.h => `square ${s.w}`,
+    Shape.Circle if s.r < 0 => "inside out",
+    Shape.Rect if s.w * s.h > limit => `wide ${s.w * s.h}`,
+    Shape.Circle => `circle ${s.r}`,
+    Shape.Rect, Shape.Empty => "rest",
+  };
+}
+
+private function kind(n: i32, on: bool): string {
+  return match (n) {
+    0..10 if on => "low on",
+    5 => "five",
+    0..100 if !on => "off",
+    default => on ? "other on" : "other off",
+  };
+}

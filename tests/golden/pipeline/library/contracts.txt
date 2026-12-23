@@ -35,6 +35,7 @@ module "alloc/heap"
 @unsafe fn FreeListHeap::addRegion(const _1: &FreeListHeap, _2: usize, _3: usize) -> void perms(read) sources() moves(0, 0) result none;
 @unsafe fn FreeListHeap::alloc(const _1: &FreeListHeap, _2: usize, _3: usize) -> *u8 perms(read) sources() moves(0, 0) result none;
 @unsafe fn FreeListHeap::dealloc(const _1: &FreeListHeap, _2: *u8, _3: usize, _4: usize) -> void perms(read) sources() moves(0, 0, 0) result none;
+@private @unsafe fn __allocGrowing(_1: *FreeListHeap, _2: usize, _3: usize, _4: unsafe fn(usize) => *u8) -> *u8 perms() sources() moves(0, 0, 0, 0) result none;
 @private @unsafe fn __free(_1: usize, _2: usize, _3: usize) -> void perms() sources() moves(0, 0, 0) result none;
 @private @unsafe fn __regrow<T>(_1: *T, _2: usize, _3: usize, _4: usize) -> *T perms() sources() moves(0, 0, 0, 0) result none;
 @private fn __roundUp(_1: usize, _2: usize) -> usize perms() sources() moves(0, 0) result none;
@@ -77,8 +78,13 @@ fn Atomic64::#ctor(_1: &Atomic64, _2: u64) -> void perms(write) sources() moves(
 fn Atomic64::fmt(_1: &Atomic64, let _2: &Formatter) -> void perms(read, write) sources() result none;
 
 module "core/cpu"
-fn levelOf() -> &string perms() sources() result writable;
-fn vendor() -> &string perms() sources() result writable;
+@private fn __bits() -> u32 perms() sources() result none;
+@lang("cpu_has") @private fn __cpuHas(_1: u32) -> bool perms() sources() moves(0) result none;
+@private @unsafe @requires("cpuid") fn __cpuid(_1: u32) -> Leaf perms() sources() moves(0) result none;
+@private @unsafe fn __extended(_1: u32) -> Leaf perms() sources() moves(0) result none;
+@private fn __moved(_1: u32, _2: &Slice<[u32, u32]>) -> u32 perms(read) sources() moves(0) result none;
+fn levelOf() -> readonly &string perms() sources() result readonly(declared);
+fn vendor() -> readonly &string perms() sources() result readonly(declared);
 
 module "core/dragon4"
 fn Big::bits(_1: &Big) -> int perms(read) sources() result none;
@@ -206,6 +212,7 @@ module "core/math"
 @private fn __log(_1: f64) -> f64 perms() sources() moves(0) result none;
 @private fn __log2(_1: f64) -> f64 perms() sources() moves(0) result none;
 @private fn __pow(_1: f64, _2: f64) -> f64 perms() sources() moves(0, 0) result none;
+@lang("remf64") @private fn __remf64(_1: f64, _2: f64) -> f64 perms() sources() moves(0, 0) result none;
 @private fn __sin(_1: f64) -> f64 perms() sources() moves(0) result none;
 @private fn __sqrt(_1: f64) -> f64 perms() sources() moves(0) result none;
 @private fn __tan(_1: f64) -> f64 perms() sources() moves(0) result none;
@@ -218,6 +225,7 @@ module "core/math"
 @private fn high(_1: f64) -> f64 perms() sources() moves(0) result none;
 @private fn logRest(_1: f64) -> f64 perms() sources() moves(0) result none;
 @private fn negative(_1: f64) -> bool perms() sources() moves(0) result none;
+@private fn parts(_1: u64) -> [u64, int] perms() sources() moves(0) result none;
 @private fn power(_1: f64, _2: f64) -> f64 perms() sources() moves(0, 0) result none;
 @private fn reduced(_1: f64) -> Angle perms() sources() moves(0) result none;
 @private fn scaled(_1: f64, _2: int) -> f64 perms() sources() moves(0, 0) result none;
@@ -237,12 +245,23 @@ move fn #extend0<T>::orElse(_1: &(T | null), _2: () => T) -> T perms(own) source
 fn #extend0<T>::take(let _1: &(T | null)) -> T | null perms(write) sources() result none;
 
 module "core/panic"
+fn Found::fmt(_1: &Found, let _2: &Formatter) -> void perms(read, write) sources() result none;
 static fn PanicBuf::begin() -> PanicBuf perms() sources() result none;
 fn PanicBuf::end(let _1: &PanicBuf) -> never perms(write) sources() result none;
 fn PanicBuf::formatter(let _1: &PanicBuf) -> Formatter perms(write) sources() result none;
 @lang("abstract_called") @private fn __abstractCalled(const _1: &string) -> never perms(read) sources() result none;
-@private fn __indexPanic(_1: isize, _2: isize) -> never perms() sources() moves(0, 0) result none;
+@lang("panic_cast") @private fn __castPanic(_1: u64, _2: bool, _3: &string) -> never perms(read) sources() moves(0, 0) result none;
+@lang("panic_cast_f32") @private fn __castPanicF32(_1: f32, _2: &string) -> never perms(read) sources() moves(0) result none;
+@lang("panic_cast_f64") @private fn __castPanicF64(_1: f64, _2: &string) -> never perms(read) sources() moves(0) result none;
+@lang("panic_class") @private @unsafe fn __classPanic(_1: *usize, const _2: &string, const _3: &string, _4: bool) -> never perms(read, read) sources() moves(0, 0) result none;
+@lang("panic_bounds") @private fn __indexPanic(_1: u64, _2: bool, _3: isize) -> never perms() sources() moves(0, 0, 0) result none;
+@lang("panic_neg") @private fn __negPanic(_1: u64) -> never perms() sources() moves(0) result none;
+@lang("panic_null") @private fn __nullPanic() -> never perms() sources() result none;
+@lang("panic_overflow") @private fn __overflowPanic(_1: u64, _2: u64, _3: u32, _4: bool) -> never perms() sources() moves(0, 0, 0, 0) result none;
 @private @unsafe fn __panicSink(_1: *u8, _2: *u8, _3: usize) -> void perms() sources() moves(0, 0, 0) result none;
+@lang("panic_shift") @private fn __shiftPanic(_1: u64, _2: bool, _3: u32) -> never perms() sources() moves(0, 0, 0) result none;
+@private fn __takesAn(_1: &string) -> bool perms(read) sources() result none;
+@lang("panic_zero") @private fn __zeroPanic() -> never perms() sources() result none;
 
 module "core/port"
 @unsafe fn inb(_1: u16) -> u8 perms() sources() moves(0) result none;
@@ -334,6 +353,18 @@ fn ShowWriter::word(let _1: &ShowWriter, _2: u32) -> void perms(write) sources()
 @private @unsafe fn __showSend(_1: *ShowWriter) -> void perms() sources() moves(0) result none;
 @private @unsafe fn __showSink(_1: *u8, _2: *u8, _3: usize) -> void perms() sources() moves(0, 0, 0) result none;
 
+module "core/trace"
+@unsafe fn Sites::next(let _1: &Sites) -> u32 perms(write) sources() result none;
+@unsafe fn Sites::nextSigned(let _1: &Sites) -> int perms(write) sources() result none;
+@private @unsafe fn __caller(const _1: &TraceMap, _2: usize) -> usize perms(read) sources() moves(0) result none;
+@private @unsafe fn __function(const _1: &TraceMap, _2: isize) -> *TracedFunction perms(read) sources() moves(0) result none;
+@private @unsafe fn __functionOf(const _1: &TraceMap, _2: usize) -> isize perms(read) sources() moves(0) result none;
+@private @unsafe fn __placeOf(const _1: &TraceMap, _2: isize, _3: usize) -> Place perms(read) sources() moves(0, 0) result none;
+@private @unsafe fn __report(const _1: &TraceMap, _2: usize, const _3: &string, let _4: &Formatter) -> void perms(read, read, write) sources() moves(0) result none;
+@private @unsafe fn __tablePart(const _1: &TraceMap, _2: u32) -> *u8 perms(read) sources() moves(0) result none;
+@private @unsafe fn __writeName(const _1: &TraceMap, _2: u32, let _3: &Formatter) -> void perms(read, write) sources() moves(0) result none;
+@private @unsafe fn __writePlace(const _1: &TraceMap, const _2: &Place, let _3: &Formatter) -> void perms(read, read, write) sources() result none;
+
 module "os/linux_i386/fs"
 fn readFile(const _1: &string) -> Result<string, IoError> perms(read) sources() result none;
 fn writeFile(const _1: &string, const _2: &string) -> Result<void, IoError> perms(read, read) sources() result none;
@@ -356,10 +387,14 @@ module "os/linux_i386/stdin"
 fn readLine() -> string | null perms() sources() result none;
 
 module "os/linux_x64/fs"
+@private @unsafe fn __close(_1: int) -> void perms() sources() moves(0) result none;
+@private @unsafe fn __open(const _1: &string, _2: usize) -> isize perms(read) sources() moves(0) result none;
+@private fn failed(_1: isize) -> IoError perms() sources() moves(0) result none;
 fn readFile(const _1: &string) -> Result<string, IoError> perms(read) sources() result none;
 fn writeFile(const _1: &string, const _2: &string) -> Result<void, IoError> perms(read, read) sources() result none;
 
 module "os/linux_x64/os"
+@private @unsafe fn __copied(_1: *u8, _2: usize) -> string perms() sources() moves(0, 0) result none;
 @lang("os_args") fn args() -> string[] perms() sources() result none;
 fn env(const _1: &string) -> string | null perms(read) sources() result none;
 @lang("os_exit") fn exit(_1: int) -> never perms() sources() moves(0) result none;
@@ -367,11 +402,22 @@ fn now() -> i64 perms() sources() result none;
 fn sleep(_1: i64) -> void perms() sources() moves(0) result none;
 
 module "os/linux_x64/rt"
+@private @unsafe fn __end(_1: int) -> never perms() sources() moves(0) result none;
+@private @unsafe fn __map(_1: usize) -> *u8 perms() sources() moves(0) result none;
 @lang("os_alloc") @private @unsafe fn __os_alloc(_1: usize, _2: usize) -> *u8 perms() sources() moves(0, 0) result none;
 @lang("os_dealloc") @private @unsafe fn __os_dealloc(_1: *u8, _2: usize, _3: usize) -> void perms() sources() moves(0, 0, 0) result none;
 @lang("os_panic") @private @unsafe fn __os_panic(_1: *u8, _2: usize) -> never perms() sources() moves(0, 0) result none;
+@lang("os_start") @private @unsafe fn __os_start(_1: *usize, _2: *__TraceTable, _3: usize, _4: bool) -> never perms() sources() moves(0, 0, 0, 0) result none;
 @lang("os_test_frame") @private @unsafe fn __os_testFrame(_1: *u8, _2: usize) -> void perms() sources() moves(0, 0) result none;
+@lang("os_test_pick") @private fn __os_testPick(_1: isize) -> isize perms() sources() moves(0) result none;
 @lang("os_write") @private @unsafe fn __os_write(_1: int, _2: *u8, _3: usize) -> isize perms() sources() moves(0, 0, 0) result none;
+@private @unsafe fn __read(_1: int, _2: *u8, _3: usize) -> isize perms() sources() moves(0, 0, 0) result none;
+@private @unsafe fn __readAll(_1: int, let _2: &u8[]) -> isize perms(write) sources() moves(0) result none;
+@private @unsafe fn __sendCounts() -> void perms() sources() result none;
+@private @unsafe fn __stackText(_1: usize) -> *u8 perms() sources() moves(0) result none;
+@private @unsafe fn __syscall(_1: usize, _2: usize, _3: usize, _4: usize, _5: usize, _6: usize, _7: usize) -> isize perms() sources() moves(0, 0, 0, 0, 0, 0, 0) result none;
+@private @unsafe fn __syscall3(_1: usize, _2: usize, _3: usize, _4: usize) -> isize perms() sources() moves(0, 0, 0, 0) result none;
+@private @unsafe fn __textLength(_1: *u8) -> usize perms() sources() moves(0) result none;
 
 module "os/linux_x64/stdin"
 fn readLine() -> string | null perms() sources() result none;
@@ -428,6 +474,7 @@ module "os/vm/rt"
 @private fn __ownHeap() -> bool perms() sources() result none;
 @private @unsafe fn __read(_1: int, _2: *u8, _3: usize) -> isize perms() sources() moves(0, 0, 0) result none;
 @private @unsafe fn __readAll(_1: int, let _2: &u8[]) -> isize perms(write) sources() moves(0) result none;
+@private @unsafe fn __region(_1: usize) -> *u8 perms() sources() moves(0) result none;
 
 module "os/vm/stdin"
 fn readLine() -> string | null perms() sources() result none;

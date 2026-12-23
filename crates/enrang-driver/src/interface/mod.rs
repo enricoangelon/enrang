@@ -436,6 +436,21 @@ impl Store {
         stored.map_or_else(Bodies::new, |s| std::mem::take(&mut s.bodies))
     }
 
+    /// Names the interface file in each error of a module that has no source.
+    pub fn name_files(&self, map: &SourceMap, dcx: &mut DiagCtx) {
+        for (path, stored) in &self.stored {
+            let files = [stored.source, self.modules[path].places];
+            let found = dcx.extract(|d| {
+                let span = d.primary.span;
+                !span.is_dummy() && files.contains(&map.file_of(span.lo).id)
+            });
+            for d in found {
+                let note = format!("`{}`: this module has no source", stored.shown);
+                dcx.emit(d.note(note));
+            }
+        }
+    }
+
     /// Keeps a hash of `module`'s contracts, which phase 3 has just inferred, and
     /// settles what phase 3 found in it when it has no source: in a file whose imports
     /// are what they were, anything is EN0316, since the module passed when it was

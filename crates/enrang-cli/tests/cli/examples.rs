@@ -44,8 +44,13 @@ pub fn register(h: &mut Harness) {
             format!("examples/{name}: prints its `.stdout`"),
             move || {
                 let want = text(&dir().join(&name).with_extension("stdout"));
-                for layout in ["--layout=vm64", "--layout=vm32"] {
-                    prints("", &["run", "--vm", layout, &name], 0, &want, "");
+                let in_the_vm = [
+                    ["run", "--vm", "--layout=vm64", &name],
+                    ["run", "--vm", "--layout=vm32", &name],
+                ];
+                prints("", &["run", &name], 0, &want, "");
+                for args in in_the_vm {
+                    prints("", &args, 0, &want, "");
                 }
             },
         );

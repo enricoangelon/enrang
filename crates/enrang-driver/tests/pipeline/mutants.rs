@@ -164,6 +164,8 @@ pub struct Host {
     pub text: String,
     /// The `//! target:` of its header; the host's otherwise.
     pub target: Option<String>,
+    /// The CPU level its header names; the target's own otherwise.
+    pub cpu: Option<String>,
     /// Its header's `//! library`.
     pub library: bool,
     /// The files its relative imports read, by name beside it, with their text.
@@ -180,6 +182,7 @@ impl Host {
             file: "main.en".to_owned(),
             text,
             target: None,
+            cpu: None,
             library: false,
             imports: Vec::new(),
             broken: None,
@@ -200,6 +203,7 @@ impl Host {
             imports: imports_of(dir, &text),
             text,
             target: header.as_ref().ok().and_then(|h| h.target.clone()),
+            cpu: header.as_ref().ok().and_then(|h| h.cpu.clone()),
             library: header.as_ref().is_ok_and(|h| h.library),
             broken: header.err(),
         }
@@ -315,7 +319,11 @@ pub fn run(host: &Host) -> Result<Outcome, String> {
         dir.write(name, text);
     }
     let name = host.target.as_deref().unwrap_or(host_target());
-    let target = resolve(name, &TargetOpts::default())
+    let opts = TargetOpts {
+        cpu: host.cpu.clone(),
+        ..TargetOpts::default()
+    };
+    let target = resolve(name, &opts)
         .map_err(|_| format!("no target `{name}`"))?
         .0;
     let options = CheckOptions {
@@ -1011,6 +1019,7 @@ fn regression(name: &str, text: &str) -> Result<(), String> {
         file: name.to_owned(),
         text: text.to_owned(),
         target: header.target,
+        cpu: header.cpu,
         library: header.library,
         imports: Vec::new(),
         broken: None,

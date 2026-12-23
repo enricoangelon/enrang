@@ -450,6 +450,19 @@ fn real_report(goldens: &[(Golden, Place)]) -> GateReport {
     real_report_at(goldens, CURRENT_MILESTONE)
 }
 
+/// What is stale in the gate's report at a `closed` milestone, but for what came since.
+/// Each milestone built the next, so a row due after that one, up to the milestone being
+/// built now (M3 plan 0.5), reads as stale from there, which says nothing about closing.
+pub fn stale_after(report: &GateReport, closed: Milestone) -> Vec<&str> {
+    let next = being_built(closed);
+    let building = being_built(CURRENT_MILESTONE);
+    let came_since = |since: Milestone| since > next && since <= building;
+    (report.stale.iter())
+        .filter(|finding| !milestone_in(&finding.since).is_some_and(came_since))
+        .map(|finding| finding.id.as_str())
+        .collect()
+}
+
 /// How many gate lines a registry has at `milestone`: a `fires` line each, a `page`
 /// line for each reached row and a `near-miss` line for each reached `Compile` row.
 fn enforced_lines(milestone: Milestone) -> usize {
@@ -817,19 +830,11 @@ pub fn register(h: &mut Harness) {
         || {
             let report = real_report_at(&gate_transcripts(), Milestone::M1);
             assert!(report.gaps.is_empty(), "\n{report}");
-            // M1 built M2, so evidence that lands early for a row due after M2, up to
-            // the milestone being built now (M3 plan 0.5), reads as stale from M1.
-            // That says nothing about closing M1; any other stale row does.
-            let building = being_built(CURRENT_MILESTONE);
-            let after_m1 = being_built(Milestone::M1);
-            let stale: Vec<&str> = (report.stale.iter())
-                .filter(|finding| {
-                    !milestone_in(&finding.since)
-                        .is_some_and(|since| since > after_m1 && since <= building)
-                })
-                .map(|finding| finding.id.as_str())
-                .collect();
-            assert_eq!(stale, Vec::<&str>::new(), "\n{report}");
+            assert_eq!(
+                stale_after(&report, Milestone::M1),
+                Vec::<&str>::new(),
+                "\n{report}"
+            );
             assert!(report.duplicates.is_empty(), "\n{report}");
             assert!(report.orphans.is_empty(), "\n{report}");
             assert_eq!(report.enforced, enforced_lines(Milestone::M1));
@@ -848,19 +853,7 @@ pub fn register(h: &mut Harness) {
             // `Compile` row, so each has three lines, all of them enforced at M2.
             let report = real_report_at(&gate_transcripts(), Milestone::M2);
             assert!(report.gaps.is_empty(), "\n{report}");
-            // M2 built M3, so evidence that lands early for a row due after M3, up to
-            // the milestone being built now (M4), reads as stale from M2. That says
-            // nothing about closing M2; any other stale row does.
-            let building = being_built(CURRENT_MILESTONE);
-            let after_m2 = being_built(Milestone::M2);
-            let stale: Vec<&str> = (report.stale.iter())
-                .filter(|finding| {
-                    !milestone_in(&finding.since)
-                        .is_some_and(|since| since > after_m2 && since <= building)
-                })
-                .map(|finding| finding.id.as_str())
-                .collect();
-            assert_eq!(stale, Vec::<&str>::new(), "\n{report}");
+            assert_eq!(stale_after(&report, Milestone::M2), Vec::<&str>::new(), "\n{report}");
             assert!(report.duplicates.is_empty(), "\n{report}");
             assert!(report.orphans.is_empty(), "\n{report}");
             assert_eq!(report.enforced, enforced_lines(Milestone::M2));
@@ -924,7 +917,9 @@ pub fn register(h: &mut Harness) {
             // `Compile` row, so each has three lines, all of them enforced at M3.
             let report = real_report_at(&gate_transcripts(), Milestone::M3);
             assert!(report.gaps.is_empty(), "\n{report}");
-            assert!(report.is_clean(), "\n{report}");
+            assert_eq!(stale_after(&report, Milestone::M3), Vec::<&str>::new(), "\n{report}");
+            assert!(report.duplicates.is_empty(), "\n{report}");
+            assert!(report.orphans.is_empty(), "\n{report}");
             assert_eq!(report.enforced, enforced_lines(Milestone::M3));
             let m3: Vec<Code> = Code::ALL
                 .iter()

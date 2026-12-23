@@ -1,0 +1,10 @@
+fn jumps(v0) {
+  regs gg
+b0:
+  br.e.q v0, 0 ? b1 : b2
+b1:
+  v1 = add.q 1, v0
+  ret v1
+b2:
+  ret v0
+}

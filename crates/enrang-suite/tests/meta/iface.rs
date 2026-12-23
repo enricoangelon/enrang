@@ -15,14 +15,7 @@ use enrang_testkit::{Harness, TempDir};
 use crate::support::{CLI, Ran, finished, read, run_here};
 
 /// The rows that wait for a command of a later milestone, and for which.
-const IFACE_LATER: &[(&str, Milestone, &str)] = &[
-    (
-        "MD3-06-cpu",
-        Milestone::M5,
-        "a level is checked where native code is made",
-    ),
-    ("OQ16-dev", Milestone::M6, "`enrang dev`"),
-];
+const IFACE_LATER: &[(&str, Milestone, &str)] = &[("OQ16-dev", Milestone::M6, "`enrang dev`")];
 
 /// A project whose entry is `main.en`.
 struct Project(TempDir);
@@ -968,6 +961,42 @@ public function twice(): u32 { return crc(&[1, 2]) * 2; }\n";
                 ["crc", "half"].map(|m| p.read(&format!("{DIR}/{m}.eni")))
             };
             assert_eq!(files("--cpu=i386"), files("--cpu=sse2 --float=sse2"));
+        },
+    );
+    h.case(
+        "iface/MD3-06-cpu: the code of a module with no source is held to the level of the program",
+        || {
+            // Checked at a higher level, at which it passes, and shared.
+            let shared = |lib: &str| {
+                let main = "import { crc } from \"./lib\";\nconsole.log(crc(&[1, 2]));\n";
+                let p = Project::of(&[("lib.en", lib), ("main.en", main)]);
+                let ran = p.enrang("check --target=i386-linux --cpu=i586");
+                assert_eq!((ran.code, ran.stderr.as_str()), (0, ""));
+                p.write("lib.eni", &p.read(&format!("{DIR}/lib.eni")));
+                fs::remove_file(p.0.join("lib.en")).expect("its source");
+                p
+            };
+            let floor = shared(CRC).enrang("check --target=i386-linux --cpu=i386");
+            assert_eq!((floor.code, floor.stderr.as_str()), (0, ""));
+            let leaf = "public function leaf(): void {
+  unsafe { asm(`cpuid`, { in: { eax: 0 }, clobbers: [\"eax\", \"ebx\", \"ecx\", \"edx\"] }); }
+}
+";
+            let above = shared(&format!("{leaf}{CRC}"));
+            for command in ["check", "build"] {
+                let args = format!("{command} --target=i386-linux --cpu=i386");
+                let ran = above.enrang(&args);
+                assert_eq!(ran.code, 1);
+                let wanted = [
+                    "error[EN0901]: `cpuid` needs CPU feature `cpuid`, which target level `i386` does not have\n --> lib.en:2:16\n",
+                    "= note: `lib.eni`: this module has no source\nhelp: build for a higher level: `--cpu=i586`\n  = explain",
+                ];
+                for part in wanted {
+                    assert!(ran.stderr.contains(part), "{args}: {}", ran.stderr);
+                }
+            }
+            let passes = above.enrang("check --target=i386-linux --cpu=i586");
+            assert_eq!((passes.code, passes.stderr.as_str()), (0, ""));
         },
     );
     h.case(

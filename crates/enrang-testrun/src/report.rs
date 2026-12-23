@@ -1,6 +1,7 @@
 //! What a run prints (TESTING 8 and 9): on stdout how the tests went, on stderr what
 //! compiling them reported.
 
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::time::Duration;
 
@@ -33,17 +34,22 @@ pub fn render(cfg: &TestConfig, files: &[FileOutcome], time: Option<Duration>) -
     counts.total =
         counts.passed + counts.failed + counts.skipped + counts.todo + counts.native_only;
     let mut stderr = String::new();
-    for f in files.iter().filter(|f| !f.stderr.is_empty()) {
+    // What the compiler says of a file is mostly the same for every target.
+    let mut said = BTreeSet::new();
+    for f in files {
+        if f.stderr.is_empty() || !said.insert((&f.path, &f.stderr)) {
+            continue;
+        }
         if !stderr.is_empty() {
             stderr.push('\n');
         }
         stderr.push_str(&f.stderr);
     }
     let stdout = match cfg.reporter {
-        Reporter::Pretty => pretty(files, &counts, time),
+        Reporter::Pretty => pretty(cfg, files, &counts, time),
         Reporter::Dots => dots(files, &counts, time),
         Reporter::Json => json(cfg, files, &counts),
-        Reporter::Junit => junit(files, &counts),
+        Reporter::Junit => junit(cfg, files, &counts),
     };
     Report {
         stdout,
@@ -52,12 +58,25 @@ pub fn render(cfg: &TestConfig, files: &[FileOutcome], time: Option<Duration>) -
     }
 }
 
-fn pretty(files: &[FileOutcome], counts: &Counts, time: Option<Duration>) -> String {
+/// A file's name, with the target it was built for when there is more than one.
+fn named(cfg: &TestConfig, f: &FileOutcome) -> String {
+    match cfg.cells.len() {
+        1 => f.path.clone(),
+        _ => format!("{} on {}", f.path, f.cell),
+    }
+}
+
+fn pretty(
+    cfg: &TestConfig,
+    files: &[FileOutcome],
+    counts: &Counts,
+    time: Option<Duration>,
+) -> String {
     let mut out = String::new();
     for f in files {
         let word = if f.failed() { "FAIL" } else { "PASS" };
         let how = f.trouble.map_or("", Trouble::shown);
-        let _ = writeln!(out, "{word} {}{how}", f.path);
+        let _ = writeln!(out, "{word} {}{how}", named(cfg, f));
         for t in &f.tests {
             let how = match t.status {
                 Status::Pass => "",
@@ -123,7 +142,10 @@ fn totals(c: &Counts, time: Option<Duration>) -> String {
 
 /// Version 1 of the events, one JSON object a line.
 fn json(cfg: &TestConfig, files: &[FileOutcome], c: &Counts) -> String {
-    let row = cfg.target.name;
+    let row = match cfg.cells.as_slice() {
+        [cell] => cell.target.name,
+        _ => "matrix",
+    };
     let mut out = format!(
         "{{\"v\":1,\"event\":\"run_start\",\"target\":\"{row}\",\"files\":{}}}\n",
         files.len()
@@ -148,7 +170,7 @@ fn json(cfg: &TestConfig, files: &[FileOutcome], c: &Counts) -> String {
         if let Some(fuel) = t.and_then(|t| t.fuel) {
             let _ = write!(out, ",\"fuel\":{fuel}");
         }
-        let _ = writeln!(out, ",\"cell\":\"{row}\"}}");
+        let _ = writeln!(out, ",\"cell\":\"{}\"}}", f.cell);
     };
     for f in files {
         if f.trouble.is_some() {
@@ -186,7 +208,7 @@ fn string(text: &str) -> String {
     out
 }
 
-fn junit(files: &[FileOutcome], c: &Counts) -> String {
+fn junit(cfg: &TestConfig, files: &[FileOutcome], c: &Counts) -> String {
     let mut out = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n".to_owned();
     let _ = writeln!(
         out,
@@ -201,7 +223,7 @@ fn junit(files: &[FileOutcome], c: &Counts) -> String {
         let _ = writeln!(
             out,
             "  <testsuite name=\"{}\" tests=\"{}\" failures=\"{}\">",
-            xml(&f.path),
+            xml(&named(cfg, f)),
             f.tests.len() + broken,
             count(Status::Fail) + broken
         );

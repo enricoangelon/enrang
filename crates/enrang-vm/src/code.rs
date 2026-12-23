@@ -60,7 +60,7 @@ pub enum Step {
     /// The same through a two-word pointer, whose second word the place keeps.
     LoadWide,
     Offset(u64),
-    /// Element `index` (an `isize` slot) of `size` bytes.
+    /// Element `index` (a slot of any integer type) of `size` bytes.
     Index {
         index: u32,
         size: u64,
@@ -370,6 +370,7 @@ pub enum Op {
     },
     CheckBounds {
         index: Src,
+        of: Num,
         len: Src,
     },
     /// `null` where a present value is needed, or a case only a compiler bug

@@ -1,0 +1,32 @@
+//! stdout: 29 39 259\n4 16 129 162.5 false fkkk [7, 2, 3, 4] [-31, false] 1.1875 142
+// Fourteen captured variables of many types, some written and some only read.
+let a: i8 = 1;
+let b: u16 = 2;
+let c: i64 = 3;
+let d = 0.5;
+let e = true;
+let f = "f".toString();
+let g: i32[] = [7];
+let h: [i64, bool] = [8, false];
+let i: f32 = 9.5;
+const j: u64 = 10;
+const k = "k";
+const l: i64[3] = [11, 12, 13];
+let m: i64 | null = null;
+const n = { x: 14, y: "y" };
+const step = (by: i64): i64 => {
+  a += 1;
+  b *= 2;
+  c += by + j as i64;
+  d += c as f64;
+  e = !e;
+  f += k;
+  g.push(a as i32);
+  h[0] -= l[2];
+  h[1] = e;
+  i /= 2.0;
+  m = (m ?? 100) + n.x as i64;
+  return c * 2 + n.y.length() as i64;
+};
+console.log(step(1), step(-5), step(100));
+console.log(a, b, c, d, e, f, g, h, i, m);

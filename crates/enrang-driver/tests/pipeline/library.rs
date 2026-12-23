@@ -3,17 +3,20 @@
 //! body only when the program reaches it (M4 plan b.2, D31). Here every body, on every
 //! target, passes the verifier and the borrow checker, and infers the contract its
 //! marks declare; the golden `library/contracts.txt` lists every one of them, and an
-//! item that several targets have has the same on each (A:2130).
+//! item that several targets have has the same on each (A:2130). No `asm` of it asks for
+//! more than the target's processor has, which a build checks only of what it reaches
+//! (ARCHITECTURE 7.13).
 
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
 use enrang_borrowck::{ContractSet, contract, summary};
+use enrang_codegen::check_levels;
 use enrang_diag::RenderOpts;
 use enrang_driver::{Session, check_types, library_phase3};
 use enrang_hir::{Contract, DefId, DefKind, Tcx};
-use enrang_mir::BodyOwner;
+use enrang_mir::{Body, BodyOwner, StatementKind};
 use enrang_target::{TargetOpts, all_targets, resolve};
 use enrang_testkit::{Harness, TempDir, golden, in_parallel};
 
@@ -25,11 +28,28 @@ fn seen(tcx: &Tcx, def: DefId) -> Contract {
     c
 }
 
-/// Phase 3 of the whole library on `target`: how many contracts it compared, and what
-/// `--emit=summary` says of each of its modules.
-fn judge(target: &str) -> Result<(usize, BTreeMap<String, String>), String> {
+/// What [`judge`] saw of a target's library.
+struct Judged {
+    /// How many contracts it compared.
+    compared: usize,
+    /// What `--emit=summary` says of each module.
+    modules: BTreeMap<String, String>,
+    /// How many `asm`s each module has, of those with any.
+    asms: BTreeMap<String, usize>,
+}
+
+fn asms_of(body: &Body) -> usize {
+    let stmts = body.blocks.iter().flat_map(|b| &b.stmts);
+    stmts
+        .filter(|s| matches!(s.kind, StatementKind::Asm(_)))
+        .count()
+}
+
+/// Phase 3 of the whole library on `target`, and the check of levels of its `asm`s.
+fn judge(target: &str) -> Result<Judged, String> {
     let dir = TempDir::new("library");
-    dir.write("main.en", "");
+    // The one module with `asm` that no other imports.
+    dir.write("main.en", "import { inb } from \"core/port\";\n");
     let spec = Arc::new(resolve(target, &TargetOpts::default()).expect("a row").0);
     let mut session = Session::new();
     let typed = check_types(&mut session, dir.path(), Path::new("main.en"), spec);
@@ -39,6 +59,11 @@ fn judge(target: &str) -> Result<(usize, BTreeMap<String, String>), String> {
         .map(|&def| (def, seen(tcx, def)))
         .collect();
     let done = library_phase3(&mut session, &typed).map_err(|e| e.0)?;
+    // `Atomic64` alone asks for more than an 80386 has with no `asm`, and a program there
+    // is told so where it names it.
+    let mut with_asm = done.mir.clone();
+    with_asm.retain(|_, body| asms_of(body) > 0);
+    check_levels(tcx, &with_asm, &mut session.dcx);
     let reported = session.render(&RenderOpts::default());
     if !reported.is_empty() {
         return Err(reported);
@@ -49,7 +74,8 @@ fn judge(target: &str) -> Result<(usize, BTreeMap<String, String>), String> {
         let BodyOwner::Fn(def) = *owner else { continue };
         let path = tcx.def(def).path.to_string();
         // The other OS layers hold signatures until their backends come.
-        if path.starts_with("os/") && !path.starts_with("os/vm/") {
+        let made = ["os/vm/", "os/linux_x64/"];
+        if path.starts_with("os/") && !made.iter().any(|m| path.starts_with(m)) {
             continue;
         }
         // No code calls a destructor, so nothing reads its contract, and it takes no mark.
@@ -74,7 +100,29 @@ fn judge(target: &str) -> Result<(usize, BTreeMap<String, String>), String> {
             (m.path.to_string(), text)
         })
         .collect();
-    Ok((compared, modules))
+    let mut asms = BTreeMap::new();
+    for (owner, body) in &with_asm {
+        let def = owner.def(tcx).ok_or("an `asm` in no function")?;
+        let module = tcx.def(def).path.module.to_string();
+        *asms.entry(module).or_insert(0) += asms_of(body);
+    }
+    Ok(Judged {
+        compared,
+        modules,
+        asms,
+    })
+}
+
+/// How many `asm`s the text of each module of the library has, of those with any.
+fn written() -> BTreeMap<String, usize> {
+    let count = |text: &str| {
+        let code = text.lines().filter(|l| !l.trim_start().starts_with("//"));
+        code.map(|l| l.matches("asm(`").count()).sum::<usize>()
+    };
+    (enrang_rtlib::all_modules().iter())
+        .map(|&(path, text)| (path.to_owned(), count(text)))
+        .filter(|&(_, n)| n > 0)
+        .collect()
 }
 
 /// The contracts of every library module, each module's from the first target that has
@@ -84,7 +132,7 @@ fn contracts() -> Result<(String, Vec<String>), String> {
     let mut listed: BTreeMap<String, String> = BTreeMap::new();
     let mut items: BTreeMap<(String, String), (&str, String)> = BTreeMap::new();
     let mut differ = Vec::new();
-    let judged = in_parallel(all_targets(), |t| judge(t).map(|(_, modules)| modules));
+    let judged = in_parallel(all_targets(), |t| judge(t).map(|j| j.modules));
     for (&target, modules) in all_targets().iter().zip(judged) {
         for (module, text) in modules? {
             let seen_as = match module.strip_prefix("os/").and_then(|m| m.split_once('/')) {
@@ -110,11 +158,19 @@ fn contracts() -> Result<(String, Vec<String>), String> {
 }
 
 pub fn register(h: &mut Harness) {
+    h.case("library/no `asm` escapes the check of levels", || {
+        let mut found = BTreeMap::new();
+        for judged in in_parallel(all_targets(), |t| judge(t).map(|j| j.asms)) {
+            found.extend(judged?);
+        }
+        assert_eq!(found, written());
+        Ok::<(), String>(())
+    });
     for &target in all_targets() {
         h.case(
             format!("library/{target}: each body passes phase 3 and does what its marks declare"),
             move || {
-                let (compared, _) = judge(target)?;
+                let compared = judge(target)?.compared;
                 assert!(compared > 250, "only {compared} bodies");
                 Ok::<(), String>(())
             },

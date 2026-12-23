@@ -1,0 +1,27 @@
+//! stdout: 4 -1 9\n2.5 6.25\nnone\n50!\nminus 5\ntrue
+const ops: (fn(a: i64, b: i64) => i64)[] = [add, (a, b) => a - b, (a, b) => a * b, last];
+let acc: i64 = 7;
+for (const f of &ops) { acc = f(acc, 3); }
+console.log(acc, ops[1](1, 2), ops[ops.length() - 1](4, 5));
+const fixed: (fn(x: f64) => f64)[2] = [x => x / 2.0, x => x * x];
+console.log(fixed[0](5.0), fixed[1](fixed[0](5.0)));
+let rule = new Rule { test: x => x > 10, act: x => `${x}!`, next: null };
+rule.next = new Box(new Rule { test: x => x < 0, act: negative, next: null });
+const inputs: i64[3] = [5, 50, -5];
+for (const x of inputs) { console.log(run(&rule, x)); }
+const maybe: (fn(x: i64) => bool) | null = ops.length() > 3 ? rule.test : null;
+console.log(maybe != null && maybe(11));
+
+private final class Rule {
+  public test: fn(x: i64) => bool;
+  public act: fn(x: i64) => string;
+  public next: Box<Rule> | null;
+}
+
+private function run(r: &Rule, x: i64): string {
+  if (r.test(x)) { return r.act(x); }
+  return r.next == null ? "none" : run(&r.next, x);
+}
+private function add(a: i64, b: i64): i64 { return a + b; }
+private function last(a: i64, b: i64): i64 { return b + a % 10; }
+private function negative(x: i64): string { return `minus ${-x}`; }

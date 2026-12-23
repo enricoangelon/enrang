@@ -18,6 +18,7 @@
 mod build;
 pub mod emit;
 pub mod interface;
+pub mod native;
 mod phase3;
 
 use std::collections::BTreeMap;
@@ -240,6 +241,8 @@ pub fn check_with(
         .map_err(CheckError::Internal)?;
     session.dcx.finish_phase().map_err(CheckError::Aborted)?;
     enrang_borrowck::check_packed(&tcx, &done.mir, &mut session.dcx);
+    enrang_codegen::check_levels(&tcx, &done.mir, &mut session.dcx);
+    store.name_files(tcx.map(), &mut session.dcx);
     enrang_sema::check_sizes(&program, &tcx, &mut session.dcx).map_err(CheckError::Aborted)?;
     // The files of a check that passed, phase 4 included: an erroring check writes
     // none (A:1376, "after checking the module").

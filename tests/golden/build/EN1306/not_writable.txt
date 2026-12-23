@@ -1,0 +1,38 @@
+$ enrang build a.en -o missing/a
+[exit 2]
+[stdout]
+[stderr]
+error[EN1306]: cannot write to `missing/a`: entity not found
+  = explain: run `enrang explain EN1306`
+
+error: aborting due to 1 previous error
+$ enrang build a.en -o dir
+[exit 2]
+[stdout]
+[stderr]
+error[EN1306]: cannot write to `dir`: is a directory
+  = explain: run `enrang explain EN1306`
+
+error: aborting due to 1 previous error
+$ enrang build a.en -o file/a
+[exit 2]
+[stdout]
+[stderr]
+error[EN1306]: cannot write to `file/a`: not a directory
+  = explain: run `enrang explain EN1306`
+
+error: aborting due to 1 previous error
+$ cp file out
+$ enrang build a.en
+[exit 2]
+[stdout]
+[stderr]
+error[EN1306]: cannot write to `out/a`: not a directory
+  = explain: run `enrang explain EN1306`
+
+error: aborting due to 1 previous error
+$ ls .
+a.en
+dir
+file
+out

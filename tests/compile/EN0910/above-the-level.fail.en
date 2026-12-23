@@ -1,0 +1,10 @@
+//! target: i386-linux, cpu: i386
+import { Atomic, Atomic64 } from "core/atomic";
+
+const count = new Atomic<u32>(0);
+count.add(1);
+console.log(count.exchange(5));
+console.log(count.fetchAdd(1)); //~ EN0910 "`fetchAdd` needs CPU feature `xadd`"
+console.log(count.compareExchange(1, 2)); //~ EN0910 "`compareExchange` needs CPU feature `cmpxchg`"
+
+public function wide(c: &Atomic64): void {} //~ EN0910 "`Atomic64` needs CPU feature `cmpxchg8b`"

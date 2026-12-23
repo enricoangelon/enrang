@@ -1,0 +1,14 @@
+//! stdout: 2\n3
+//! panic: "unexpected null" at 13:45
+const list = new Node { v: 1, next: new Box(new Node { v: 2, next: null }) };
+console.log(list.next!.v);
+console.log(sum(&list, 1));
+console.log(sum(&list, 2));
+
+private final class Node {
+  public v: i32;
+  public next: Box<Node> | null;
+}
+private function sum(n: &Node, left: i32): i32 {
+  return left == 0 ? n.v : n.v + sum(&n.next!, left - 1);
+}

@@ -2,7 +2,7 @@
 
 Implementation blueprint. `SPEC.md` is authoritative for everything a programmer can observe; this document decides how it is built. `DEV_RUNTIME.md` covers the VM, sandbox and hot reload; `TESTING.md` covers `enrang test` and the compiler's own tests.
 
-**Status: M0 to M4 are built: the workspace, diagnostics, target tables, test kit and command line; the lexer, parser with recovery and hints, and the formatter, which `enrang check` and `enrang fmt` run, and `enrang init`; then modules, resolution, typing and inference, narrowing, exhaustiveness, constant evaluation, layout and the `core` signatures, which `enrang check` runs as phase 2; then the MIR and its verifier, the borrow checker with inferred contracts, drop elaboration and module interface files, which `enrang check` runs as phase 3; then the VM and the `core`, `alloc` and `os/vm` libraries, in which `enrang run --vm` and `enrang test` run programs and tests, and a module read from its interface file alone. Everything from M5 on is design, so nothing is compiled to machine code yet.** Items marked [measured] were run on the development host on 2026-11-05 (i5-12400F, WSL2, `as` 2.42, rustc 1.97.1); everything else is design knowledge or a target.
+**Status: M0 to M5 are built: the workspace, diagnostics, target tables, test kit and command line; the lexer, parser with recovery and hints, and the formatter, which `enrang check` and `enrang fmt` run, and `enrang init`; then modules, resolution, typing and inference, narrowing, exhaustiveness, constant evaluation, layout and the `core` signatures, which `enrang check` runs as phase 2; then the MIR and its verifier, the borrow checker with inferred contracts, drop elaboration and module interface files, which `enrang check` runs as phase 3; then the VM and the `core`, `alloc` and `os/vm` libraries, in which `enrang run --vm` and `enrang test` run programs and tests, and a module read from its interface file alone; then machine code for `x86_64-linux`: the encoder and assembler, inline `asm` with its check of levels, LIR and three allocators, the linker, ELF64 and `os/linux_x64`, by which `enrang build` makes executables and `enrang run` and `enrang test` run them. Everything from M6 on is design.** Items marked [measured] were run on the development host on 2026-11-05 (i5-12400F, WSL2, `as` 2.42, rustc 1.97.1); everything else is design knowledge or a target.
 
 **Where things run.** The compiler and `enrang dev` run only on a modern x86-64 development machine and cross-compile. Only their output runs on old chips.
 
@@ -855,33 +855,39 @@ pub struct VmConfig { pub allocator: VmAllocator, pub oracle: bool, pub limits: 
     pub start: StartAt, pub args: Vec<String>, pub io: Io, pub env: Vec<(String, String)>, pub dir: PathBuf }
 
 // enrang-x86 (section 7.12)
-pub fn encode(form: FormId, ops: &[Operand], mode: Mode, out: &mut Vec<u8>) -> Result<(), EncodeError>;
-pub fn select(m: Mnemonic, ops: &[Operand], mode: Mode) -> Option<FormId>;
+pub fn select(m: Mnemonic, ops: &[Operand], mode: Mode) -> Option<&'static Form>;
 impl Assembler {
     pub fn new(mode: Mode, allowed: FeatureSet) -> Assembler;
-    pub fn emit(&mut self, m: Mnemonic, ops: &[Operand]) -> Result<(), LevelError>;
+    pub fn emit(&mut self, m: Mnemonic, ops: &[Operand]) -> Result<(), EmitError>;   // a symbol is an operand of its own
     pub fn label(&mut self) -> Label;  pub fn bind(&mut self, l: Label);
-    pub fn jcc(&mut self, cc: Cond, l: Label);  pub fn jmp(&mut self, l: Label);
-    pub fn call_sym(&mut self, s: SymbolRef);  pub fn sym_operand(&mut self, s: SymbolRef, kind: RelocKind) -> Operand;
+    pub fn jcc(&mut self, cc: Cond, l: Label);  pub fn jmp(&mut self, l: Label);  pub fn call_sym(&mut self, s: SymbolRef);
+    pub fn inline(&mut self, code: &Inline);             // what `parse_inline` read
     pub fn finish(self) -> CodeBlob;                     // relaxes branches to a fixed point
 }
-pub fn parse_inline(src: &str, mode: Mode) -> Result<Vec<AsmLine>, Vec<InlineError>>;
+pub struct InlineOptions<'a> { pub mode: Mode, pub allowed: FeatureSet, pub naked: bool, pub nop_after_popa: bool,
+    pub symbols: Option<Symbols<'a>>, pub origin: Option<SymbolRef> }
+pub fn parse_inline(src: &str, options: &InlineOptions) -> Result<Inline, Vec<InlineError>>;
+impl CodeBlob { pub fn text(&self, names: &Names) -> String; }    // what `--emit=asm` prints
 
 // enrang-lir
+pub fn print(f: &LirFn, names: Names) -> String;  pub fn parse(text: &str, sym: &mut dyn FnMut(&str) -> Sym) -> Result<Vec<LirFn>, String>;
 pub fn verify(f: &LirFn) -> Result<(), Vec<LirError>>;
 pub fn simplify(f: &mut LirFn);
 pub fn allocate(f: &LirFn, cc: &CallConv, mode: AllocMode) -> Allocation;
 pub enum AllocMode { None, Linear, Chaos(u64) }
 
 // enrang-codegen
-pub struct CodegenOptions { pub alloc: AllocMode, pub opt: u8, pub emit_asm: bool }
-// Phase 4 (7.14, 6.8): EN0901, EN0910 and the float rules, at `tcx`'s level and float strategy, over the MIR of every
-// module, stored or built.
-pub fn check_levels(tcx: &Tcx, bodies: &[&mir::Body], dcx: &mut DiagCtx) -> Result<(), Aborted>;
-pub fn generate(m: &MonoProgram, o: &CodegenOptions) -> Result<link::Object, InternalError>;
+pub struct CodegenOptions { pub simplify: bool, pub regalloc: AllocMode, pub alloc_stats: bool, pub probes: bool }
+// Phase 4 (7.13, 7.14, 6.8): EN0901-EN0905, EN0910, EN0913, EN0914, EN0916 and EN0917, at `tcx`'s level, over the MIR of
+// every module, stored or built.
+pub fn check_levels(tcx: &Tcx, bodies: &Bodies, dcx: &mut DiagCtx);
+pub fn generate(m: &MonoProgram, o: &CodegenOptions) -> Result<link::Object, String>;   // an error is the compiler's own
+pub enum Listing { Lir, Asm }
+pub fn listing(m: &MonoProgram, o: &CodegenOptions, of: Listing) -> Result<String, String>;
 
 // enrang-link
-pub fn link(o: link::Object, spec: &TargetSpec, dcx: &mut DiagCtx) -> Result<LinkedImage, Aborted>;
+pub fn link(o: &link::Object, spec: &TargetSpec) -> Result<LinkedImage, LinkError>;
+pub const SPAN_MAX: u64;                                 // section 9.1
 
 // enrang-format
 pub fn write_elf64(i: &LinkedImage, symbols: bool) -> Vec<u8>;
@@ -896,15 +902,16 @@ pub struct Session { pub map: Arc<SourceMap>, pub tcx: Tcx, pub dcx: DiagCtx, pu
 pub fn check(cfg: &BuildConfig) -> CompileOutcome<hir::CheckedProgram>;
 pub fn compile_to_mono(cfg: &BuildConfig) -> CompileOutcome<MonoProgram>;
 pub fn build(cfg: &BuildConfig) -> CompileOutcome<BuildArtifact>;
-pub fn run_native(a: &BuildArtifact, args: &[String]) -> io::Result<ExitStatus>;
+pub mod native;      // `executable` and `listed`: a mono program to the bytes of a file, or to what `--emit` prints
 pub mod interface;   // module interface files, written by `check` and read for a module with no source (section 6.8)
 
 // enrang-testrun
 pub struct TestConfig { pub dir: PathBuf, pub paths: Vec<PathBuf>, pub filter: Option<String>, pub only_failed: bool, pub bail: bool,
-    pub target: Arc<TargetSpec>, pub snippets: Arc<TargetSpec>, pub oracle: bool, pub fuel: Option<u64>, pub strict: bool,
+    pub cells: Vec<Cell>, pub snippets: Arc<TargetSpec>, pub oracle: bool, pub fuel: Option<u64>, pub time: Duration, pub strict: bool,
     pub reporter: Reporter, pub update: bool, pub ci: bool, pub allow_read: Scope, pub allow_write: Scope, pub jobs: usize,
     pub shuffle: Option<u64>, pub color_blocks: bool, pub color: bool, pub json: bool, pub again: String }
-                                                    // the cells and `--isolate` come at M5, `--watch` with `enrang dev`
+                                                    // `--watch` comes with `enrang dev`
+pub struct Cell { pub target: Arc<TargetSpec>, pub native: Option<NativeOptions>, pub flags: String }
 pub fn run(cfg: &TestConfig) -> Result<Report, Problem>;
 
 // enrang-dev
@@ -1466,45 +1473,39 @@ Mono MIR -> lower + legalise -> LIR -> simplify -> allocate (vreg -> Loc)
   -> link::Object -> link (order, GC, resolve) -> ELF64 | ELF32 | PE32+ | flat | BIOS image
 ```
 
-No optimiser beyond: LIR copy propagation and dead-def removal (`--opt=1`, default; `--opt=0` disables), fused compare-and-branch, shortest-form selection, and the allocator. No inliner. `xs[i]` is built inline by the lowering, so the most common small operation needs no call.
+`--opt=1`, the default, does what needs one function at a time: unreachable blocks and jumps to jumps go, copies are read at their source and addresses where they are used, what is in the frame though nothing points at it moves to a register, a comparison joins the branch that reads it, one of two constants is decided, so that a check that cannot fail goes, and what nothing reads goes. `--opt=0` leaves all of that out. Beyond it there are only shortest-form selection and the allocator. No inliner, but no call is made to a function that has no statement (the one that fills the fields of a class without any), except in a program with probes. Codegen makes only the functions and data that the finished code of what it has made refers to. `xs[i]` is built inline by the lowering, so the most common small operation needs no call.
 
 ### 7.2 LIR
 
 ```rust
-pub enum VRegClass { G32, G64 /* 64-bit targets only */, X /* SSE2 only */ }
+pub enum Class { G, X /* SSE */ }
 pub enum Val { V(VReg), Imm(i32) }
-pub enum Mem {
-    Base { base: VReg, index: Option<(VReg, u8)>, disp: i32 }, Slot { slot: SlotId, disp: i32 }, Sym { sym: SymbolRef, disp: i32 },
-    Indirect { ptr_slot: SlotId, disp: i32 },   // over-aligned local reached through its hidden pointer slot
-}
+pub enum Base { V(VReg), Slot(SlotId), Sym(Sym) }
+pub struct Mem { pub base: Base, pub index: Option<(VReg, u8)>, pub disp: i32 }
 pub enum Inst {
-    Mov { dst: VReg, src: Val, w: Width }, MovImm64 { dst: VReg, imm: u64 },
-    Load { dst: VReg, mem: Mem, w: Width, sign: bool, volatile: bool },
-    Store { mem: Mem, src: Val, w: Width, volatile: bool }, Lea { dst: VReg, mem: Mem },
-    Alu { op: AluOp, dst: VReg, a: Val, b: Val, w: Width },
-    AluPair { op: PairOp, dst: (VReg, VReg), a: (Val, Val), b: (Val, Val) },   // add/adc, sub/sbb; i386 only
-    Checked { op: CheckOp, dst: VReg, a: Val, b: Val, w: Width, signed: bool, site: PanicSite },
-    CheckedPair { op: PairOp, dst: (VReg, VReg), a: (Val, Val), b: (Val, Val), signed: bool, site: PanicSite },
-    Bounds { index: Val, len: Val, site: PanicSite },
-    SetCc { cc: Cond, dst: VReg, a: Val, b: Val, w: Width },
-    CmpBranch { cc: Cond, a: Val, b: Val, w: Width, then_: BlockId, else_: BlockId },
-    CmpPairBranch { cc: Cond, a: (Val, Val), b: (Val, Val), then_: BlockId, else_: BlockId },
-    MulWide { lo: VReg, hi: VReg, a: Val, b: Val }, DivRem { op: DivOp, dst: VReg, a: Val, b: Val, w: Width, signed: bool },
-    Shift { op: ShiftOp, dst: VReg, a: Val, count: Val, w: Width }, ShiftPair { op: ShiftOp, dst: (VReg, VReg), a: (Val, Val), count: Val },
-    Fp { op: FpOp, dst: VReg, a: VReg, b: Val, w: FpWidth }, FpCmpSet { .. }, FpCmpBranch { .. }, FpConvert { .. },
-    Call { target: CallTarget, args: Vec<ArgLoc>, rets: Vec<VReg> }, CallForeign { .. },
-    Asm(Box<LirAsm>), MemCopy { dst: Mem, src: Mem, bytes: u32 }, MemSet { dst: Mem, value: u8, bytes: u32 },
-    MemCopyDyn { dst: Val, src: Val, bytes: Val, overlap: bool }, MemSetDyn { dst: Val, value: Val, bytes: Val },
-    DivWide { q: VReg, r: VReg, hi: Val, lo: Val, d: Val },   // div r32; only from the DivWideU32 intrinsic
-    Jmp(BlockId), Ret(Vec<Val>), Unreachable,
+    Mov { dst, src: Val }, MovImm64 { dst, imm: u64 }, MovBits { dst, src, w: FpWidth },      // MovBits: between the classes
+    Ext { dst, src, from: Width, signed }, Load { dst, mem, w }, LoadExt { dst, mem, from, signed }, Store { mem, src: Val, w }, Lea { dst, mem },
+    Alu { op: AluOp, dst, a: Val, b: Val, w }, Unary { op: UnaryOp, dst, a, w }, Div { op: DivOp, dst, a: Val, b: Val, w, signed },
+    Shift { op: ShiftOp, dst, a: Val, count: Val, w }, Set { cc: Cond, dst, a: Val, b: Val, w },
+    Checked { op: AluOp, dst, a: Val, b: Val, w, signed, site: SiteId },        // goes to its site on overflow
+    Guard { cc: Cond, a: Val, b: Val, w, site: SiteId },                        // goes to its site when it holds
+    Fp { op: FpOp, dst, a, b, w: FpWidth }, Sqrt { dst, a, w }, FpSet { cc: FpCond, dst, a, b, w }, FpConv { dst, src, from },
+    IntToFp { dst, src, signed, w }, FpToInt { dst, src, from: FpWidth, to: Width, signed, site: SiteId },
+    Copy { dst: Mem, src: Mem, bytes: u32 }, CopyDyn { dst, src, bytes, overlap: bool }, Fill { dst: Mem, byte: u8, bytes: u32 }, FillDyn { dst, byte: Val, bytes },
+    Atomic { op: AtomicOp, dst: Option<VReg>, mem, val: Val, expected: Option<VReg>, w }, Fence,
+    Call { target: Target, args: Vec<Arg>, ret: Option<VReg>, loc: Option<SrcLoc> }, Asm(Box<Asm>),
+    Jmp(BlockId), Branch { cc: Cond, a: Val, b: Val, w, then_, else_ }, FpBranch { cc: FpCond, a, b, w, then_, else_ }, Ret(Option<VReg>), Trap,
 }
+pub struct Site { pub target: Sym, pub args: Vec<SiteArg>, pub loc: Option<SrcLoc> }   // the panic a check goes to, and its operands as they were
 ```
 
-**Key invariant: flags never live across an LIR instruction.** `AluPair` emits `add` and `adc` (or `sub` and `sbb`) as one unit with only `mov` between them, because `mov` preserves flags and `xor r, r` does not, so the emitter never uses the zero idiom inside a pair. `Checked` contains its own `jo` or `jc`. Spill code therefore cannot break a carry or an overflow check. Checked by `lir::verify` and by the chaos allocator.
+A field with no type is a `VReg`. One `Guard` serves every check that compares and panics: bounds, division, shift counts, casts, tags and exact classes. Only loads and stores of the function's own frame are ever left out, so a volatile one, which goes through a pointer, is an ordinary one. M8 adds what a 32-bit processor needs with `i386`: `AluPair`, `CheckedPair`, `CmpPairBranch`, `ShiftPair`, `MulWide` and `DivWide`, over pairs of registers. The text form of `--emit=lir` is read back by `lir::parse`, and random functions, run by an interpreter in the tests, must do the same before and after `simplify` and on each allocator (`crates/enrang-lir/tests/lir`).
 
-**Values.** Never-borrowed scalars are vregs. Aggregates and address-taken scalars live in frame slots with explicit size and alignment. Narrow values (`i8`, `i16`) have undefined upper bits and use native 8- and 16-bit forms, except for multiply and divide, which widen (section 7.8). `MemCopy` carries a `u32`; a constant size above `2^31`, which a heap element type can reach on `x86_64`, uses `MemCopyDyn`.
+**Key invariant: flags never live across an LIR instruction.** On `i386`, `AluPair` emits `add` and `adc` (or `sub` and `sbb`) as one unit with only `mov` between them, because `mov` preserves flags and `xor r, r` does not, so the emitter never uses the zero idiom inside a pair. `Checked` contains its own `jo` or `jc`. Spill code therefore cannot break a carry or an overflow check. Checked by `lir::verify` and by the chaos allocator.
 
-**`Unreachable`** is emitted as `int3`, at every level and `--opt`, never as nothing: a stored module may say that a path is `Unreachable` when it is not (section 6.8), and a program must stop there rather than run into the bytes that follow.
+**Values.** Never-borrowed scalars are vregs. Aggregates and address-taken scalars live in frame slots with explicit size and alignment. Narrow values (`i8`, `i16`) have undefined upper bits and use native 8- and 16-bit forms, except for multiply and divide, which widen (section 7.8). `Copy` carries a `u32`; a constant size above `2^31`, which a heap element type can reach on `x86_64`, uses `CopyDyn`.
+
+**`Trap`**, what MIR's `Unreachable` becomes, is emitted as `int3`, at every level and `--opt`, never as nothing: a stored module may say that a path is `Unreachable` when it is not (section 6.8), and a program must stop there rather than run into the bytes that follow.
 
 ### 7.3 Legalisation
 
@@ -1545,10 +1546,10 @@ The scratch set is exactly what `mul`, `div` and shifts need, so fixed-register 
 
 **Allocators.**
 - `none`: every vreg in a slot. Exercises every memory-operand path.
-- `linear`: linear scan without holes or splitting. Each physical register has blocked positions (calls for caller-saved, `MemCopy` for `rsi`, `rdi`, `Asm` for its clobbers and bindings). An interval overlapping a blocked position cannot use that register. Move hints prefer the incoming register. On pressure, spill the interval with the furthest end.
+- `linear`: linear scan without holes or splitting. Each physical register has blocked positions (calls for caller-saved, long copies and fills for `rsi`, `rdi`, `Asm` for its clobbers and bindings). An interval overlapping a blocked position cannot use that register. Move hints prefer the incoming register. On pressure, spill the interval with the furthest end.
 - `chaos:<seed>`: random legal locations. The corpus must match across all three.
 
-**Parallel moves** at calls and function entry use the standard cycle resolver with one scratch register.
+**Parallel moves** at calls, function entry and around an `asm` go in an order that loses nothing. A cycle is undone by exchanging two registers, general ones with `xchg` and XMM ones through `xmm15`, so a value that an `asm` wants in `xmm15` goes there last.
 
 ### 7.5 Frames
 
@@ -1561,12 +1562,12 @@ x86-64:  [rbp+16...] stack args  [rbp+8] return  [rbp] saved rbp  saved callee-s
 ```
 
 - **i386 prologue:** `push ebp; mov ebp, esp; sub esp, N`. Epilogue: restore, `leave`, `ret args`.
-- **Alignment:** i386 keeps 4 (no aligned-SSE assumption anywhere); x86-64 keeps 16 at every call. A local whose alignment exceeds that gets a hidden pointer slot, because `ebp` mod A is unknown and `esp` moves with argument pushes. The prologue does `mov eax, esp; sub eax, size; and eax, -A; mov esp, eax; mov [ebp-k], eax`, LIR reaches the local through `Mem::Indirect`, and `esp` is restored through `ebp`. Stack-limit and probe checks use `size + A - 1`.
-- **Stack probes:** frames of 4 KB or more on hosted targets, not only Windows, because safe recursion must not jump a guard page. Probes run before the frame is used and addresses descend from the current stack pointer, at most one page per step: for `off = 0x1000, 0x2000, ...` while `off < N`: `test eax, [rsp-off]`; then `sub rsp, N`. An ascending probe's first touch is the deepest page, past the guard. On Windows 10.0.26300 with commit 0x1000 and reserve 8 MiB, a first touch at `rsp-0x8000` and an ascending probe over 64 KB both exit `0xC0000005`, and a descending probe over 256 KB succeeds [measured]. Linux grows the stack on any touch within the rlimit, so `lx64` cannot show this: the `win64` cell runs a corpus program with a 1 MiB local, and an LIR golden pins the probe order.
+- **Alignment:** i386 keeps 4 (no aligned-SSE assumption anywhere); x86-64 keeps 16 at every call. A local whose alignment exceeds that gets a hidden pointer slot, because `ebp` mod A is unknown and `esp` moves with argument pushes. The prologue does `mov eax, esp; sub eax, size; and eax, -A; mov esp, eax; mov [ebp-k], eax`, the emitter reaches the local through that slot, and `esp` is restored through `ebp`. Stack-limit and probe checks use `size + A - 1`.
+- **Stack probes:** frames of 4 KB or more on hosted targets, not only Windows, because safe recursion must not jump a guard page. Probes run before the frame is used and addresses descend from the current stack pointer, at most one page per step: for `off = 0x1000, 0x2000, ...` while `off <= N`: `test eax, [rsp-off]`; then `sub rsp, N`. A frame of whole pages is so touched at its lowest word too: a call would push its return address 8 bytes further, past a page never touched. An ascending probe's first touch is the deepest page, past the guard. On Windows 10.0.26300 with commit 0x1000 and reserve 8 MiB, a first touch at `rsp-0x8000` and an ascending probe over 64 KB both exit `0xC0000005`, and a descending probe over 256 KB succeeds [measured]. Linux grows the stack on any touch within the rlimit, so `lx64` cannot show this: the `win64` cell runs a corpus program with a 1 MiB local, and a golden of the machine code pins the probe order (`tests/golden/corpus/large-frames.txt`).
 - **Freestanding limit check** on by default. Small frames: `cmp esp, [__stack_limit]; jb stub`. Frames of 256 bytes or more use a form that cannot wrap: `mov eax, esp; sub eax, N; jb stub; cmp eax, [__stack_limit]; jb stub; mov esp, eax`. So `let a: u8[131072]` on a 16 KB stack at base `0x10000` reports `stack overflow` instead of wrapping through address 0.
 - **`__stack_limit`** is a writable `.data` word. Start sets it to stack bottom plus a fixed reserve: 2 KB under `soft`, 3 KB under `sse2` and `x87`. The reserve covers the hardware frame, stub pushes, the 512-byte `fxsave` with its alignment or the 108-byte `fnsave`, and panic printing. Island panic functions compile without the check, and the overflow stub writes 0 to `__stack_limit` before anything else, so the panic path cannot re-enter it. Float values in panic messages use a fixed work area in `.bss` under the panic guard flag, so printing fits the reserve. A bench test runs every panic message at the limit and fails if stack use passes the reserve. `unsafe cpu.setStackLimit(addr)` updates the word for a kernel that switches stacks, adding the reserve. Disabling the check (`--no-stack-limit`) forfeits soundness on overflow, and the option's help says so.
 - **`DF` is clear** at every call boundary; the `asm` contract requires restoring it.
-- **`MemCopy`:** small constant sizes as inline `mov`s through scratch; larger as `rep movsd` then `rep movsb`, with the allocator treating `rsi`, `rdi` as clobbered on x86-64 and the emitter wrapping `esi`, `edi` in push/pop on i386. Slots are `ebp`-relative, so the pushes are safe. `MemCopyDyn` and `MemSetDyn` take run-time sizes and emit the same string forms; with `overlap` they add a backward path that sets and then restores DF.
+- **Copies and fills:** small constant sizes as inline `mov`s through scratch; larger as `rep movsd` then `rep movsb`, with the allocator treating `rsi`, `rdi` as clobbered on x86-64 and the emitter wrapping `esi`, `edi` in push/pop on i386. Slots are `ebp`-relative, so the pushes are safe. `CopyDyn` and `FillDyn` take run-time sizes and emit the same string forms; with `overlap` they add a backward path that sets and then restores DF.
 - **Padding:** `int3` between functions (never executed). No loop alignment at the floor, because multi-byte NOP is forbidden and `0x90` runs would slow loops for no benefit.
 
 ### 7.6 Calling conventions
@@ -1580,16 +1581,16 @@ Internal, unstable, one per architecture, independent of OS.
 | Returns | `eax`; `edx:eax` for `i64`, `f64`; `eax` for `f32` | `rax`; `xmm0` |
 | Cleanup | Callee (`ret n`), saving bytes per call | Caller, fixed outgoing area |
 | Callee-saved | `ebx esi edi ebp` | `rbx rbp r12-r15` |
-| Closure value | Two words: code, env | Two registers or stack words: code, env |
+| Closure value | A pointer to its two words: code, env | The same |
 | Closure call | Env pushed as hidden first argument | Env in `rdi`, shifting the rest; code through scratch |
 
-The i386 float ABI is identical under all strategies, so a float strategy never changes the calling convention. **Aggregates** pass by pointer to caller-owned memory, and the callee owns the contents after a move, including the right to write them. So a Copy-typed source is copied to a temporary, and that temporary is elided only when all of these hold: the operand is rooted at an owned local with no `Deref` and no static; no live loan overlaps it (not merely no later direct use); the local is not address-taken; and this is its last use. Everything else copies. Otherwise `bump(r.big)` would write through a `&T`, `bump(K)` would write `.rodata`, and `bump(h.big)` would change what a live `q = &h` sees. Each case has a VM-against-native differential fixture. Returns go through a hidden first pointer.
+The i386 float ABI is identical under all strategies, so a float strategy never changes the calling convention. **Aggregates**, which include every value of two words or more, so a `&string` that only reads, a `&Slice<T>`, a `&I` and a closure value too, pass by pointer to caller-owned memory, and the callee owns the contents after a move, including the right to write them. So a Copy-typed source is copied to a temporary, and that temporary is elided only when all of these hold: the operand is rooted at an owned local with no `Deref` and no static; no live loan overlaps it (not merely no later direct use); the local is not address-taken; and this is its last use. Everything else copies. Otherwise `bump(r.big)` would write through a `&T`, `bump(K)` would write `.rodata`, and `bump(h.big)` would change what a live `q = &h` sees. Each case has a VM-against-native differential fixture. Returns go through a hidden first pointer. An argument the call leaves out, whose default the callee computes, keeps its register or word with anything in it.
 
 **Return slot aliasing.** `x = f(x)` or `x = f(&x)` must not write directly into `x`. The destination is elided only when it is a fresh, unborrowed local that the arguments do not mention; otherwise a temporary is used.
 
 **Foreign calls** take scalars, raw pointers and `fn` pointers only (EN0816). Struct-by-value is EN1030, so neither SysV classification nor Win64 by-reference rules exist.
 
-- **Win64:** `rcx rdx r8 r9`, positional `xmm0-3`, 32 bytes of shadow space, 16-byte alignment, stack args from `[rsp+32]`. The internal callee-saved set is a subset of both platform ABIs, so `CallForeign` needs no extra saves.
+- **Win64:** `rcx rdx r8 r9`, positional `xmm0-3`, 32 bytes of shadow space, 16-byte alignment, stack args from `[rsp+32]`. The internal callee-saved set is a subset of both platform ABIs, so a foreign call needs no extra saves. It comes with PE at M7: until then no target has foreign code to call, and `@abi("win64")` changes only what a function's type says.
 - **`@abi("win64")` entry functions** (UEFI entry, callbacks) additionally save `rsi`, `rdi` and `xmm6-15`.
 - **Windows imports** call `FF 15 rel32` through the IAT slot [measured with hand-written PE]. `cdecl` and `stdcall` are parsed and report EN1030, so 32-bit Windows is not precluded.
 
@@ -1597,7 +1598,7 @@ The i386 float ABI is identical under all strategies, so a float strategy never 
 
 | Target | `_start` | Exit |
 |---|---|---|
-| `x86_64-linux` | `xor ebp, ebp; mov rdi, rsp; and rsp, -16; call __rt_start` (entry `rsp` is 0 mod 16 [measured]) | `exit_group` #231 |
+| `x86_64-linux` | `xor ebp, ebp; mov rdi, rsp; lea rsi, [__trace_start]; lea rdx, [__text_start]; mov ecx, <counts>; and rsp, -16; call os_start` (entry `rsp` is 0 mod 16 [measured]). `os_start`, in `lib/os/linux_x64/rt.en`, keeps the stack's top, the trace and the code's start, calls `__rt_start` and exits with what it gives | `exit_group` #231 |
 | `i386-linux` | `xor ebp, ebp; mov eax, esp; push eax; call __rt_start` | `exit` #1 |
 | `x86_64-windows` | `xor ebp, ebp; and rsp, -16; sub rsp, 32; call __rt_start` (entry `rsp` is 8 mod 16 [measured]) | `ExitProcess` |
 | `i386-none` | Section 9.6 | `halt` |
@@ -1610,9 +1611,9 @@ The i386 float ABI is identical under all strategies, so a float strategy never 
 - **Zero-sized types** occupy slots of size 0. Arrays of them never allocate and have `cap` equal to the maximum `usize`, and growing one past `len == isize.MAX` panics with `capacity overflow`, so `Len` always fits `isize` and `i386` stops at 2^31 elements. One that has elements has `ptr` equal to `alignOf<T>()`, never 0, which whatever gives it its first element sets, as its first `push` does, so a reference to one of its elements is never 0 and never reads as the `null` of an `&I | null`; an empty one may keep 0, since nothing references its elements (`TESTING.md` `VI-08-zst`). `Box` of one is a dangling aligned pointer with no allocation.
 - **Sum types.** `Switch` lowers to a compare chain for up to 4 arms and a balanced binary search otherwise. No jump tables, so code needs no absolute data relocations and no indirect branches. Payload projections are plain offsets; `CheckTag` is `cmp` plus a cold branch to the `unexpected null` or internal-tag panic.
 - **Strings.** `{ptr, len, cap}`. A literal's bytes are in `.rodata`, and in `string` position its three words are stored into the slot, with `cap == 0`. A `&string` that only reads is a pointer and a length, so it can name part of a string (`slice`), and a literal in that position is the address and length of its bytes, holding no loan. A `&string` that may grow the string points at the whole `{ptr, len, cap}`. The third form, `Either`, is two words that hold one or the other: a second word of all ones, a length no string has, marks a pointer to a whole string. The inferred permission decides which form a reference has (SPEC 11), so a function whose `&string` parameter only reads takes the two-word form. Mono chooses the form of each `&string` of a body, a local's, its nullable payload's or a tuple part's, as a slot of its own: a slot is whole until a part flows into it, a forward fixed point, then a part, unless what it holds is needed whole later, a backward one, and then either. The `&string`s of a signature have the forms below, those of a borrowing class's fields are whole where the class writes through its reference fields and the field is not `readonly &`, else parts, and one behind another reference or a raw pointer is always `Either`, since whoever else holds that reference may set it. Where the two sides of a copy differ, the value goes through a conversion. For the same reason a `&string` never becomes an `&I` (section 4): an `&I`'s two words are the object and its table, with no word for a part's length, while a `Box<string>` and a by-value `string` hold the whole `{ptr, len, cap}` and convert. Stored at an `fn` row or closure parameter that writes that parameter, or overriding a method or implementing a member that writes it, such a function is reached through a form conversion: the compiler emits a `StringForm` adapter, which loads the pointer and length from the whole string it is given and calls the function (section 2.6, `TESTING.md` `MR-1`), or, for an `fn` or closure value passed to a closure parameter, a `StringFormEnv` closure that calls through that value; any other `fn` value can't take such a conversion (EN0615). A returned `&string` has the `Either` form when the result is writable and is a part when it is read-only, so one that may be a part, from a `&string` or `&string | null` parameter or a `&string` part of a by-value tuple parameter that the body only reads, from `slice` or from a literal, is read-only and can't grow, and so is a returned tuple with such a part (section 6.7); a writable one comes from whole places, as `&this.name` and `&p.name` are, or from `&string` parameters the body may grow. A generic body is checked once, and its contract never depends on `T` (SPEC 4.10), so the part test above never sees a `&T`: in an instance at `T := string`, a Read `&T` or `&T | null` parameter, or a Read `&T` part of a by-value tuple parameter, that is among the sources of a writable result, and is not stored, takes the `Either` form, as `pick<T>(a: &T, b: &T, first: bool): &T` needs for `*pick(&s, &t, true) += "!"`, and so does such a parameter of an `fn` or closure type written with type parameters, by its row's declared sources, since that row is computed before substitution (section 6.7). An argument or tuple part may be a part of a string at such a call, as `s.slice(0, 1)` is, through an `fn` or closure value included. That is sound: such an argument is either marked, and then so is the result, or not write-live, since otherwise N3 (d) would have made it whole, so nothing writes through a result that is a part. `+` calls `__str_concat(&a, &b)`; `+=` appends in place through the borrow of its place taken before the right-hand side (section 5), copying first if `cap == 0`.
-- **Arrays.** `{ptr, len, cap}`. A `&T[]` is always one pointer to the whole `{ptr, len, cap}`, whatever the function does with it, since only a whole array can grow. A `&Slice<T>` is a pointer to the first element and a length, `2P`: `xs.slice(a, b)` makes one for a part (its indexes clamped, so it never panics and never points outside the array, section 10), `FixedToSlice` from a `&T[N]` with its static length and `ArrayToSlice` from a whole `&T[]` by reading its `ptr` and `len`, so a write through it changes the original and nothing can grow it. A constant literal view (section 5) is a read-only static in `.rodata`, laid out as its `T[N]`, and the view is the static's address and its static length, as `FixedToSlice` gives, holding no loan, as a string literal's descriptor holds none. Indexing is `cmp idx, len; jae stub` (the unsigned compare also catches negative `isize`), then a scaled address. An index of another integer type is first checked into `isize` range on the same out-of-bounds path, so a negative or too-large index panics as out of bounds (SPEC 4.6). Growth doubles with minimum capacity 4, and `cap * size <= isize.MAX` is checked on every target (`capacity overflow`, reachable on i386, where IA32 emulation gives a process nearly 4 GiB).
+- **Arrays.** `{ptr, len, cap}`. A `&T[]` is always one pointer to the whole `{ptr, len, cap}`, whatever the function does with it, since only a whole array can grow. A `&Slice<T>` is a pointer to the first element and a length, `2P`: `xs.slice(a, b)` makes one for a part (its indexes clamped, so it never panics and never points outside the array, section 10), `FixedToSlice` from a `&T[N]` with its static length and `ArrayToSlice` from a whole `&T[]` by reading its `ptr` and `len`, so a write through it changes the original and nothing can grow it. A constant literal view (section 5) is a read-only static in `.rodata`, laid out as its `T[N]`, and the view is the static's address and its static length, as `FixedToSlice` gives, holding no loan, as a string literal's descriptor holds none. Indexing is `cmp idx, len; jae stub` (the unsigned compare also catches negative `isize`), then a scaled address. An index of another integer type is compared in its own width and sign on the same out-of-bounds path, and the panic is told whether it is signed, so a negative or too-large index panics as out of bounds with the value it has (SPEC 4.6). Growth doubles with minimum capacity 4, and `cap * size <= isize.MAX` is checked on every target (`capacity overflow`, reachable on i386, where IA32 emulation gives a process nearly 4 GiB).
 - **Drops.** `DropGlue(p)` calls `drop_glue<T>(p)`, by internal convention, or disappears when `needs_drop` is false.
-- **`T[N]`.** Inline; `RepeatLit` is `MemSet` for byte-identical patterns, otherwise a loop.
+- **`T[N]`.** Inline; `RepeatLit` is `Fill` for byte-identical patterns, otherwise a loop.
 
 ### 7.8 Checks, panics, stack traces
 
@@ -1620,10 +1621,10 @@ A failed check branches to a per-site cold stub at the end of the function:
 
 ```text
 stub:  push len ; push idx ; call __panic_bounds   // i386, 5 bytes plus operand moves
-       (idx, len) -> (rdi, rsi) ; call __panic_bounds     // x86-64, through the parallel-move resolver
+       (idx, signed, len) -> (rdi, rsi, rdx) ; call __panic_bounds     // x86-64, through the parallel-move resolver
 ```
 
-The x86-64 moves go through the resolver because `rsi` and `rdi` are allocatable: with `idx` in `rsi` and `len` in `rdi`, naive moves would report `len` for both. An LIR fixture pins that case. The return address is the location key, resolved through `.enr.trace`.
+The x86-64 moves go through the resolver because `rsi` and `rdi` are allocatable: with `idx` in `rsi` and `len` in `rdi`, naive moves would report `len` for both. The `edges/` cases of the corpus suite pin the numbers that a panic shows, for every type and operation. The `__panic_*` functions are lang items of `lib/core/panic.en`, written in Enrang, and take integers widened to 64 bits with a flag for their sign, so one function serves every width. The VM words its own panics, and the corpus compares the two. The return address is the location key, resolved through `.enr.trace`.
 
 | Check | Sequence |
 |---|---|
@@ -1638,14 +1639,14 @@ The x86-64 moves go through the resolver because `rsi` and `rdi` are allocatable
 **Trace table (`.enr.trace`, read-only):**
 
 ```text
-header  u32 magic "ENRT", u32 fn_count, u32 site_bytes, u32 file_count, u32 string_bytes
-fns     fn_count x { u32 start_off_from_text, u32 name_off }        // sorted by start
-sites   per function: ULEB128 site_count, then (ULEB pc_delta, SLEB line_delta, ULEB col, ULEB file_idx)
-files   file_count x u32 name_off
-strings NUL-terminated names
+header  u32 magic "ENRT", u32 fn_count, u32 sites, u32 files          // the last two are offsets from the table's start
+fns     fn_count x { u32 start_off_from_text, u32 name }              // sorted by start; name 0 is the library's
+sites   per function: ULEB count, then per call (ULEB pc_delta, SLEB line_delta, ULEB col, ULEB file_idx), by return address
+files   file_count x u32 name
+strings each with a zero after it
 ```
 
-`--trace=full` keeps everything; `fn` keeps names and only the panicking site's line and column; `none` drops the section, so messages have no location or stack. The walker follows `ebp`/`rbp`, checks alignment, monotonic increase and stack bounds, and stops at 0 or after 64 frames. `_start` zeroes the frame pointer; interrupt stubs build a synthetic frame. A guard flag sends a second panic straight to exit or halt. Output format is SPEC 9.1 exactly.
+`--trace=full` keeps every call; `fn` keeps the names and only the sites of failed checks, so a stack shows lines and columns for its first frame alone; `none` drops the section, so messages have no location or stack. The library's frames are left out of a stack, and of many in a row the table names the first alone. The reader is `lib/core/trace.en`. The walker follows `ebp`/`rbp`, checks alignment, monotonic increase and stack bounds, and stops at 0 or after 64 frames. `_start` zeroes the frame pointer; interrupt stubs build a synthetic frame. A guard flag sends a second panic straight to exit or halt. Output format is SPEC 9.1 exactly.
 
 ### 7.9 `i64` on i386
 
@@ -1708,12 +1709,12 @@ form!(CMOV, [R32, RM32],  op0f(0x40+cc),   modrm_r,      modes(M16|M32|M64), CMO
 form!(ADDSD,[XMM, XMM_M64], pf2_op0f(0x58), modrm_r,     modes(M32|M64),     SSE2);
 ```
 
-Fields: mnemonic, operand kinds, opcode map and bytes, mandatory prefix, ModRM kind (`/r`, `/digit`, `+r`, none), immediate kind, operand-size attribute, REX.W, valid modes, required `FeatureSet`. About 800 forms in total.
+Fields: mnemonic, operand kinds, opcode map and bytes, mandatory prefix, ModRM kind (`/r`, `/digit`, `+r`, none), immediate kind, operand-size attribute, REX.W, valid modes, required `FeatureSet`. 963 forms in total.
 
 **Byte order:** segment override, address-size `67`, operand-size `66`, `rep`/`lock`, then mandatory `66`/`F2`/`F3`, then REX, then opcode. A mandatory prefix placed after REX voids the REX. This matches GAS's order [measured in `.code16`: `addr32 rep movsd` is `67 66 F3 A5`; `mov byte ptr es:[ebx], 1` is `26 67 C6 03 01`; `lock add dword ptr fs:[eax], 1` is `64 67 66 F0 83 00 01`].
 
 **Mode rules:**
-- **16-bit** (boot subset only): the M16 form list is generated from what `lib/boot` assembles, and a meta-test requires the list to equal that set. It includes `mov`, `mov sreg`, ALU, `test`, `lea`, `xchg`, shifts, `mul`, `div`, `push`, `pop`, `call`, `ret`, `int`, `in`/`out`, branches, `cli`, `sti`, `cld`, `hlt`, `lgdt`, `lidt`, far `jmp`, `mov cr0`, string ops, `pushf`/`popf`, `pushfd`/`popfd` and `cpuid`. `66` selects 32-bit operands, `67` selects 32-bit addressing, with its own BX/SI/DI/BP ModRM table. `data32 ljmp 0x08, 0x1000` is `66 EA 00 10 00 00 08 00`; `data32 lgdt [m]` is `66 0F 01 16 ...` [measured].
+- **16-bit** (boot subset only): from M9 a meta-test requires the M16 form list to equal what `lib/boot` assembles. It includes `mov`, `mov sreg`, ALU, `test`, `lea`, `xchg`, shifts, `mul`, `div`, `push`, `pop`, `call`, `ret`, `int`, `in`/`out`, branches, `cli`, `sti`, `cld`, `hlt`, `lgdt`, `lidt`, far `jmp`, `mov cr0`, string ops, `pushf`/`popf`, `pushfd`/`popfd` and `cpuid`. `66` selects 32-bit operands, `67` selects 32-bit addressing, with its own BX/SI/DI/BP ModRM table. `data32 ljmp 0x08, 0x1000` is `66 EA 00 10 00 00 08 00`; `data32 lgdt [m]` is `66 0F 01 16 ...` [measured].
 - **32-bit:** an ESP base requires SIB; an EBP base with no displacement requires disp8.
 - **64-bit:** R12 behaves like RSP and R13 like RBP. `mod=00 rm=101` is RIP-relative, and absolute addressing needs SIB. The RIP displacement is measured from the instruction end including trailing immediates [measured: `add dword ptr [rip+0x20], 5` is `83 05 20 00 00 00 05`], so `RipRel32` relocations carry that delta. SIL and DIL need an empty REX; AH to BH cannot coexist with any REX.
 
@@ -1723,11 +1724,12 @@ Fields: mnemonic, operand kinds, opcode map and bytes, mandatory prefix, ModRM k
 
 About 700 lines over the same table. Intel syntax, one instruction per line or `;`, local labels `name:` scoped to one `asm`, per SPEC 7.4.
 
+- **Where the text is read.** Interpolation is EN0915 in phase 2, with the types; the rest is read in phase 4 from the MIR of each module, at the target's level, and again when code is made.
 - **Directives in `@naked` bodies**, user and library: `db`, `dw`, `dd`, `dq`, `align`, and `times <n> db <v>` with `$` and `$$`, so a raw boot sector is user code (SPEC 7.5).
 - **Library-only addition** for boot and startup code: symbol operands (`call __rt_start`, `lea eax, [sym]`) resolving against same-module functions and lang items. In user code a symbol operand is EN0903.
 - **Operand binding.** `in` and `out` bind places to named physical registers, so there is no allocator interplay: the LIR `Asm` instruction blocks those registers and the clobbers at its position, and saves any callee-saved ones through the prologue. Bind moves go through the parallel-move resolver. Out places count as initialised for init dataflow. Flags and memory are assumed clobbered.
 - **Diagnostics:** EN0901 (level), EN0902 (unknown mnemonic with did-you-mean), EN0903 (operands), EN0904 (register), EN0905 (`esp`, `ebp`, `rsp`, `rbp`), EN0915 (interpolation), EN0916 (MMX, 3DNow!, packed SSE), EN0917 (register not valid in this mode), EN0914 (`popa` warning; a `nop` is inserted after it at `i386`).
-- **`@naked`, `@bits`.** Body is one `asm` statement, no prologue. `@bits(16)` assembles in `Mode::M16`, and calling such a function is EN0913.
+- **`@naked`, `@bits`.** Body is one `asm` statement, no prologue. `@bits(16)` assembles in `Mode::M16`, and calling a function whose `@bits` is not the target's mode is EN0913, as are a `@naked` function with anything but one `asm`, one whose `asm` has operands, and `@bits` without `@naked`.
 - **x87.** The table holds the x87 arithmetic forms for `--float=x87`, but user `asm` reaches only the probing forms (section 7.10).
 
 ### 7.14 Level enforcement
@@ -1743,12 +1745,14 @@ define_features! {
 }
 ```
 
+An instruction that no name fits has the tag of a feature that every processor with it has, and none without: `invd` and `wbinvd` are `invlpg`, `sysenter` and `sysexit` are `fxsave`, `cmpxchg16b` and the 64-bit `lahf` and `sahf` are `ssse3`, `clflush` is `sse2` and `pause` is `ia32`. `tests/oracle_exceptions.txt` records where `as` says otherwise.
+
 Levels are bitsets because the ISA is not a line: K6 has MMX and lacks CMOV, while Pentium Pro has CMOV and lacks MMX [measured with `as`]. Every level has `Ia32`. Stage 1 assembles with an allowed set lacking it, which is what keeps its pre-386 check honest; the `i8086` oracle checks the same thing independently (`TESTING.md` section 15.2). Scalar SSE1 forms and `ldmxcsr`/`stmxcsr` are tagged `sse`, which level `sse2` includes.
 
 **Per-function allowed set.** `allowed = TargetSpec.allowed ∪ @requires(...)`, or `floor ∪ @requires(...)` inside the floor island (section 8.4). `Assembler::new(mode, allowed)` checks every emit with `form.features ⊆ allowed`:
 
-- Generated code above the level is an internal compiler error, exit 3.
-- Inline assembly above the level is EN0901, naming the instruction, its feature, the lowest level providing it, and the current level. Every `asm` in a user module is checked in phase 4, reachable or not, by every command that reaches phase 4, whether the module's MIR was built from source or read from its interface file, which is for no level (section 6.8); library `asm` is checked when reached, and all of it by a per-target meta-test.
+- Generated code above the level is an internal compiler error, exit 3. The `asm` of a function with `@requires` carries that function's set (`AsmAttrs`).
+- Inline assembly above the level is EN0901, naming the instruction, its feature, the lowest level providing it, and the current level. Every `asm` in a user module is checked in phase 4, reachable or not, by every command that reaches phase 4, whether the module's MIR was built from source or read from its interface file, which is for no level (section 6.8); library `asm` is checked when reached, and all of it, for each target, by the driver's `library/` tests.
 
 Under `--float=x87` the allowed set of generated code also holds `fpu`, because startup has already stopped on a machine with no FPU (section 8.3). That covers the x87 arithmetic forms the compiler emits, which user `asm` never reaches (section 7.13). No level's `FeatureSet` gains `fpu` (section 8.2).
 
@@ -1866,7 +1870,7 @@ CPUID has no bit for some `cpu.has` names. The `checkLevel` table defines them:
 
 **FPU and SSE state.** With `--float=soft` at `i386` and `i486`, startup sets CR0.EM=1, so any stray x87 opcode traps to `#NM` and panics: a run-time proof that no x87 code executes. At `i586` and above, whatever the float strategy, startup leaves CR0.EM clear, so `cpu.has("fpu")` can fold to `true` honestly (SPEC 10.3); there the disassembly audit alone shows that a `soft` build has no x87 code. With `--float=x87`, startup first checks that an FPU is present and, if not, stops with a clear message as the level check does (SPEC 9.3); freestanding startup then clears CR0.EM at every level (section 7.16). It also detects the Pentium FDIV flaw by computing `4195835 / 3145727`: the correct result is `1.333820449136241`, and a flawed Pentium gives `1.333739068902037`. On a flawed chip `/` and `%` use the software routine (section 7.10). At level `sse2` and above, whatever the float strategy, startup leaves CR0.EM=0, CR0.MP=1, CR4.OSFXSR=1 and CR4.OSXMMEXCPT=1, so `cpu.has("sse2")` can fold to `true` honestly. Below that level `unsafe cpu.enableSse()` does the same and refreshes the cache.
 
-`cpu.has` caches a detected bitset on first use; a feature within the static level folds to `true` at mono, and `fpu` also folds to `true` at `i586` and up, where every listed chip has one. On freestanding targets the cached `fpu`, `sse*` and `fxsave` bits mean usable now: the CPUID bit, CR0.EM clear, and for SSE CR4.OSFXSR set. CR4 is read only when `cr4` is true.
+`cpu.has` caches a detected bitset on first use, in `lib/core/cpu.en`; a feature within the static level folds to `true` at mono, and one above it is asked of the processor when the program runs, so an `asm` behind `if (cpu.has("popcnt"))` in a function with `@requires("popcnt")` runs where the processor has it; and `fpu` also folds to `true` at `i586` and up, where every listed chip has one. On freestanding targets the cached `fpu`, `sse*` and `fxsave` bits mean usable now: the CPUID bit, CR0.EM clear, and for SSE CR4.OSFXSR set. CR4 is read only when `cr4` is true.
 
 ### 8.4 The floor island
 
@@ -1894,14 +1898,14 @@ Compiled floor code never contains `popa`, `popad`, `enter`, `ud2` or `loop`; pa
 
 ### 8.6 What "supported" means, per family
 
-Four classes (SPEC 10.6), generated from test results by `enrang targets --evidence`:
+Four classes (SPEC 10.6). `enrang targets --evidence` prints what `evidence/ledger.json` holds, which is part of the binary and is written by one meta-test, `ledger/`, when `ENRANG_LEDGER=1` asks for it: on a tree with no change since its commit it runs the whole corpus and records the commit, the chip and the number of cases (`TESTING.md` section 21).
 
 - **C1 level-proven.** Encoder tags, assembler oracle, disassembly audit, single-step classification.
 - **C2 run at that level on this host.** Proves the code, not the chip.
 - **C3 emulated,** naming the model.
 - **C4 real hardware,** only from the owner's report.
 
-Our own `x86sim` bench (`TESTING.md` section 19) proves logic and is never counted as any class. **Nothing is achieved yet: C1, C2 and C3 read "planned", and C4 reads "no hardware" except for the Q8400 and `Newer` rows.** No class is claimed before it is reached.
+Our own `x86sim` bench (`TESTING.md` section 19) proves logic and is never counted as any class. No class is claimed before it is reached. C1 waits for the single-stepper of M8, C3 for the emulators of M9; what M5 can reach is C2 at `x86-64`, and C4 of `Newer` on this machine.
 
 | Family | Rung | C1, C2 | C3 route | C4 |
 |---|---|---|---|---|
@@ -1932,24 +1936,25 @@ Model names come from published sources; confirm with `qemu-system-i386 -cpu hel
 ### 9.1 Link model
 
 ```rust
-pub struct Object { pub sections: Vec<Section>, pub symbols: IdVec<SymId, SymbolDef>, pub entry: SymId, pub imports: Vec<Import> }
-pub enum SectionKind { Boot, Text, Rodata, Trace, Data, Bss, Custom { flags: SectionFlags } }
-pub struct Section { pub name: Symbol, pub kind: SectionKind, pub align: u32, pub bytes: Vec<u8>, pub bss_size: u64,
-                     pub relocs: Vec<Reloc>, pub fixed_addr: Option<u64> }
-pub enum RelocKind { Abs32, Abs64, Rel32, RipRel32 { trailing: u8 }, ImportRip32 }
+pub enum Section { Text, Rodata, Trace, Data, Bss }                    // in the order an image has them
+pub struct Piece { pub section: Section, pub align: u32, pub bytes: Vec<u8>, pub zeros: u64, pub relocs: Vec<Reloc> }
+pub enum RelocKind { Abs32, Abs64, Rel32, RipRel32 { trailing: u8 }, TextOff32 /* from the start of the text */ }
 pub struct Reloc { pub offset: u32, pub kind: RelocKind, pub sym: SymId, pub addend: i64 }
-pub struct LinkedImage {
-    pub segments: Vec<Segment>, pub entry: u64, pub base: u64, pub symbols: Vec<(String, u64)>,
-    pub absolute_fixups: Vec<u64>,                 // addresses of pointer-sized absolute data, for PE .reloc
-    pub imports: ImportTable, pub bss: (u64, u64),
-}
+pub enum LinkerSym { Start(Section), End(Section) }
+pub enum Place { Piece(PieceId, u32), Linker(LinkerSym) }
+pub struct Object { pub pieces: Vec<Piece>, pub symbols: Vec<SymbolDef /* name, place */>, pub entry: SymId }
+pub struct LinkedImage { pub base: u64, pub entry: u64, pub segments: Vec<Segment>, pub sections: Vec<PlacedSection>,
+    pub symbols: Vec<PlacedSymbol> }
+pub enum LinkError { TooLarge { bytes: u64, most: (String, u64) }, OutOfReach { from: String, to: String } }
 ```
 
-**Order (SPEC 7.8):** `.boot*`, `.text*`, `.rodata*`, `.enr.trace`, `.data*`, `.bss*`, then custom sections in first-use order. Text is one blob per function in first-reach order, starting with `_start`. Linker GC drops unreferenced statics and strings; functions are already tree-shaken. `@at` storage takes an address and no bytes; overlap is EN0813.
+A piece is one function, static or string, kept or dropped whole. M7 adds imports and the addresses that `.reloc` lists, M9 boot sections, custom sections and fixed addresses.
+
+**Order (SPEC 7.8):** `.boot*`, `.text*`, `.rodata*`, `.enr.trace`, `.data*`, `.bss*`, then custom sections in first-use order. Text is one piece per function in first-reach order, starting with `_start`. Linker GC drops unreferenced statics and strings; functions are already tree-shaken. `@at` storage takes an address and no bytes, its declaration has no first value, and overlap is EN0813.
 
 **Linker symbols:** `__text_start`, `__rodata_start`, `__trace_start`, `__trace_end`, `__data_start`, `__bss_start`, `__bss_end`, `__image_end`, `__stack_bottom`, `__stack_top`. `.bss.stack` holds the stack and is reserved for the compiler. `__stack_limit` is not a linker symbol: it is a `.data` word that start computes from `__stack_bottom` (section 7.5).
 
-A relocation that does not fit its field, and an image span above `2^31 - 1` on a RIP-relative target, are EN0435 and never truncate.
+An image span above `2^31 - 1` (`SPAN_MAX`) on a RIP-relative target is EN0435, which names the largest piece. A relocation that does not fit its field, which nothing within that span can have, is an internal error. Neither truncates.
 
 ### 9.2 ELF64 (`x86_64-linux`, ET_EXEC)
 
@@ -2177,7 +2182,7 @@ Interrupts stay on the 8259 PIC, which Core 2 boards provide. LAPIC, IOAPIC and 
 ## 10. Runtime in Enrang
 
 ```text
-lib/core/      prelude mem ptr int float math dragon4 fmt string slice atomic cpu port option result panic sys test
+lib/core/      prelude mem ptr int float math dragon4 fmt string slice atomic cpu port option result panic sys test trace
                int64 softfloat/{f32,f64,conv,rem,sqrt}   // from M8; `extend` and @intrinsic declarations live with their topic
 lib/alloc/     prelude array string box heap
 lib/tests/     *.test.en        // the library's own tests, never embedded (`TESTING.md` section 10)lib/os/        linux_x64/ linux_i386/ windows/ vm/ none/{start,bootinfo,vga,serial,idt,pic,pit} uefi/
@@ -2204,9 +2209,9 @@ lib/conformance/ none_shim       // test-only console on COM1 so the corpus can 
 | UEFI | `core os/uefi` plus optional `alloc` | Same, after `ExitBootServices` | |
 | VM | `core alloc os/vm` | `vm.alloc` host call | `DEV_RUNTIME.md` |
 
-**Allocator.** `FreeListHeap` (SPEC 8.3): address-ordered first-fit with boundary-tag coalescing, 8-byte header on 32-bit and 16-byte on 64-bit, minimum block 16 and 32 bytes. Hosted heaps wrap it with a `grow` that adds regions, each of which ends with a header in use, so free blocks of two regions never coalesce. Chosen over size classes because it needs no per-class pages and fits a 2 MB machine. In test builds, `alloc` adds two counters (`live_blocks`, `live_bytes`), read by the runner; production has none.
+**Allocator.** `FreeListHeap` (SPEC 8.3): address-ordered first-fit with boundary-tag coalescing, 8-byte header on 32-bit and 16-byte on 64-bit, minimum block 16 and 32 bytes. Hosted heaps wrap it with a `grow` that adds regions, each of which ends with a header in use, so free blocks of two regions never coalesce. Chosen over size classes because it needs no per-class pages and fits a 2 MB machine. A native program counts its allocations, its live blocks and its live bytes only when it is started to (section 7.6), which a test and the corpus are, and tells them when it ends; the code is the same in every program, so what is tested is what ships.
 
-**Memory functions.** `core/mem` `copy`, `copyOverlapping` and `set` are `@intrinsic` declarations, `unsafe` to call, whose callers keep SPEC 7.1's obligations: pointers aligned and valid for `n` elements, `n` bytes for `set`, a destination that may be written, as for a view that is written through, and, for `copy`, two ranges that do not overlap; a call for 0 elements accepts any pointer, null included, since an empty array's `ptr` may be 0 (SPEC 11). The VM executes them with full provenance and bounds checks. Codegen lowers them to LIR `MemCopy` for small constant sizes, or `MemCopyDyn` and `MemSetDyn` otherwise: `rep movsd` then `rep movsb`, with a backward path for overlap that restores DF. So `T[]` growth and string `+` reach no `asm`, and the VM runs them. A meta-test forbids `asm` in `core` outside `core/port` and `core/cpu`; another requires, from M4, that the mono closure of S1-S8, S10 and S11 on VM rows contains no `Asm` statement.
+**Memory functions.** `core/mem` `copy`, `copyOverlapping` and `set` are `@intrinsic` declarations, `unsafe` to call, whose callers keep SPEC 7.1's obligations: pointers aligned and valid for `n` elements, `n` bytes for `set`, a destination that may be written, as for a view that is written through, and, for `copy`, two ranges that do not overlap; a call for 0 elements accepts any pointer, null included, since an empty array's `ptr` may be 0 (SPEC 11). The VM executes them with full provenance and bounds checks. Codegen lowers them to LIR `Copy` and `Fill` for constant sizes, or `CopyDyn` and `FillDyn` otherwise: `rep movsd` then `rep movsb`, with a backward path for overlap that restores DF. So `T[]` growth and string `+` reach no `asm`, and the VM runs them. A meta-test forbids `asm` in `core` outside `core/port` and `core/cpu`; another requires, from M4, that the mono closure of S1-S8, S10 and S11 on VM rows contains no `Asm` statement.
 
 **Size budgets**, enforced by failing tests from their milestone:
 
@@ -2238,7 +2243,7 @@ One `enrang` binary. Exit codes: 0 success, 1 compile errors, failed tests, lost
 | `enrang fmt [paths] [--check]` | M1 | Rewrites files in the canonical style of SPEC 12.5, with no options. `--check` changes nothing and exits 1 if any file would change, whether the input comes from files or stdin. A file that does not parse is left untouched and its syntax error is printed |
 | `enrang explain <code>` | M0 | Title, rule, failing and fixed examples, TS perspective; unknown code gets did-you-mean |
 | `enrang init [name] [--kernel]` | M1 | Never overwrites (EN1307). `--kernel` at M9 |
-| `enrang targets [--evidence]` | M0 | Targets, levels, aliases; `--evidence` prints the support ledger from `evidence/`, once the matrix driver generates it at M5; until then it prints a fixed table reading `planned` and `no hardware` |
+| `enrang targets [--evidence]` | M0 | Targets, levels, aliases; `--evidence` prints the support ledger, `evidence/ledger.json` (section 8.6) |
 
 **`enrang.json`:** `{"name":"hello","entry":"src/main.en","target":"x86_64-linux"}`, optionally `cpu`, `float`, `base`. No key changes how `enrang fmt` lays out code. `init` creates `enrang.json`, `src/main.en`, `src/main.test.en` with one passing test, and `.gitignore` containing `/out/`, anchored so it cannot match a source directory.
 
@@ -2262,11 +2267,11 @@ One `enrang` binary. Exit codes: 0 success, 1 compile errors, failed tests, lost
 | `--base=<addr>` | Hex or decimal | Flat and images; images reject overlaps with the boot stages (EN1304) |
 | `--stack-size=<n>` | | Freestanding stack; PE reserve |
 | `--no-stack-limit` | | Forfeits overflow soundness. Not a `TargetOpts` field: the driver clears `spec.stack.limit_check` after `resolve` |
-| `--trace=` | `full`, `fn`, `none` | |
+| `--trace=` | `full`, `fn`, `none` | Section 7.8 |
 | `--symbols` | | ELF section table; `<out>.map` for PE and flat |
 | `--regalloc=` | `linear`, `none`, `chaos:<seed>` | Test tool, documented |
 | `--opt=` | `0`, `1` | |
-| `--emit=` | `tokens`, `ast`, `hir`, `mir`, `summary`, `mono`, `lir`, `asm` | Prints and stops. `summary` prints each function's contract and each borrowing class's flag with their witnesses (section 6.7) |
+| `--emit=` | `tokens`, `ast`, `hir`, `mir`, `summary`, `mono`, `lir`, `asm` | Prints and stops. `asm` is source that GNU `as` takes and assembles to the program's own instructions. `summary` prints each function's contract and each borrowing class's flag with their witnesses (section 6.7) |
 
 VM rows are chosen by `--vm` and `--layout`, never by `--target`.
 
@@ -2290,7 +2295,7 @@ resolve target -> load modules -> parse -> resolve+types -> [phase 2 stop]
 -> `check` in a project: write each importable module's interface file
 -> elaborate -> monomorphise (lazy library bodies) -> check_reachability -> [phase 5 stop]
 -> VM: prepare + run
--> native: codegen -> link -> write
+-> native: codegen -> link [EN0435] -> write
 -> BIOS image: compile lib/boot stages with their own one-shot link, patch parameters, write image
 ```
 

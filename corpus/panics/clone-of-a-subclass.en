@@ -1,0 +1,14 @@
+//! stdout: Animal { legs: 4 }\nBird { legs: 2, wings: 2 }
+//! panic: "`clone` expected an `Animal`, but the box holds a `Bird`" at 7:13
+const a: Box<Animal> = new Box(new Animal { legs: 4 });
+console.log(a.clone());
+const b: Box<Animal> = new Box(new Bird { legs: 2, wings: 2 });
+console.log(b);
+console.log(b.clone());
+
+private class Animal {
+  public legs: i32;
+}
+private class Bird extends Animal {
+  public wings: i32;
+}

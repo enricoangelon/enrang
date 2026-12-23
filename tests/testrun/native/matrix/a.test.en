@@ -1,0 +1,4 @@
+test("everywhere", () => { expect(size()).toBeGreaterThan(3); });
+test("on 8 bytes", () => { expect(size()).toBe(8); });
+
+private function size(): usize { return sizeOf<usize>(); }

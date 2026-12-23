@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use enrang_base::{SourceMap, Span};
 use enrang_diag::{Code, Diagnostic, RenderOpts};
+use enrang_driver::native::executable;
 use enrang_driver::{
     CheckError, CheckOptions, Checked, Internal, ParseMode, Root, Session, TestItem, TestItemKind,
     TestMode, TestOptions,
@@ -13,12 +14,14 @@ use enrang_mono::{Shown, Site, TestEntry};
 use enrang_vm::PreparedProgram;
 
 use crate::discover::{Found, Kind, finds};
+use crate::process::Executable;
 use crate::snapshots::Store;
 use crate::snippet::Snippet;
-use crate::{Problem, TestConfig};
+use crate::{Cell, Problem, TestConfig};
 
 pub struct TestFile {
     pub path: String,
+    pub cell: Cell,
     pub map: Arc<SourceMap>,
     /// The file's own text.
     pub source: Arc<str>,
@@ -32,9 +35,15 @@ pub struct TestFile {
 }
 
 pub struct Program {
-    pub prepared: Arc<PreparedProgram>,
+    pub built: Built,
     pub sites: Vec<Site>,
     pub shown: Vec<Shown>,
+}
+
+/// A program ready to run.
+pub enum Built {
+    Vm(Arc<PreparedProgram>),
+    Native(Executable),
 }
 
 pub struct Test {
@@ -53,7 +62,7 @@ pub enum TestKind {
     Todo,
 }
 
-/// A test the VM runs.
+/// A test to run.
 pub struct Run {
     /// Its number in the program.
     pub index: usize,
@@ -117,11 +126,16 @@ pub fn of_test(id: &str, test: &str) -> bool {
 
 /// Compiles the file at `found`. What it reports goes with the result; a bug of the
 /// compiler's ends the run.
-pub fn compile(cfg: &TestConfig, found: &Found, picks: &Picks) -> Result<Compiled, Problem> {
+pub fn compile(
+    cfg: &TestConfig,
+    cell: &Cell,
+    found: &Found,
+    picks: &Picks,
+) -> Result<Compiled, Problem> {
     let mut session = Session::new();
     let made = match found.kind {
-        Kind::Tests => tests(cfg, &mut session, &found.path, picks),
-        Kind::Snippet => alone(cfg, &mut session, &found.path, picks),
+        Kind::Tests => tests(cfg, cell, &mut session, &found.path, picks),
+        Kind::Snippet => alone(cfg, cell, &mut session, &found.path, picks),
     };
     let mut stderr = match cfg.json {
         true => session.render_json(),
@@ -147,11 +161,12 @@ pub fn compile(cfg: &TestConfig, found: &Found, picks: &Picks) -> Result<Compile
 
 fn tests(
     cfg: &TestConfig,
+    cell: &Cell,
     session: &mut Session,
     path: &str,
     picks: &Picks,
 ) -> Result<TestFile, CheckError> {
-    let target = Arc::clone(&cfg.target);
+    let target = Arc::clone(&cell.target);
     let options = CheckOptions {
         mode: ParseMode::Test,
         ..CheckOptions::default()
@@ -167,6 +182,7 @@ fn tests(
     let own = checked.program.tests.first().map(|t| t.span.lo);
     let mut file = TestFile {
         path: path.to_owned(),
+        cell: cell.clone(),
         source: own.map_or(Arc::from(""), |at| Arc::clone(&map.file_of(at).text)),
         ids,
         map,
@@ -228,8 +244,19 @@ fn tests(
             cases: (!whole).then(|| picks.clone()),
         });
     }
+    let built = match &cell.native {
+        None => Built::Vm(enrang_vm::prepare(&program)),
+        Some(options) => {
+            let bytes = executable(&program, options, &mut session.dcx)?;
+            let made = Executable::new("tests", &bytes);
+            Built::Native(made.map_err(|error| CheckError::Unreadable {
+                path: std::env::temp_dir(),
+                error,
+            })?)
+        }
+    };
     file.program = Some(Program {
-        prepared: enrang_vm::prepare(&program),
+        built,
         sites: program.sites,
         shown: program.shown,
     });
@@ -294,6 +321,7 @@ fn inside(dir: &Path, path: &str) -> bool {
 /// The one compile test of a `x.fail.en` file, named after it.
 fn alone(
     cfg: &TestConfig,
+    cell: &Cell,
     session: &mut Session,
     path: &str,
     picks: &Picks,
@@ -325,6 +353,7 @@ fn alone(
     };
     Ok(TestFile {
         path: path.to_owned(),
+        cell: cell.clone(),
         source: Arc::clone(&source.text),
         ids: vec![test.id.clone()],
         tests: Vec::from_iter(picks.picks(&test.id).then_some(test)),

@@ -1,0 +1,7 @@
+//! stdout: 120
+//! allocs: 5
+// Each store frees the box it replaces, and a move does not allocate.
+let b = new Box(1);
+for (const i of 2..6) { b = new Box(*b * i); }
+const moved = b;
+console.log(*moved);

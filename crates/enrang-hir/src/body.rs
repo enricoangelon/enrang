@@ -629,13 +629,21 @@ pub enum SpreadKind {
     Slice,
 }
 
-/// An `asm` expression: template and operands typed only (silent in ARCHITECTURE).
+/// A text in an `asm` as written, its instructions or the name of a register, and where
+/// the literal or the name is.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct AsmText {
+    pub text: Symbol,
+    pub span: Span,
+}
+
+/// An `asm` expression: its operands are typed, and phase 4 reads the rest.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HirAsm {
-    pub template: Symbol,
-    pub ins: Vec<(Symbol, Expr)>,
-    pub outs: Vec<(Symbol, Option<Expr>)>,
-    pub clobbers: Vec<Symbol>,
+    pub template: AsmText,
+    pub ins: Vec<(AsmText, Expr)>,
+    pub outs: Vec<(AsmText, Option<Expr>)>,
+    pub clobbers: Vec<AsmText>,
     pub span: Span,
 }
 

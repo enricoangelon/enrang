@@ -1,0 +1,9 @@
+//! stdout: before
+//! panic: "index 3 is out of bounds for length 3" at 9:6
+// The value is dropped, and its check still runs.
+const xs = [1, 2, 3];
+let i: i32 = 2;
+void xs[i];
+i += 1;
+console.log("before");
+void xs[i];

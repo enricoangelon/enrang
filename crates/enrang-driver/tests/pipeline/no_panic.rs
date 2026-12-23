@@ -42,6 +42,8 @@ pub struct Input {
     pub text: Text,
     /// The `//! target:` of its header; the host's otherwise.
     pub target: Option<String>,
+    /// The CPU level its header names; the target's own otherwise.
+    pub cpu: Option<String>,
     /// Its header's `//! library`: the entry loads as a library module.
     pub library: bool,
     /// Why the input cannot run: its file cannot be read or its header is
@@ -65,6 +67,7 @@ impl Input {
             name: path.clone(),
             text: Text::Disk(path),
             target: header.target,
+            cpu: header.cpu,
             library: header.library,
             broken,
         }
@@ -75,6 +78,7 @@ impl Input {
             name,
             text: Text::Memory(source.to_owned()),
             target: None,
+            cpu: None,
             library: false,
             broken: None,
         }
@@ -83,7 +87,11 @@ impl Input {
     /// The target the input is checked for.
     pub fn target(&self) -> Arc<TargetSpec> {
         let name = self.target.as_deref().unwrap_or(host_target());
-        let spec = resolve(name, &TargetOpts::default())
+        let opts = TargetOpts {
+            cpu: self.cpu.clone(),
+            ..TargetOpts::default()
+        };
+        let spec = resolve(name, &opts)
             .unwrap_or_else(|_| panic!("{}: no target `{name}`", self.name))
             .0;
         Arc::new(spec)

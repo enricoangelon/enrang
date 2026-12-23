@@ -1,10 +1,10 @@
 {
   "row": "vm64",
   "programs": [
-    { "name": "calls", "statements": 18848342, "statements_per_second": 56214555, "vm_us": 335292, "rust_o0_us": 5567, "ratio": 60.2 },
-    { "name": "sort", "statements": 92022092, "statements_per_second": 36572249, "vm_us": 2516172, "rust_o0_us": 39316, "ratio": 64.0 },
-    { "name": "strings", "statements": 33138704, "statements_per_second": 24074634, "vm_us": 1376498, "rust_o0_us": 6143, "ratio": 224.1 },
-    { "name": "trees", "statements": 10768893, "statements_per_second": 13051181, "vm_us": 825127, "rust_o0_us": 2975, "ratio": 277.3 },
-    { "name": "closures", "statements": 15460700, "statements_per_second": 27934037, "vm_us": 553471, "rust_o0_us": 1670, "ratio": 331.4 }
+    { "name": "calls", "statements": 18848087, "statements_per_second": 33123578, "vm_us": 569023, "native_o0_us": 11232, "native_us": 4758, "rust_o0_us": 8866, "ratio": 50.7 },
+    { "name": "sort", "statements": 92021218, "statements_per_second": 22456474, "vm_us": 4097758, "native_o0_us": 63041, "native_us": 19160, "rust_o0_us": 68280, "ratio": 65.0 },
+    { "name": "strings", "statements": 30022858, "statements_per_second": 12823677, "vm_us": 2341205, "native_o0_us": 59089, "native_us": 30244, "rust_o0_us": 10682, "ratio": 39.6 },
+    { "name": "trees", "statements": 10850583, "statements_per_second": 6990006, "vm_us": 1552299, "native_o0_us": 23469, "native_us": 14906, "rust_o0_us": 4581, "ratio": 66.1 },
+    { "name": "closures", "statements": 15462093, "statements_per_second": 11726947, "vm_us": 1318509, "native_o0_us": 9189, "native_us": 4933, "rust_o0_us": 3880, "ratio": 143.5 }
   ]
 }

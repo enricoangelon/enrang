@@ -1,0 +1,42 @@
+//! cells: lx64
+//! stdout: 42\n30 -7\n3.75\n36\n9 9\n3\n51
+unsafe {
+  console.log(answer());
+  console.log(add(10, 20), add(-10, 3));
+  console.log(half(7.5));
+  console.log(eighth(1, 2, 3, 4, 5, 6, 7, 8));
+  const f: unsafe fn(a: i64, b: i64) => i64 = largest;
+  console.log(f(9, 4), f(4, 9));
+  let slot: i32 = 0;
+  store(&slot as *i32, 3);
+  console.log(slot);
+  console.log(entry(2));
+}
+
+@naked private unsafe function answer(): i32 { asm(`mov eax, 42; ret`); }
+@naked private unsafe function add(a: i32, b: i32): i32 { asm(`lea eax, [rdi + rsi]; ret`); }
+@naked private unsafe function half(x: f64): f64 {
+  asm(`mov eax, 2; cvtsi2sd xmm1, eax; divsd xmm0, xmm1; ret`);
+}
+// The seventh and the eighth are on the stack, above where the call returns to.
+@naked private unsafe function eighth(
+  a: i64,
+  b: i64,
+  c: i64,
+  d: i64,
+  e: i64,
+  f: i64,
+  g: i64,
+  h: i64,
+): i64 {
+  asm(`lea rax, [rdi + rsi]; add rax, rdx; add rax, rcx; add rax, r8; add rax, r9
+       add rax, [rsp + 8]; add rax, [rsp + 16]; ret`);
+}
+@naked private unsafe function largest(a: i64, b: i64): i64 {
+  asm(`mov rax, rdi; cmp rdi, rsi; jge big; mov rax, rsi; big: ret`);
+}
+@naked private unsafe function store(p: *i32, x: i32): void { asm(`mov [rdi], esi; ret`); }
+// A table in the code itself.
+@naked private unsafe function entry(i: u64): u8 {
+  asm(`call here; db 11, 31, 51, 71; align 4; here: pop rax; movzx eax, byte ptr [rax + rdi]; ret`);
+}

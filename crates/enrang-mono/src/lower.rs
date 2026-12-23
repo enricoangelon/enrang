@@ -14,6 +14,7 @@ use enrang_mir::{
     BinOp, BlockId, Body, BodyOwner, BorrowOrigin, Callee, ConstKind, InstanceId, Local, Operand,
     Place, Proj, Rvalue, ShimKind, StatementKind, Terminator, TerminatorKind,
 };
+use enrang_target::OsLayer;
 
 use crate::emit::Emit;
 use crate::program::Instance;
@@ -107,7 +108,10 @@ impl Mono<'_> {
                         let field = &self.shapes.shapes[shape].fields[f.index()];
                         e.int(field.offset.into(), isize)
                     }
-                    IntrinsicKind::CpuHas(f) => {
+                    // Beyond the level the processor is asked, and the VM is none.
+                    IntrinsicKind::CpuHas(f)
+                        if tcx.target().allowed.contains(f) || tcx.target().os == OsLayer::Vm =>
+                    {
                         let has = tcx.target().allowed.contains(f);
                         Operand::constant(ConstValue::Bool(has), tcx.common().bool)
                     }

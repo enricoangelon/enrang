@@ -1,4 +1,4 @@
-//! The scenarios of `tests/run/` and `tests/testrun/` in this process, each against its
+//! The scenarios of `tests/build/`, `tests/run/` and `tests/testrun/` in this process, each against its
 //! golden (M4 plan e.5 and e.9; `enrang-testkit` says what a scenario is).
 
 use std::io;

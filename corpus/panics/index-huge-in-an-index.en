@@ -1,0 +1,6 @@
+//! stdout: 7
+//! panic: "index 3 is out of bounds for length 3" at 6:16
+// The inner index fails before the outer one is looked at.
+const xs = [2, 0, 7];
+console.log(xs[xs[0]]);
+console.log(xs[xs[xs[xs[1]] + 1]]);

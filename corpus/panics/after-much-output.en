@@ -1,0 +1,9 @@
+//! stdout: file
+//! panic: "shift count 99 out of range for 32 bits" at 9:13
+// All that was printed before the panic comes out.
+let last: i32 = 0;
+for (let i = 0; i < 1500; i++) {
+  console.log("line", i, i * i);
+  last = i;
+}
+console.log(1 << (last - 1400));

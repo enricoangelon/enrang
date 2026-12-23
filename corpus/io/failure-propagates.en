@@ -1,3 +1,4 @@
+//! cells: vm
 //! stdout: no config: IoError.PermissionDenied
 import { fs } from "os";
 const r = load("config.json");

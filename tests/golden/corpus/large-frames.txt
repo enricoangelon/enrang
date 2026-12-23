@@ -1,0 +1,31 @@
+4080 bytes of locals:
+  push rbp
+  mov rbp,rsp
+  sub rsp,0xff0
+4096 bytes of locals:
+  push rbp
+  mov rbp,rsp
+  test DWORD PTR [rsp-0x1000],eax
+  sub rsp,0x1000
+33000 bytes of locals:
+  push rbp
+  mov rbp,rsp
+  test DWORD PTR [rsp-0x1000],eax
+  test DWORD PTR [rsp-0x2000],eax
+  test DWORD PTR [rsp-0x3000],eax
+  test DWORD PTR [rsp-0x4000],eax
+  test DWORD PTR [rsp-0x5000],eax
+  test DWORD PTR [rsp-0x6000],eax
+  test DWORD PTR [rsp-0x7000],eax
+  test DWORD PTR [rsp-0x8000],eax
+  sub rsp,0x80f0
+1000000 bytes of locals:
+  push rbp
+  mov rbp,rsp
+  mov r11,rsp
+  mov r10d,0xf4
+  sub r11,0x1000
+  test DWORD PTR [r11],eax
+  dec r10d
+  jne -13
+  sub rsp,0xf4240

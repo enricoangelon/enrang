@@ -2,13 +2,13 @@
 //!
 //! Every claim the README makes about the compiler is checked against the command
 //! line as it is, at `CURRENT_MILESTONE`: what the compiler does today and what it
-//! cannot do yet, that its hello world is what `enrang init` writes, runs and passes
-//! its test, the milestone it names for native programs, and that its ownership
-//! example fails exactly where its comment says, with the fixes the text names, and
-//! runs without that line. Every file and page it links to must exist. The README is the owner's to
-//! write, so after a bump it can be stale until the owner rewrites it. A claim known
-//! to be stale then is listed in [`KNOWN_STALE`]: its case asserts that the check
-//! fails, and the run says so in its skip notices (`SKIP README.md ...`, which
+//! cannot do yet, that its hello world is what `enrang init` writes, runs, passes its
+//! test and builds to a program of the size it says, and that its ownership example
+//! fails exactly where its comment says, with the fixes the text names, and runs
+//! without that line. Every file and page it links to must exist. The README is the
+//! owner's to write, so after a bump it can be stale until the owner rewrites it. A
+//! claim known to be stale then is listed in [`KNOWN_STALE`]: its case asserts that the
+//! check fails, and the run says so in its skip notices (`SKIP README.md ...`, which
 //! `ENRANG_REQUIRE=README.md` turns into a failure). So a stale README is never taken
 //! for a true one, and once it is rewritten each listed case fails until its entry is
 //! removed.
@@ -17,11 +17,11 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
-use enrang_cli::{LATER, WORKING};
 use enrang_diag::{CURRENT_MILESTONE, Code, Phase};
+use enrang_target::all_targets;
 use enrang_testkit::{Harness, TempDir, catch_panic, skip, workspace_root};
 
-use crate::support::{CLI, Ran, being_built, finished, read};
+use crate::support::{CLI, Ran, finished, read};
 
 /// The README's claims known to be false today. Empty while the README describes the
 /// current milestone; after a bump, list here each claim that is stale until the
@@ -47,11 +47,6 @@ fn checks(phase: Phase) -> bool {
     Code::ALL
         .iter()
         .any(|code| code.phase() == phase && code.reached())
-}
-
-/// Whether `name` is a command that works today.
-fn works(name: &str) -> bool {
-    WORKING.iter().any(|command| command.name == name)
 }
 
 /// The README's ```ts blocks, in order.
@@ -226,32 +221,27 @@ pub fn register(h: &mut Harness) {
             panic!("{problem}");
         }
     });
-    claim(
-        h,
-        "readme/it says it cannot compile a program while it cannot",
-        || {
-            let readme = read("README.md");
-            // The status note and the story each say it.
-            let said = readme
-                .matches("Enrang can't compile a program yet.")
-                .count();
-            assert_eq!(said, if works("build") { 0 } else { 2 });
-            assert_eq!(
-                readme.contains("doesn't generate machine code yet"),
-                !works("build")
-            );
-            assert_eq!(
-                readme.contains("runs them and their tests in its own VM"),
-                works("run") && works("test")
-            );
-        },
-    );
+    claim(h, "readme/it says what it makes programs for today", || {
+        let readme = read("README.md");
+        assert!(readme.contains(
+            "runs them and their tests in its own VM, and makes native programs for 64-bit \
+             Linux. Windows, older CPUs and operating systems are still to come."
+        ));
+        let dir = TempDir::new("meta-readme-targets");
+        fs::write(dir.path().join("a.en"), "console.log(1);\n").expect("a file");
+        let builds = |target: &&&str| {
+            let flag = format!("--target={target}");
+            cli_in(dir.path(), &["build", &flag, "a.en"]).code == 0
+        };
+        let made: Vec<_> = all_targets().iter().filter(builds).collect();
+        assert_eq!(made, [&"x86_64-linux"]);
+    });
     claim(
         h,
         "readme/its hello world is what init writes, runs, and passes its test",
         || {
             let readme = read("README.md");
-            assert!(readme.contains("`enrang init hello` starts a project with this program and its test. In its folder, `enrang run --vm` prints `Hello, world!` and `enrang test` runs the test."));
+            assert!(readme.contains("`enrang init hello` starts a project with this program and its test. In its folder, `enrang run` prints `Hello, world!`, `enrang test` runs the test, and `enrang build` writes a native program of 16 KB, `out/hello`, that needs nothing else to run."));
             let blocks = ts_blocks(&readme);
             let program = block_after(&readme, &blocks, "## Hello, world");
             let test = block_after(&readme, &blocks, "Tests sit next to the code");
@@ -265,9 +255,14 @@ pub fn register(h: &mut Harness) {
                 formatted(dir.path(), "b.test.en", test),
                 written("main.test.en")
             );
-            let ran = cli_in(&dir.path().join("hello"), &["run", "--vm"]);
+            let ran = cli_in(&dir.path().join("hello"), &["run"]);
             assert_eq!((ran.code, ran.stderr.as_str()), (0, ""), "{ran:?}");
             assert_eq!(ran.stdout, "Hello, world!\n");
+            // That it needs nothing else is a case of M5's row.
+            let ran = cli_in(&dir.path().join("hello"), &["build"]);
+            assert_eq!((ran.code, ran.stderr.as_str()), (0, ""), "{ran:?}");
+            let made = fs::read(dir.path().join("hello/out/hello")).expect("an executable");
+            assert_eq!(made.len().div_ceil(1024), 16, "{} bytes", made.len());
             let ran = cli_in(&dir.path().join("hello"), &["test", "--ci"]);
             assert_eq!((ran.code, ran.stderr.as_str()), (0, ""), "{ran:?}");
             assert!(
@@ -277,23 +272,10 @@ pub fn register(h: &mut Harness) {
             // The blocks as the README writes them, a file and its test part.
             fs::write(dir.path().join("readme.en"), program).expect("a file");
             fs::write(dir.path().join("readme.test.en"), test).expect("a file");
-            let ran = cli_in(dir.path(), &["run", "--vm", "readme.en"]);
+            let ran = cli_in(dir.path(), &["run", "readme.en"]);
             assert_eq!((ran.code, ran.stdout.as_str()), (0, "Hello, world!\n"));
             let ran = cli_in(dir.path(), &["test", "--ci", "readme.en"]);
             assert_eq!(ran.code, 0, "{ran:?}");
-        },
-    );
-    claim(
-        h,
-        "readme/native programs arrive in the milestone it names",
-        || {
-            let readme = read("README.md");
-            assert!(readme.contains("Native programs arrive with the [next milestone]"));
-            let build = LATER
-                .iter()
-                .find(|c| c.name == "build")
-                .expect("`build` is a later command");
-            assert_eq!(build.since, being_built(CURRENT_MILESTONE), "{build:?}");
         },
     );
     claim(
@@ -341,7 +323,7 @@ pub fn register(h: &mut Harness) {
             let rest = example.lines().enumerate().filter(|(i, _)| i + 1 != line);
             let rest: String = rest.map(|(_, text)| format!("{text}\n")).collect();
             fs::write(dir.path().join("ownership.en"), rest).expect("a file");
-            let ran = cli_in(dir.path(), &["run", "--vm", "ownership.en"]);
+            let ran = cli_in(dir.path(), &["run", "ownership.en"]);
             assert_eq!(
                 (ran.code, ran.stdout.as_str()),
                 (0, "Hello, Ada\n"),
@@ -354,7 +336,9 @@ pub fn register(h: &mut Harness) {
         || {
             let source = include_str!("readme.rs");
             for name in KNOWN_STALE {
-                assert!(source.contains(&format!("claim(h, \"{name}\"")), "{name}");
+                // Once in the list, and once where the claim is checked.
+                let named = source.matches(&format!("\"{name}\",")).count();
+                assert!(named >= 2, "{name}");
             }
         },
     );

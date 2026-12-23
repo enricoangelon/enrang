@@ -1,0 +1,33 @@
+//! stdout: file
+// Every growth moves the elements, whatever their size.
+console.log(check((n: i32): u8 => n.wrap<u8>()), check((n: i32): u16 => (n * 3) as u16));
+console.log(
+  check((n: i32): f32 => n as f32 / 4.0),
+  check((n: i32): [i32, i32, i32] => [n, -n, n * n]),
+);
+console.log(check((n: i32): u8[7] => [n.wrap<u8>(); 7]), check((n: i32): string => `s${n}`));
+console.log(
+  check((n: i32): i64 | null => n % 2 == 0 ? null : n as i64),
+  check((n: i32): bool => n % 3 == 0),
+);
+
+private function check<T>(make: (n: i32) => T): string {
+  let xs: T[] = [];
+  let seen = "";
+  let capacity: isize = -1;
+  for (let n = 0; n < 100; n++) {
+    if (xs.capacity() != capacity) {
+      capacity = xs.capacity();
+      seen += `${capacity} `;
+    }
+    xs.push(make(n));
+  }
+  let hash: u32 = 0;
+  for (const x of &xs) {
+    const text = x.toString();
+    for (let i = 0; i < text.length(); i++) {
+      hash = hash.wrappingMul(31).wrappingAdd(text.byteAt(i) as u32);
+    }
+  }
+  return `${seen}${hash}`;
+}

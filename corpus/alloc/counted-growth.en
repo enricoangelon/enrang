@@ -1,0 +1,7 @@
+//! stdout: 32 20
+//! allocs: 5
+// 4, 8, 16 and 32 elements: four blocks. A copy is one block of the right size.
+let xs: i64[] = [];
+for (let i: i64 = 0; i < 20; i++) { xs.push(i); }
+const copy = xs.clone();
+console.log(xs.capacity(), copy.length());

@@ -1,0 +1,7 @@
+//! stdout: 5 true true
+//! allocs: 2
+let slots: (Box<i64> | null)[3] = [null, new Box(5), null];
+slots[0] = mem.replace(&slots[1], null);
+slots[2] = new Box(7);
+slots[2] = null;
+console.log(slots[0], slots[1] == null, slots[2] == null);

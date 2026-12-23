@@ -1,0 +1,5 @@
+enrang run a.en => 0
+enrang run a.en -- one 'two words' --vm => 0
+enrang run a.en --trace=none --opt=0 --regalloc=none => 0
+enrang run a.en --target=x86_64-linux --cpu=x86-64 --float=sse2 => 0
+ls .

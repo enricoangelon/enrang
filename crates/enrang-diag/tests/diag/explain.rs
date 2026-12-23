@@ -77,10 +77,10 @@ pub fn register(h: &mut Harness) {
                 .collect();
             let report = gate(&rows, &CURRENT_MILESTONE);
             assert!(report.is_clean(), "{report}");
-            // M4 reaches M0's two rows, M1's 75, M2's 117, M3's 29 and its own 31; M5's 13
-            // are being built, and the 15 of M6 and later wait.
-            assert_eq!(report.enforced, 254);
-            assert_eq!(report.deferred, 15);
+            // M5 reaches M0's two rows, M1's 75, M2's 117, M3's 29, M4's 31 and its own 13;
+            // M6's 8 are being built, and the 7 of M9 wait.
+            assert_eq!(report.enforced, 267);
+            assert_eq!(report.deferred, 7);
             // Any number of the milestone being built may have arrived, none later.
             for code in paged() {
                 assert!(code.reached() || early(code), "{code} has a page too early");
@@ -93,7 +93,7 @@ pub fn register(h: &mut Harness) {
             .copied()
             .filter(|code| code.reached())
             .collect();
-        assert_eq!(reached.len(), 254);
+        assert_eq!(reached.len(), 267);
         for code in reached {
             assert!(explain(code).is_some(), "{code} has no page");
         }
@@ -109,7 +109,7 @@ pub fn register(h: &mut Harness) {
     h.case(
         "explain/a code whose page has not arrived gives None",
         || {
-            for code in [Code::EN0811, Code::T0008, Code::EN1306] {
+            for code in [Code::EN0811, Code::EN1210, Code::EN0809] {
                 assert_eq!(explain(code), None, "{code}");
             }
         },

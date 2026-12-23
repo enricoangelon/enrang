@@ -129,7 +129,7 @@ impl Mono<'_> {
         made.body.blocks.iter().find_map(|b| {
             let asm = b.stmts.iter().find_map(|st| match &st.kind {
                 StatementKind::Asm(asm) => {
-                    let text = asm.template.as_str();
+                    let text = asm.template.text.as_str();
                     match is_system_call(text) {
                         true => machine(Code::EN1202, st.span, false),
                         false => machine(Code::EN1201, st.span, is_privileged(text)),

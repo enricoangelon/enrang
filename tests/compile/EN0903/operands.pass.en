@@ -1,0 +1,13 @@
+public unsafe function f(p: *u32, x: u32): void {
+  asm(`movzx eax, cl`, { in: { ecx: x }, clobbers: ["eax"] });
+  asm(`add eax, 1`, { in: { eax: x }, clobbers: ["eax"] });
+  asm(`add dword ptr [rcx], 1`, { in: { rcx: p } });
+  asm(`rep stosb`, { in: { rdi: p, rcx: 4, al: 0 }, clobbers: ["rdi", "rcx"] });
+  asm(`lock add [rcx], eax`, { in: { rcx: p, eax: x } });
+  asm(`fninit; fnstsw ax`, { clobbers: ["ax"] });
+  asm(`xor eax, eax; a: inc eax; cmp eax, 3; jne a; jmp done; nop; done:`, { clobbers: ["eax"] });
+}
+
+@naked private unsafe function data(): void {
+  asm(`ret; db 0x90; align 8; dq 1; times 3 dw 0xCC`);
+}

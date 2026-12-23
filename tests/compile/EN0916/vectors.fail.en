@@ -1,0 +1,7 @@
+public unsafe function f(): void {
+  asm(`paddb mm0, mm1`); //~ EN0916
+  asm(`addps xmm0, xmm1`, { clobbers: ["xmm0"] }); //~ EN0916 "`addps`"
+  asm(`pxor xmm0, xmm0`, { clobbers: ["xmm0"] }); //~ EN0916 "`pxor`"
+  asm(`emms`); //~ EN0916 "`emms`"
+  asm(`femms`); //~ EN0916 "`femms`"
+}

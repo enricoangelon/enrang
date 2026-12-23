@@ -1,0 +1,11 @@
+function wiped(n: &(Node | null)): i32 {
+  if (n == null) { return 0; }
+  wipe(n);
+  return get(n); //~ EN0401 "`n` may be `null` here"
+}
+let a: Node | null = new Node(3);
+console.log(wiped(&a));
+
+private function get(n: &Node): i32 { return n.v; }
+private function wipe(n: &(Node | null)): void { *n = null; }
+private class Node { public constructor(public v: i32) {} }

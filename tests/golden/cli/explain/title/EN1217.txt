@@ -3,5 +3,5 @@ $ enrang explain EN1217
 [stdout]
 EN1217: migration hook reaches user `unsafe`, an `unsafe let` or a host call
 
-No explain page yet: it arrives with milestone M6, and this is milestone M4.
+No explain page yet: it arrives with milestone M6, and this is milestone M5.
 [stderr]

@@ -719,9 +719,9 @@ impl<'a> Verifier<'a> {
             }
             for proj in b.projs(p) {
                 if let Proj::Index(l) = proj
-                    && self.tcx.kind(b.locals[*l].ty) != TyKind::Int(IntTy::Isize)
+                    && !matches!(self.tcx.kind(b.locals[*l].ty), TyKind::Int(_))
                 {
-                    self.error(Rule::Types, at, format!("the index {l} is no `isize`"));
+                    self.error(Rule::Types, at, format!("the index {l} is no integer"));
                 }
             }
         }
@@ -795,12 +795,12 @@ impl<'a> Verifier<'a> {
                 }
             }
             StatementKind::CheckBounds { index, len } => {
-                for op in [index, len] {
-                    if let Some(t) = self.operand_ty(op)
-                        && self.tcx.kind(t) != TyKind::Int(IntTy::Isize)
-                    {
-                        self.error(Rule::Types, p, "a bounds check compares `isize`s");
-                    }
+                let kind = |op| self.operand_ty(op).map(|t| self.tcx.kind(t));
+                let ok = matches!(kind(index), None | Some(TyKind::Int(_)))
+                    && matches!(kind(len), None | Some(TyKind::Int(IntTy::Isize)));
+                if !ok {
+                    let text = "a bounds check compares an integer with an `isize`";
+                    self.error(Rule::Types, p, text);
                 }
             }
             StatementKind::CheckTag { place, variant } => {

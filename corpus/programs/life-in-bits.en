@@ -1,0 +1,54 @@
+//! stdout: file
+// Conway's life on a 16 by 16 torus, each row a `u16`, stepped by whole-row bit sums.
+let rows: u16[16] = [0; 16];
+const cells: [i32, i32][] = [
+  [1, 2],
+  [2, 3],
+  [3, 1],
+  [3, 2],
+  [3, 3],
+  [8, 8],
+  [8, 9],
+  [8, 10],
+  [7, 9],
+  [12, 3],
+  [12, 4],
+  [13, 3],
+  [13, 4],
+];
+for (const [r, c] of &cells) { rows[*r] |= 1 << *c; }
+for (let i = 0; i < 40; i++) {
+  rows = step(&rows);
+  if (i % 10 == 9) { console.log(i + 1, population(&rows)); }
+}
+for (const row of &rows) {
+  let line = "";
+  for (const c of 0..16) { line += (*row >> c & 1) == 1 ? "#" : "."; }
+  console.log(line);
+}
+
+private function population(rows: &u16[16]): i32 {
+  let n = 0;
+  for (const r of rows) { n += r.countOnes() as i32; }
+  return n;
+}
+
+private function step(rows: &u16[16]): u16[16] {
+  let next: u16[16] = [0; 16];
+  for (let r = 0; r < 16; r++) {
+    // Neighbours are added up in three planes of bits: ones, twos and fours.
+    let [ones, twos, fours]: [u16, u16, u16] = [0, 0, 0];
+    for (let k = 0; k < 3; k++) {
+      const row = rows[(r + 15 + k) % 16];
+      const sides: u16[3] = [row.rotateLeft(1), row.rotateRight(1), k == 1 ? 0 : row];
+      for (const x of sides) {
+        const carry = ones & x;
+        ones ^= x;
+        fours |= twos & carry;
+        twos ^= carry;
+      }
+    }
+    next[r] = twos & ~fours & (ones | rows[r]);
+  }
+  return next;
+}

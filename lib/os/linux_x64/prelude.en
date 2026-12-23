@@ -1,2 +1,2 @@
-// SPEC 8.1, the hosted prelude: `os/linux_x64/prelude`. Signatures; bodies arrive with the target's backend.
+// SPEC 8.1, the hosted prelude: `os/linux_x64/prelude`.
 // `console` is a compiler form on every hosted target (SPEC 6), so nothing is declared here.

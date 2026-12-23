@@ -1,0 +1,6 @@
+enrang build => 0
+ls out
+./out/greeter => 0
+enrang build src/other.en => 0
+ls out
+./out/other => 0

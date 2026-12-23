@@ -1,0 +1,18 @@
+fn place(v0) {
+  regs gggggg
+b0:
+  v2 = 0
+  v5 = 1
+  jmp b1
+b1:
+  v5 = add.q v5, 3
+  v3 = mul.q v0, v0
+  v0 = v3
+  v4 = add.q v3, 1
+  guard.g.q v3, 100 !0
+  v2 = v4
+  br.l.q v4, 50 ? b1 : b2
+b2:
+  ret v5
+site 0: @s0(q.i v2)
+}

@@ -1,0 +1,10 @@
+//! stdout: 30 20 10
+//! panic: "index 4 is out of bounds for length 3" at 10:13
+// An index of a narrow or unsigned type counts by its true value.
+const xs = [10, 20, 30];
+const a: u8 = 2;
+const b: i16 = 1;
+const c: u64 = 0;
+console.log(xs[a], xs[b], xs[c]);
+const far: u32 = 4;
+console.log(xs[far]);

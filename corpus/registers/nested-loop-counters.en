@@ -1,0 +1,19 @@
+//! stdout: 732 537402353
+// Six loops deep, with every counter and bound live in the innermost body.
+let count: i64 = 0;
+let mixed: i64 = 0;
+for (let a: i64 = 0; a < 3; a++) {
+  for (let b = a; b < 4; b++) {
+    for (let c: i64 = 0; c < 3; c++) {
+      for (let d = b - a; d < 4; d++) {
+        for (let e: i64 = 5; e > c; e--) {
+          for (let f = d; f < 6; f += 2) {
+            count += 1;
+            mixed = (mixed * 7 + a * 1 + b * 2 + c * 3 + d * 4 + e * 5 + f * 6) % 1000000007;
+          }
+        }
+      }
+    }
+  }
+}
+console.log(count, mixed);

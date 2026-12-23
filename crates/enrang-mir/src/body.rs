@@ -15,8 +15,8 @@ use std::collections::BTreeMap;
 
 use enrang_base::{BytePos, IdVec, Span, Symbol};
 use enrang_hir::{
-    self as hir, Abi, AdtId, ArrowId, CastKind, ConstTree, ConstValue, ConvKind, DefId, Fact,
-    FactId, FieldIdx, FnRef, HostCallId, IntrinsicKind, ItemPath, LoopId, Matcher, ModuleId,
+    self as hir, Abi, AdtId, ArrowId, AsmText, CastKind, ConstTree, ConstValue, ConvKind, DefId,
+    Fact, FactId, FieldIdx, FnRef, HostCallId, IntrinsicKind, ItemPath, LoopId, Matcher, ModuleId,
     PathStep, RecordKind, ShapeId, Tcx, Ty, TyKind, TyList, VariantIdx,
 };
 
@@ -177,7 +177,12 @@ impl Body {
         out.extend(self.meta.facts.iter_mut().map(|f| &mut f.span));
         out.extend(self.meta.records.iter_mut().map(|r| &mut r.span));
         for block in self.blocks.iter_mut() {
-            out.extend(block.stmts.iter_mut().map(|s| &mut s.span));
+            for s in &mut block.stmts {
+                out.push(&mut s.span);
+                if let StatementKind::Asm(asm) = &mut s.kind {
+                    out.extend(asm.spans_mut());
+                }
+            }
             out.push(&mut block.term.span);
         }
         out
@@ -732,10 +737,22 @@ define_mir_statements! {
 /// An `asm` with its operands lowered (HIR's `HirAsm`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AsmStmt {
-    pub template: Symbol,
-    pub ins: Vec<(Symbol, Operand)>,
-    pub outs: Vec<(Symbol, Option<Place>)>,
-    pub clobbers: Vec<Symbol>,
+    pub template: AsmText,
+    pub ins: Vec<(AsmText, Operand)>,
+    pub outs: Vec<(AsmText, Option<Place>)>,
+    pub clobbers: Vec<AsmText>,
+}
+
+impl AsmStmt {
+    /// The spans of its texts, for [`Body::spans_mut`].
+    fn spans_mut(&mut self) -> impl Iterator<Item = &mut Span> {
+        let ins = self.ins.iter_mut().map(|(name, _)| name);
+        let outs = self.outs.iter_mut().map(|(name, _)| name);
+        let names = ins.chain(outs).chain(&mut self.clobbers);
+        std::iter::once(&mut self.template)
+            .chain(names)
+            .map(|t| &mut t.span)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

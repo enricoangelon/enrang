@@ -2,15 +2,15 @@
 
 `name.stdout` and `name.stderr` hold the exact bytes a program must print. A test in `enrang-cli` runs every example here and compares them, so none can fall behind the language.
 
-`enrang check`, `enrang run --vm` and `enrang test` work today. Native programs arrive with M5. The [milestones](../docs/ARCHITECTURE.md#12-milestones) say what each one delivers.
+`enrang check`, `enrang run`, `enrang build` and `enrang test` work today. `run` and `build` make a native program for 64-bit Linux, and `enrang run --vm` runs one in Enrang's own VM instead, where the tests run too. The [milestones](../docs/ARCHITECTURE.md#12-milestones) say what each one delivers.
 
 | Example | What it shows | Can run from |
 |---|---|---|
-| [`hello.en`](hello.en) | The smallest program | M4 |
-| [`ownership.en`](ownership.en) | Handing over, lending, and when a value ends | M4 |
-| [`rpn.en`](rpn.en) | Enums, `match`, `Result` and `?`, in a small calculator | M4 |
-| [`leaderboard.en`](leaderboard.en) | Classes, interfaces, generics and closures | M4 |
-| [`testing/`](testing) | Tests in the language, including tests that code must not compile | M4 |
+| [`hello.en`](hello.en) | The smallest program | now |
+| [`ownership.en`](ownership.en) | Handing over, lending, and when a value ends | now |
+| [`rpn.en`](rpn.en) | Enums, `match`, `Result` and `?`, in a small calculator | now |
+| [`leaderboard.en`](leaderboard.en) | Classes, interfaces, generics and closures | now |
+| [`testing/`](testing) | Tests in the language, including tests that code must not compile | now |
 | [`mistakes/`](mistakes) | Programs that must not compile, and what the compiler says | now |
 | [`hot-reload/`](hot-reload) | Changing a program while it runs | M6 |
 | [`kernel/`](kernel) | A kernel that boots on a PC | M9 |

@@ -61,6 +61,7 @@ use enrang_testkit::{
     corpus_programs, gate_building, gate_covers, parse_covers, workspace_root,
 };
 
+use crate::gating::stale_after;
 use crate::gating::{FakeCli, Run, fake_fixture, fixture_status, real_scenarios};
 use crate::programs::ends_as_stated;
 use crate::support::{
@@ -1832,7 +1833,7 @@ const ATTACK_IDS: &[&str] = &[
 /// The firing lines of TESTING 18's attack rows: the codes their firing fixtures
 /// must anchor, summed over the rows (`C4-super-paths`'s `super();` in a class
 /// with no base is phase 2's EN0219 since the fix-sound stage).
-const FIRING_LINES: usize = 68;
+const FIRING_LINES: usize = 69;
 
 const ATTACK_WITHOUT_NEAR_MISS: &[&str] = &[
     "F14",
@@ -3030,7 +3031,10 @@ pub fn register_m3(h: &mut Harness) {
                     .count();
                 let at_bump = gate_lines(&lines, Milestone::M3);
                 assert_eq!(at_bump.enforced, due, "{name}");
-                assert!(at_bump.stale.is_empty(), "{name}: {at_bump}");
+                assert!(
+                    stale_after(&at_bump, Milestone::M3).is_empty(),
+                    "{name}: {at_bump}"
+                );
                 // A line stays deferred at M3 only for a code, or an H row, that a
                 // later milestone brings: the floor is M3 itself.
                 for line in lines.iter().filter(|line| line.since > Milestone::M3) {

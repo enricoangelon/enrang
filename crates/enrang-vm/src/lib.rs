@@ -69,10 +69,16 @@ pub fn prepare(m: &MonoProgram) -> Arc<PreparedProgram> {
     // Each static is written before it becomes read-only.
     let mut statics = Vec::new();
     for s in m.statics.iter() {
-        let at = make(&mut image, Kind::Static, s.bytes.len() as u64, s.align);
-        statics.push(at);
+        statics.push(match s.fixed {
+            // As an address made from a number: the VM has nothing there.
+            Some(at) => Val::int(at).ptr(),
+            None => make(&mut image, Kind::Static, s.bytes.len() as u64, s.align),
+        });
     }
     for (s, &at) in m.statics.iter().zip(&statics) {
+        if s.fixed.is_some() {
+            continue;
+        }
         let wrote = image.write_bytes(at, &s.bytes);
         wrote.expect("a static of its own size");
         for &(offset, reloc) in &s.relocs {

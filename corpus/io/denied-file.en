@@ -1,3 +1,4 @@
+//! cells: vm
 //! stdout: IoError.PermissionDenied
 import { fs, os } from "os";
 const r = fs.readFile("secret.txt");

@@ -1,0 +1,5 @@
+public unsafe function f(x: u64): void {
+  asm(`nop`, { in: { rsp: x } }); //~ EN0905 "`rsp` can't be bound"
+  asm(`nop`, { clobbers: ["ebp"] }); //~ EN0905 "`ebp` can't be bound"
+  asm(`nop`, { clobbers: ["spl", "bp"] }); //~ EN0905 "`spl`" //~ EN0905 "`bp`"
+}

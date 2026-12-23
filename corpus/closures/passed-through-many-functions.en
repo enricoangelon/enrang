@@ -1,0 +1,44 @@
+//! stdout: -5\n53 6\n-25
+// A closure is two words, code and environment, and both must travel on.
+let total: i64 = 0;
+outer((x, y) => { total += x * y as i64; }, 5);
+console.log(total);
+let calls = 0;
+const count = (x: i64): bool => {
+  calls += 1;
+  return x > 3;
+};
+console.log(late(1, 2, 3, 4, 5, 6, count, 0.5, count2), calls);
+console.log(both(x => x + total, x => x * 2, 10));
+
+private function outer(f: (x: i64, y: i32) => void, n: i32): void {
+  for (const i of 0..n) { middle(f, i); }
+}
+private function middle(f: (x: i64, y: i32) => void, n: i32): void {
+  f(n as i64, n + 1);
+  if (n % 2 == 0) { inner(1, 2, 3, 4, 5, f); }
+}
+private function inner(a: i64, b: i64, c: i64, d: i64, e: i64, f: (x: i64, y: i32) => void): void {
+  f(a + b + c + d + e, -1);
+}
+private function late(
+  a: i64,
+  b: i64,
+  c: i64,
+  d: i64,
+  e: i64,
+  f: i64,
+  test: (x: i64) => bool,
+  x: f64,
+  then: fn(x: f64) => f64,
+): f64 {
+  let hits = 0;
+  for (const v of [a, b, c, d, e, f]) {
+    if (test(v)) { hits += 1; }
+  }
+  return then(x) + hits as f64;
+}
+private function count2(x: f64): f64 { return x * 100.0; }
+private function both(f: (x: i64) => i64, g: (x: i64) => i64, x: i64): i64 {
+  return f(g(f(x))) - g(f(g(x)));
+}

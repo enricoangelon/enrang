@@ -182,6 +182,7 @@ fn summary_of(name: &str, source: &str) -> String {
         name: format!("summary/{name}"),
         text: Text::Memory(source.to_owned()),
         target: None,
+        cpu: None,
         library: false,
         broken: None,
     };
@@ -220,6 +221,7 @@ pub fn register(h: &mut Harness) {
             name: "main.en".to_owned(),
             text: Text::Memory("console.log(1);\n".to_owned()),
             target: None,
+            cpu: None,
             library: false,
             broken: None,
         };

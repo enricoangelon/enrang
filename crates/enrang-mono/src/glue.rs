@@ -13,7 +13,7 @@ use enrang_mir::{
 
 use crate::emit::Emit;
 use crate::program::{Instance, SigForms, table};
-use crate::worklist::{Mono, Res, Sig, internal, plain};
+use crate::worklist::{Mono, Res, Sig, internal, plain, reads_args};
 
 impl Mono<'_> {
     pub fn shim_sig(&mut self, inst: &Instance, kind: ShimKind) -> Res<Sig> {
@@ -661,13 +661,15 @@ impl Mono<'_> {
         let owner = match self.statics.entry {
             Entry::Statements(m) => BodyOwner::Statements(m),
             Entry::Main(d) | Entry::EntryFn(d) => BodyOwner::Fn(d),
-            Entry::None => return internal("a program with nowhere to start"),
+            Entry::None => return self.start_test(e),
         };
         let id = self.instance(plain(tcx, owner))?;
         let sig = self.sig(id);
         let mut args = Vec::new();
         // The statements own what they see as `args`.
-        if let Entry::Statements(_) = self.statics.entry {
+        if let Entry::Statements(_) = self.statics.entry
+            && reads_args(&*self.generic(owner)?)
+        {
             let list = self.call_lang(e, LangItem::OsArgs, None, &[], vec![])?;
             args.push(Operand::Move(list.into()));
         }
@@ -694,6 +696,30 @@ impl Mono<'_> {
             let zero = e.int(0, status);
             e.put(out, zero);
         }
+        Ok(())
+    }
+    /// A program of tests runs the one, and the case of it, that its runner names.
+    fn start_test(&mut self, e: &mut Emit) -> Res<()> {
+        let c = self.tcx.common();
+        let (bool, isize) = (c.bool, c.isize);
+        let [test, case] = {
+            let mut pick = |which| {
+                let which = e.int(which, isize);
+                self.call_lang(e, LangItem::OsTestPick, None, &[], vec![which])
+            };
+            [pick(0)?, pick(1)?]
+        };
+        for i in 0..self.out.tests.len() {
+            let is = e.int(i as i128, isize);
+            let is = e.binary(BinOp::Eq, Operand::Copy(test.into()), is, bool);
+            let other = e.when(is);
+            let run = Callee::Inst(self.out.tests[i].run);
+            e.return_call(run, vec![Operand::Copy(case.into())]);
+            e.end(TerminatorKind::Return);
+            e.go(other);
+        }
+        let none = e.int(1, c.i32);
+        e.put(Local::RETURN, none);
         Ok(())
     }
 }

@@ -1,0 +1,46 @@
+//! stdout: file
+// `?` as an operand, an argument, an index, an element, a condition and a receiver.
+for (const s of ["1 2 3", "4 x 6", "9 9 9", "7 8", "0 0 0"]) {
+  const r = all(&s);
+  match (r) {
+    Ok => console.log(r.value),
+    Err => console.log("failed:", r.error),
+  }
+}
+console.log(first([]), first([3, 4]), first([-1]));
+
+private function all(text: &string): Result<i64[]> {
+  const _guard = new Guard(text.length());
+  const parts = text.split(" ");
+  const sum = whole(&parts, 0)? + whole(&parts, 1)? * whole(&parts, 2)?;
+  if (whole(&parts, 0)? == 0) { return Err("zero"); }
+  const table = [10, 20, 30, 40, 50];
+  const at = table.get((whole(&parts, 0)? % 5) as isize) ?? &table[0];
+  const picked = *at + twice(whole(&parts, 1)?, whole(&parts, 2)?)?;
+  while (whole(&parts, 0)? > 100) {}
+  return [sum, picked, (checked(parts)?).length() as i64, -(whole(&["5".toString()], 0)?)];
+}
+
+private function whole(parts: &Slice<string>, i: isize): Result<i64> {
+  const p = parts.get(i);
+  if (p == null) { return Err(`no part ${i}`); }
+  const n = p.parseInt();
+  return n == null ? Err(`bad part ${p}`) : Ok(n);
+}
+
+private function twice(a: i64, b: i64): Result<i64> {
+  if (a == 9) { return Err("nine"); }
+  return a * 2 + b;
+}
+
+private function checked(parts: string[]): Result<string[]> { return Ok(parts); }
+
+private function first(xs: i64[]): i64 | null {
+  const x = *(xs.first()?);
+  return x < 0 ? null : x + 1;
+}
+
+private class Guard {
+  public constructor(private n: isize) {}
+  public destructor() { console.log("guard", this.n); }
+}

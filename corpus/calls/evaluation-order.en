@@ -1,0 +1,32 @@
+//! stdout: 241.5\n1 2.5 3 4 5 6 7 8 9 \n[7, 5] 12 16 1 2 3 4 5 6 1 7
+// Arguments run left to right, whatever order they are stored in.
+let log = "";
+function note(n: i64): i64 {
+  log += `${n} `;
+  return n;
+}
+function noteFloat(x: f64): f64 {
+  log += `${x} `;
+  return x;
+}
+console.log(
+  eight(note(1), noteFloat(2.5), note(3), note(4), note(5), note(6), note(7), note(8), note(9)),
+);
+console.log(log);
+log = "";
+const xs = [note(1) + note(2) * note(3), note(4) - (note(5) - note(6))];
+console.log(xs, xs[note(1) as isize] + note(7), log.length(), log.trim());
+
+private function eight(
+  a: i64,
+  x: f64,
+  b: i64,
+  c: i64,
+  d: i64,
+  e: i64,
+  f: i64,
+  g: i64,
+  h: i64,
+): f64 {
+  return (a + b * 2 + c * 3 + d * 4 + e * 5 + f * 6 + g * 7 + h * 8) as f64 + x;
+}

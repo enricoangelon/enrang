@@ -277,6 +277,8 @@ pub(crate) fn resolve_target(
     let opts = TargetOpts {
         cpu: flags.cpu.clone().or_else(|| from_manifest(|m| &m.cpu)),
         float: flags.float.clone().or_else(|| from_manifest(|m| &m.float)),
+        format: flags.format.clone(),
+        trace: flags.trace.clone(),
         ..TargetOpts::default()
     };
     match resolve(&target, &opts) {

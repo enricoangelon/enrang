@@ -1,0 +1,9 @@
+//! stdout: false true true\ntrue true false
+// A side of a comparison of two integer types is computed once, whatever it is, and a
+// literal has the type of the side it is on.
+const a: u64 = 15;
+const b: i64 = 7;
+console.log(a == b + b, a > b + b, b - 10 < a);
+const c: i8 = 5;
+const d: isize = 7;
+console.log(c <= 2 * d, 2 * d >= c, c == 1 + d);

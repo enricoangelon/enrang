@@ -1,0 +1,2 @@
+enrang test --ci --target=x86_64-linux => 1
+enrang test --ci --target=x86_64-linux -t fine => 0

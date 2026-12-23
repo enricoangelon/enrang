@@ -1,0 +1,10 @@
+console.log(Far.Least as i64, Far.Most as i64, Mask.All as i64);
+
+public enum Far {
+  Least = -2147483648,
+  Most = 2147483647,
+}
+
+@repr("u32") public enum Mask {
+  All = 0xFFFFFFFF,
+}

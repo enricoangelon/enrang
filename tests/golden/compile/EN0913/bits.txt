@@ -1,0 +1,22 @@
+$ enrang check --target=i386-none tests/compile/EN0913/bits.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0913]: `@bits(16)` needs `@naked`
+ --> tests/compile/EN0913/bits.fail.en:2:35
+  |
+2 | @bits(16) private unsafe function plain(): void {} //~ EN0913 "`@bits(16)` needs `@naked`"
+  |                                   ^^^^^ only the `asm` of a `@naked` function can be 16-bit code
+  |
+  = explain: run `enrang explain EN0913`
+
+error[EN0913]: `boot` is 16-bit code, which can't be called
+ --> tests/compile/EN0913/bits.fail.en:4:40
+  |
+4 | public unsafe function start(): void { boot(); } //~ EN0913 "`boot` is 16-bit code"
+  |                                        ^^^^^^ the processor is in 32-bit mode here
+  |
+help: jump to it from an `asm` that has changed the mode
+  = explain: run `enrang explain EN0913`
+
+error: aborting due to 2 previous errors

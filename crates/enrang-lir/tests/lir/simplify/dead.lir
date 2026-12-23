@@ -1,0 +1,15 @@
+; What nothing reads goes, and what may stop the program or be seen stays.
+fn dead(v0) {
+  regs ggggxg
+  slot s0: 8, 8
+b0:
+  store.q [s0], 1
+  v1 = add.q v0, 1
+  v2 = mul.q.i v0, v0 !0
+  v3 = load.q [v0]
+  v4 = itof.i.d v1
+  v5 = call @s0()
+  v1 = load.q [s0]
+  ret
+site 0: @s0()
+}

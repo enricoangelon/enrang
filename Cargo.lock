@@ -30,6 +30,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "enrang-codegen"
+version = "0.1.0"
+dependencies = [
+ "enrang-base",
+ "enrang-diag",
+ "enrang-hir",
+ "enrang-layout",
+ "enrang-link",
+ "enrang-lir",
+ "enrang-mir",
+ "enrang-mono",
+ "enrang-target",
+ "enrang-x86",
+]
+
+[[package]]
 name = "enrang-diag"
 version = "0.1.0"
 dependencies = [
@@ -43,9 +59,13 @@ version = "0.1.0"
 dependencies = [
  "enrang-base",
  "enrang-borrowck",
+ "enrang-codegen",
  "enrang-diag",
+ "enrang-format",
  "enrang-hir",
  "enrang-layout",
+ "enrang-link",
+ "enrang-lir",
  "enrang-mir",
  "enrang-mirbuild",
  "enrang-mono",
@@ -55,6 +75,16 @@ dependencies = [
  "enrang-target",
  "enrang-testkit",
  "enrang-vm",
+]
+
+[[package]]
+name = "enrang-format"
+version = "0.1.0"
+dependencies = [
+ "enrang-base",
+ "enrang-link",
+ "enrang-target",
+ "enrang-testkit",
 ]
 
 [[package]]
@@ -74,6 +104,25 @@ version = "0.1.0"
 dependencies = [
  "enrang-base",
  "enrang-hir",
+ "enrang-target",
+ "enrang-testkit",
+]
+
+[[package]]
+name = "enrang-link"
+version = "0.1.0"
+dependencies = [
+ "enrang-base",
+ "enrang-diag",
+ "enrang-target",
+ "enrang-testkit",
+]
+
+[[package]]
+name = "enrang-lir"
+version = "0.1.0"
+dependencies = [
+ "enrang-base",
  "enrang-target",
  "enrang-testkit",
 ]
@@ -136,6 +185,7 @@ dependencies = [
 name = "enrang-suite"
 version = "0.1.0"
 dependencies = [
+ "enrang-base",
  "enrang-cli",
  "enrang-diag",
  "enrang-driver",
@@ -196,6 +246,15 @@ dependencies = [
  "enrang-layout",
  "enrang-mir",
  "enrang-mono",
+ "enrang-target",
+ "enrang-testkit",
+]
+
+[[package]]
+name = "enrang-x86"
+version = "0.1.0"
+dependencies = [
+ "enrang-base",
  "enrang-target",
  "enrang-testkit",
 ]

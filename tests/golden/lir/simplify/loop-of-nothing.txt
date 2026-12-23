@@ -1,0 +1,9 @@
+fn forever(v0) {
+  regs g
+b0:
+  br.e.q v0, 0 ? b1 : b2
+b1:
+  jmp b1
+b2:
+  ret
+}

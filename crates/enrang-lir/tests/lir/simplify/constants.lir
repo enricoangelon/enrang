@@ -1,0 +1,26 @@
+; A comparison of two constants is decided at its width, with its sign or without. A
+; check that cannot fail goes, and so does its site; one that must fail stays.
+fn constants(v0) {
+  regs gggg
+b0:
+  v1 = 32
+  guard.ae.b v1, 64 !0
+  guard.b.b v1, 64 !1
+  v2 = set.l.b 255, 0
+  v3 = set.b.d -1, 0
+  store.b [v0], v2
+  store.b [v0 + 1], v3
+  br.a.d -1, 5 ? b1 : b2
+b1:
+  br.g.d -1, 5 ? b2 : b3
+b2:
+  guard.e.d v0, 0 !2
+  trap
+b3:
+  guard.ne.w 65536, 0 !3
+  ret
+site 0: @s0(b.u v1)
+site 1: @s1(b.u v1)
+site 2: @s2()
+site 3: @s3()
+}

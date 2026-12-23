@@ -229,3 +229,40 @@ private function price(text: &string): Result<i64> {
 $ enrang test
 --- typescript
 A test that returns a rejected promise fails in the same way.
+=== T0008
+--- rule
+A test that runs natively, with `--target` or `--matrix`, has 10 seconds of real time. When they are over, its process is stopped and the test is T0008. In the VM a test has fuel instead, which counts statements and not seconds, so the same test ends there with T0004 on every machine alike: run it there to find the loop. A test that needs more time than that does too much for one test, or waits for something that never comes.
+--- failing
+// file: worker.test.en
+import { os } from "os";
+
+test("the work is done", () => {
+  while (!done()) { os.sleep(10); }
+});
+
+private function done(): bool { return false; }
+$ enrang test --target=x86_64-linux
+fail[T0008]: the test ran for 10s, and was stopped
+ --> worker.test.en:3:6
+  |
+3 | test("the work is done", () => {
+  |      ^^^^^^^^^^^^^^^^^^
+  |
+  = note: ran on x86_64-linux
+help: rerun this test
+  |
+  | enrang test worker.test.en -t "the work is done" --target=x86_64-linux
+  = explain: run `enrang explain T0008`
+--- fixed
+// file: worker.test.en
+import { os } from "os";
+
+test("the work is done", () => {
+  for (let tries = 0; tries < 3 && !done(tries); tries += 1) { os.sleep(10); }
+  expect(done(3)).toBe(true);
+});
+
+private function done(tries: int): bool { return tries == 3; }
+$ enrang test --target=x86_64-linux
+--- typescript
+Jest stops waiting for a test after 5 seconds, but the test itself goes on. Here its process ends.

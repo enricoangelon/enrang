@@ -1,0 +1,108 @@
+//! stdout: [0, 18, 38, 55, 56, 59, 64] 106\ntrue true\n2401 102858
+// Dijkstra over a grid graph with a binary heap, a path walked back, and Floyd-Warshall to compare.
+private final class Entry implements Copy {
+  public cost: i64;
+  public node: i32;
+}
+
+private class Queue {
+  private items: Entry[] = [];
+  public push(e: Entry): void {
+    this.items.push(e);
+    let i = this.items.length() - 1;
+    while (i > 0) {
+      const up = (i - 1) / 2;
+      if (this.items[up].cost <= this.items[i].cost) { return; }
+      this.items.swap(i, up);
+      i = up;
+    }
+  }
+  public pop(): Entry | null {
+    const n = this.items.length();
+    if (n == 0) { return null; }
+    const top = this.items.swapRemove(0);
+    let i = 0;
+    while (2 * i + 1 < n - 1) {
+      let child = 2 * i + 1;
+      if (child + 1 < n - 1 && this.items[child + 1].cost < this.items[child].cost) { child += 1; }
+      if (this.items[i].cost <= this.items[child].cost) { break; }
+      this.items.swap(i, child);
+      i = child;
+    }
+    return top;
+  }
+}
+
+private const SIDE: i32 = 7;
+private const FAR: i64 = 1000000000000;
+
+private function weight(from: i32, to: i32): i64 { return ((from * 31 + to * 17) % 23 + 1) as i64; }
+
+private function edges(n: i32): i32[] {
+  let out: i32[] = [];
+  if (n % SIDE + 1 < SIDE) { out.push(n + 1); }
+  if (n + SIDE < SIDE * SIDE) { out.push(n + SIDE); }
+  if (n % SIDE > 0) { out.push(n - 1); }
+  if (n >= SIDE) { out.push(n - SIDE); }
+  return out;
+}
+
+private function dijkstra(from: i32): { cost: i64[], before: i32[] } {
+  let cost: i64[] = [];
+  let before: i32[] = [];
+  for (const _ of 0..SIDE * SIDE) {
+    cost.push(FAR);
+    before.push(-1);
+  }
+  let queue = new Queue();
+  cost[from] = 0;
+  queue.push(new Entry { cost: 0, node: from });
+  let next = queue.pop();
+  while (next != null) {
+    const { cost: here, node } = next;
+    if (here == cost[node]) {
+      for (const to of edges(node)) {
+        const total = here + weight(node, to);
+        if (total < cost[to]) {
+          cost[to] = total;
+          before[to] = node;
+          queue.push(new Entry { cost: total, node: to });
+        }
+      }
+    }
+    next = queue.pop();
+  }
+  return { cost, before };
+}
+
+private function main(): void {
+  const { cost, before } = dijkstra(0);
+  console.log(cost.slice(0, 7), cost[48]);
+  let path: i32[] = [];
+  let sum: i64 = 0;
+  for (let at: i32 = 48; at != 0; at = before[at]) {
+    sum += weight(before[at], at);
+    path.push(at);
+  }
+  console.log(path.length() >= 12, sum == cost[48]);
+  let all: i64[49][49] = [[FAR; 49]; 49];
+  for (const i of 0..49) {
+    all[i][i] = 0;
+    for (const j of edges(i)) { all[i][j] = weight(i, j); }
+  }
+  for (let k = 0; k < 49; k++) {
+    for (let i = 0; i < 49; i++) {
+      for (let j = 0; j < 49; j++) { all[i][j] = all[i][j].min(all[i][k] + all[k][j]); }
+    }
+  }
+  let same = 0;
+  let total: i64 = 0;
+  for (const from of 0..49) {
+    const one = dijkstra(from).cost;
+    for (const to of 0..49) {
+      if (one[to] == all[from][to]) { same += 1; }
+      total += one[to];
+    }
+  }
+  console.log(same, total);
+}

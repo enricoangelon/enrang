@@ -1,0 +1,6 @@
+//! target: i386-none
+@naked @bits(16) private unsafe function boot(): void {
+  asm(`cli; hlt; times 510 - ($ - $$) db 0; dw 0xAA55`);
+}
+@naked @bits(32) private unsafe function own(): void { asm(`ret`); }
+public unsafe function start(): void { own(); }

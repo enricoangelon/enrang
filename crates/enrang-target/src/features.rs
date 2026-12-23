@@ -79,6 +79,18 @@ impl Feature {
 #[derive(Copy, Clone, Eq, PartialEq, Hash, Default)]
 pub struct FeatureSet(u32);
 
+/// What a function's decorators say of the `asm` in it.
+#[derive(Copy, Clone, Eq, PartialEq, Hash, Debug, Default)]
+pub struct AsmAttrs {
+    /// The features of `@requires`, which its instructions may need on top of the
+    /// level's.
+    pub requires: FeatureSet,
+    /// `@naked`: the function is one `asm` and nothing else.
+    pub naked: bool,
+    /// The mode `@bits` gives.
+    pub bits: Option<u8>,
+}
+
 impl FeatureSet {
     pub const EMPTY: FeatureSet = FeatureSet(0);
 

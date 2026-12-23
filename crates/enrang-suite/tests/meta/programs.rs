@@ -122,7 +122,7 @@ pub fn ends_as_stated(path: &str, run: &Run<'_>) -> bool {
     };
     let place = Place::Files(vec![(name.to_owned(), text.into_bytes())]);
     header.fault.is_none()
-        && LAYOUTS.iter().filter(|l| header.cells.on_vm(l)).all(|l| {
+        && LAYOUTS.iter().filter(|l| header.cells.has(l)).all(|l| {
             let args = arguments(&format!("enrang run {name}"), l);
             let ran = run(&place, &args);
             ran.code == header.status() && ran.stdout == stdout && ran.stderr.starts_with(&stderr)
@@ -201,7 +201,7 @@ pub fn register(h: &mut Harness) {
             let runs = |path: &std::path::PathBuf| {
                 let text = fs::read_to_string(path).expect("a program");
                 let header = program_header(&text);
-                header.is_ok_and(|h| LAYOUTS.iter().all(|cell| h.cells.on_vm(cell)))
+                header.is_ok_and(|h| LAYOUTS.iter().all(|cell| h.cells.has(cell)))
             };
             let programs = corpus_programs(&workspace_root());
             let count = programs.iter().filter(|p| runs(p)).count();

@@ -1,0 +1,26 @@
+$ enrang check tests/compile/EN0456/two_cases_with_one_value.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0456]: `Fine` has the value 200, which `Ok` has too
+ --> tests/compile/EN0456/two_cases_with_one_value.fail.en:4:10
+  |
+2 |   Ok = 200,
+  |        --- `Ok` has it first
+3 |   Created, // 201
+4 |   Fine = 200, //~ EN0456 "`Fine` has the value 200, which `Ok` has too"
+  |          ^^^ `Status` can't tell the two apart
+  |
+  = explain: run `enrang explain EN0456`
+
+error[EN0456]: `Later` has the value 0, which `Next` has too
+  --> tests/compile/EN0456/two_cases_with_one_value.fail.en:10:11
+   |
+ 9 |   Next, // 0
+   |   ---- `Next` has it first
+10 |   Later = 0, //~ EN0456 "`Later` has the value 0, which `Next` has too"
+   |           ^ `Status` can't tell the two apart
+   |
+   = explain: run `enrang explain EN0456`
+
+error: aborting due to 2 previous errors

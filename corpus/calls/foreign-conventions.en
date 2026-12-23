@@ -1,0 +1,17 @@
+//! stdout: 1 2 3.5 4 5 6\n106\n5\n3.5
+unsafe {
+  const f: @abi("win64") unsafe fn(a: i32, b: i64, c: f64, d: i32, e: i32, g: i64) => i64 = win;
+  console.log(f(1, 2, 3.5, 4, 5, 6));
+  const p: @abi("sysv") unsafe fn(a: i32) => i32 = sys;
+  console.log(p(4));
+  let x = 1.25;
+  sum(&x as *f64, 2.25);
+  console.log(x);
+}
+
+@abi("win64") private unsafe function win(a: i32, b: i64, c: f64, d: i32, e: i32, g: i64): i64 {
+  console.log(a, b, c, d, e, g);
+  return g + 100;
+}
+@abi("sysv") private unsafe function sys(a: i32): i32 { return a + 1; }
+@abi("win64") private unsafe function sum(to: *f64, x: f64): void { *to += x; }

@@ -1,5 +1,5 @@
 // SPEC 8.4, what `core` and `alloc` ask of this layer (`core/sys`), each through one call of the VM's: `os/vm/rt`.
-import { FreeListHeap } from "../../alloc/heap";
+import { FreeListHeap, __allocGrowing } from "../../alloc/heap";
 
 @hostCall("write") private declare function hostWrite(fd: i32, p: *u8, n: usize): isize;
 
@@ -29,26 +29,18 @@ import { FreeListHeap } from "../../alloc/heap";
 
 @lang("os_panic") private unsafe function __os_panic(p: *u8, n: usize): never { hostPanic(p, n); }
 
-// With `--allocator=enrang` the program uses the allocator a kernel would, over memory of the VM's that is asked for
-// in large pieces and never given back.
-private const REGION: usize = 65536;
-
+// With `--allocator=enrang` the program uses the allocator a kernel would, over memory of the VM's.
 private unsafe let heap: FreeListHeap;
 
 private function __ownHeap(): bool {
   unsafe { return hostConfig(0) == 1; }
 }
 
+private unsafe function __region(bytes: usize): *u8 { return hostAlloc(bytes, 16, 1); }
+
 @lang("os_alloc") private unsafe function __os_alloc(size: usize, align: usize): *u8 {
   if (!__ownHeap()) { return hostAlloc(size, align, 0); }
-  const p = heap.alloc(size, align);
-  if (!p.isNull() || size > isize.MAX as usize / 2) { return p; }
-  // Room for the headers, and for the start that `align` asks for.
-  const bytes = (size + 2 * align + 128).max(REGION);
-  const region = hostAlloc(bytes, 16, 1);
-  if (region.isNull()) { return region; }
-  heap.addRegion(region as usize, bytes);
-  return heap.alloc(size, align);
+  return __allocGrowing(&heap as *FreeListHeap, size, align, __region);
 }
 
 @lang("os_dealloc") private unsafe function __os_dealloc(p: *u8, size: usize, align: usize): void {

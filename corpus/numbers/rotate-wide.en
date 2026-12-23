@@ -1,0 +1,41 @@
+//! stdout: file
+const i32Values: i32[] = [-2147483643, 100];
+for (const x of &i32Values) {
+  console.log(
+    x.rotateLeft(1),
+    x.rotateRight(1),
+    x.rotateLeft(17),
+    x.rotateRight(31),
+    x.swapBytes(),
+  );
+}
+const u32Values: u32[] = [4294967289, 100];
+for (const x of &u32Values) {
+  console.log(
+    x.rotateLeft(1),
+    x.rotateRight(1),
+    x.rotateLeft(17),
+    x.rotateRight(31),
+    x.swapBytes(),
+  );
+}
+const i64Values: i64[] = [-9223372036854775803, 100];
+for (const x of &i64Values) {
+  console.log(
+    x.rotateLeft(1),
+    x.rotateRight(1),
+    x.rotateLeft(33),
+    x.rotateRight(63),
+    x.swapBytes(),
+  );
+}
+const u64Values: u64[] = [18446744073709551609, 100];
+for (const x of &u64Values) {
+  console.log(
+    x.rotateLeft(1),
+    x.rotateRight(1),
+    x.rotateLeft(33),
+    x.rotateRight(63),
+    x.swapBytes(),
+  );
+}

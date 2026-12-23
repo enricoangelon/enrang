@@ -15,6 +15,7 @@ mod formatting;
 mod goldens;
 mod help;
 mod internal;
+mod listings;
 mod project;
 mod scenarios;
 mod streams;
@@ -92,6 +93,7 @@ fn main() -> ExitCode {
     h.goldens(support::INPROCESS_SUITE);
     h.goldens(support::PROJECT_SUITE);
     h.goldens(support::COMPILE_SUITE);
+    h.goldens("build");
     h.goldens("run");
     h.goldens("testrun");
     goldens::register(&mut h);
@@ -109,6 +111,7 @@ fn main() -> ExitCode {
     formatting::register(&mut h);
     scenarios::register(&mut h);
     examples::register(&mut h);
+    listings::register(&mut h);
     let m1 = h.names().filter(|name| is_m1(name)).count();
     let m2 = h.names().filter(|name| is_m2(name)).count();
     let m3 = h.names().filter(|name| is_m3(name)).count();

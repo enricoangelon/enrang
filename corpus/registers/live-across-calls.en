@@ -1,0 +1,18 @@
+//! stdout: -216 32908 -25
+console.log(chain(1, 2, 3), chain(-7, 11, 100), chain(0, 0, 0));
+
+private function chain(x: i64, y: i64, z: i64): i64 {
+  const a = x + 1;
+  const b = y * 2;
+  const c = grow(a);
+  const d = a - z;
+  const e = grow(b) + c;
+  const f = c * d;
+  const g = grow(d) - a;
+  const h = e ^ f;
+  const i = grow(g % 100);
+  const j = h + i - b;
+  return a + b * 2 + c * 3 + d * 4 + e * 5 + f * 6 + g * 7 + h * 8 + i * 9 + j * 10;
+}
+
+private function grow(x: i64): i64 { return x * x - 1; }

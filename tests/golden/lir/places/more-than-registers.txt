@@ -1,0 +1,14 @@
+v0: word 1 of the frame
+v1: word 0 of the frame
+v2: word 2 of the frame
+v3: r9
+v4: rbx
+v5: r12
+v6: r13
+v7: r14
+v8: r15
+v9: rsi
+v10: rdi
+v11: r8
+v12: rdi
+saved: rbx, r12, r13, r14, r15

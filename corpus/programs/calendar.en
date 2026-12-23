@@ -1,0 +1,64 @@
+//! stdout: file
+// Days since 1970 to dates and back, over 800 years, with a printed month.
+const first = days(1600, 1, 1);
+const last = days(2400, 12, 31);
+let wrong = 0;
+let leaps = 0;
+for (let d = first; d <= last; d++) {
+  const [y, m, day] = date(d);
+  if (days(y, m, day) != d) { wrong += 1; }
+  if (m == 2 && day == 29) { leaps += 1; }
+}
+console.log(first, last, wrong, leaps);
+const some: i32[] = [-719162, -1, 0, 11016, 20445, 2932896];
+for (const d of &some) { console.log(text(*d), weekday(*d)); }
+month(2026, 12);
+
+/// Howard Hinnant's algorithm: eras of 400 years, which start in March.
+private function days(year: i32, m: i32, d: i32): i32 {
+  const y = m <= 2 ? year - 1 : year;
+  const era = (y >= 0 ? y : y - 399) / 400;
+  const ofEra = y - era * 400;
+  const ofYear = (153 * (m > 2 ? m - 3 : m + 9) + 2) / 5 + d - 1;
+  return era * 146097 + ofEra * 365 + ofEra / 4 - ofEra / 100 + ofYear - 719468;
+}
+
+private function date(n: i32): [i32, i32, i32] {
+  const z = n + 719468;
+  const era = (z >= 0 ? z : z - 146096) / 146097;
+  const ofEra = z - era * 146097;
+  const y = (ofEra - ofEra / 1460 + ofEra / 36524 - ofEra / 146096) / 365;
+  const ofYear = ofEra - (365 * y + y / 4 - y / 100);
+  const mp = (5 * ofYear + 2) / 153;
+  const m = mp < 10 ? mp + 3 : mp - 9;
+  return [y + era * 400 + (m <= 2 ? 1 : 0), m, ofYear - (153 * mp + 2) / 5 + 1];
+}
+
+private function weekday(n: i32): string {
+  const names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  return names[((n + 3) % 7 + 7) % 7].clone();
+}
+
+private function pad(n: i32, width: isize): string {
+  const s = `${n}`;
+  return "0".repeat(width - s.length()) + s;
+}
+
+private function text(n: i32): string {
+  const [y, m, d] = date(n);
+  return `${pad(y, 4)}-${pad(m, 2)}-${pad(d, 2)}`;
+}
+
+private function month(y: i32, m: i32): void {
+  const from = days(y, m, 1);
+  const to = m == 12 ? days(y + 1, 1, 1) : days(y, m + 1, 1);
+  let line = "   ".repeat((((from + 3) % 7 + 7) % 7) as isize);
+  for (const d of 1..to - from + 1) {
+    line += d < 10 ? `  ${d}` : ` ${d}`;
+    if ((from + d + 2) % 7 == 6) {
+      console.log(line);
+      line = "";
+    }
+  }
+  if (line != "") { console.log(line); }
+}

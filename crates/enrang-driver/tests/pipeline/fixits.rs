@@ -17,7 +17,7 @@ use enrang_base::BytePos;
 use enrang_diag::{Code, Diagnostic, Severity, apply_fixes};
 use enrang_driver::{CheckOptions, Session, check_with};
 use enrang_target::{TargetOpts, host_target, resolve};
-use enrang_testkit::{Harness, TempDir, fixture_header, workspace_root};
+use enrang_testkit::{FixtureHeader, Harness, TempDir, fixture_header, workspace_root};
 
 /// What `check` of one fixture reports, and where its file starts in the map.
 struct Checked {
@@ -25,13 +25,18 @@ struct Checked {
     base: BytePos,
 }
 
-fn checked(source: &str, target: &str, library: bool) -> Checked {
+fn checked(source: &str, header: &FixtureHeader) -> Checked {
     let dir = TempDir::new("pipeline-fixits");
     dir.write("main.en", source);
     let mut session = Session::new();
-    let target = Arc::new(resolve(target, &TargetOpts::default()).expect("a target").0);
+    let opts = TargetOpts {
+        cpu: header.cpu.clone(),
+        ..TargetOpts::default()
+    };
+    let target = header.target.as_deref().unwrap_or(host_target());
+    let target = Arc::new(resolve(target, &opts).expect("a target").0);
     let options = CheckOptions {
-        library_entry: library,
+        library_entry: header.library,
         ..CheckOptions::default()
     };
     let _ = check_with(
@@ -56,7 +61,9 @@ fn count(diags: &[Diagnostic], code: Code) -> usize {
 /// earlier phase may uncover what the phase after it reports, which is no error
 /// the edit added.
 fn of_phase3(code: &str) -> bool {
-    ["EN06", "EN07", "EN08"].iter().any(|f| code.starts_with(f))
+    ["EN06", "EN07", "EN08", "EN09"]
+        .iter()
+        .any(|f| code.starts_with(f))
 }
 
 /// Phase 3's firing fixtures, as paths from the workspace root, in path order.
@@ -93,13 +100,12 @@ fn applies_and_compiles(path: &str) {
         return; // EN0001's fixtures are not UTF-8, and offer no fix-it.
     };
     let header = fixture_header(&source).unwrap_or_else(|e| panic!("{path} {e}"));
-    let target = header.target.as_deref().unwrap_or(host_target());
-    let ran = checked(&source, target, header.library);
+    let ran = checked(&source, &header);
     for d in &ran.diags {
         for help in d.helps.iter().filter(|h| !h.edits.is_empty()) {
             let fixed = apply_fixes(&source, ran.base, &help.edits)
                 .unwrap_or_else(|e| panic!("{path}: `{}`: {e}", help.message));
-            let after = checked(&fixed, target, header.library);
+            let after = checked(&fixed, &header);
             let added = (after.diags.iter())
                 .filter(|x| x.severity == Severity::Error)
                 .find(|x| count(&after.diags, x.code) > count(&ran.diags, x.code));

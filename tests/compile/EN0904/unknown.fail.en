@@ -1,0 +1,8 @@
+public unsafe function f(x: u32): void {
+  asm(`mov eex, 1`); //~ EN0904 "unknown register `eex`"
+  asm(`mov eax, cr1`, { clobbers: ["eax"] }); //~ EN0904
+  asm(`nop`, { in: { edx: x, exc: x } }); //~ EN0904 "`exc` is no register that an `asm` can bind"
+  asm(`nop`, { clobbers: ["eax", "memory"] }); //~ EN0904 "`memory`"
+  asm(`nop`, { clobbers: ["st0"] }); //~ EN0904 "`st0`"
+  asm(`nop`, { clobbers: ["cr0"] }); //~ EN0904 "`cr0`"
+}

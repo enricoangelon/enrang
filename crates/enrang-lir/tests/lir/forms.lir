@@ -1,0 +1,110 @@
+fn "a name with `\"` and \\"(v0, v1, v3) {
+  regs gggxxx
+  slot s0: 64, 8
+  slot s1: 1, 4096
+b0:
+  v2 = v0
+  v2 = -7
+  v4 = v3
+  v2 = imm 0xffffffffffffffff
+  v2 = bits.d v3
+  v5 = bits.s v0
+  v2 = ext.b.i v0
+  v2 = ext.w.u v0
+  v2 = load.b [v0]
+  v3 = load.q [s0 + 8]
+  v2 = loadext.d.i [v0 + v1*4 - 12]
+  store.w [@s0 + v1*8 + 2147483647], v0
+  store.q [s1 - 2147483648], -2147483648
+  v2 = lea [@s7]
+  v2 = add.q v0, 1
+  v2 = sub.d 1, v0
+  v2 = and.w v0, v1
+  v2 = or.b v0, v1
+  v2 = xor.q v0, v1
+  v2 = mul.q v0, v1
+  v2 = add.d.i v0, v1 !0
+  v2 = sub.b.u v0, v1 !0
+  v2 = mul.w.i v0, v1 !1
+  v2 = neg.q v0
+  v2 = not.b v0
+  v2 = quot.d.i v0, v1
+  v2 = rem.q.u v0, 10
+  v2 = shl.q v0, 3
+  v2 = shr.d v0, v1
+  v2 = sar.b 1, v1
+  guard.o.q v0, v1 !0
+  guard.no.q v0, v1 !0
+  guard.b.q v0, v1 !0
+  guard.ae.q v0, v1 !0
+  guard.e.q v0, v1 !0
+  guard.ne.q v0, v1 !0
+  guard.be.q v0, v1 !0
+  guard.a.q v0, v1 !0
+  guard.s.q v0, v1 !0
+  guard.ns.q v0, v1 !0
+  guard.p.q v0, v1 !0
+  guard.np.q v0, v1 !0
+  guard.l.q v0, v1 !0
+  guard.ge.q v0, v1 !0
+  guard.le.q v0, v1 !0
+  guard.g.q v0, v1 !0
+  v2 = set.l.w v0, 5
+  v4 = fadd.d v3, v3
+  v4 = fsub.s v3, v3
+  v4 = fmul.d v3, v4
+  v4 = fdiv.s v3, v4
+  v4 = sqrt.d v3
+  v2 = fset.eq.d v3, v4
+  v2 = fset.ne.d v3, v4
+  v2 = fset.lt.s v3, v4
+  v2 = fset.le.s v3, v4
+  v2 = fset.gt.d v3, v4
+  v2 = fset.ge.d v3, v4
+  v4 = fconv.s v3
+  v4 = itof.i.d v0
+  v4 = itof.u.s v0
+  v2 = ftoi.d.b.u v3 !1
+  copy [s0], [v0], 24
+  copydyn v0, v1, v2
+  movedyn v0, v1, v2
+  fill [s0 + 4], 255, 12
+  filldyn v0, v1, v2
+  filldyn v0, 0, v2
+  v2 = atomic.xchg.b [v0], v1
+  atomic.add.w [v0], 1
+  atomic.sub.d [v0], v1
+  atomic.and.q [v0], v1
+  atomic.or.q [v0], v1
+  atomic.xor.q [v0], v1
+  v2 = atomic.inc.d [@s0], 0
+  v2 = atomic.dec.d [@s0], 0
+  v2 = atomic.bts.w [v0], 3
+  v2 = atomic.btr.q [v0], v1
+  v2 = atomic.xadd.d [v0], v1
+  v2 = atomic.cmpxchg.q [v0], v1, v2
+  fence
+  call @s1()
+  v2 = call @s2(v0, -1, ?g, v3, ?x) #7
+  v3 = call v0(v1)
+  call [v0 + 16](v0)
+  asm "nop" in() out() clobber()
+  asm "cpuid\nmov \"x\", 1" in(eax: v0, xmm2: v3) out(ah: v1, r12w: v2, xmm15: v4) clobber(rbx, cl, sil)
+  jmp b1
+b1:
+  br.ae.d v0, 1 ? b2 : b1
+b2:
+  fbr.le.d v3, v4 ? b1 : b3
+b3:
+  br.e.b v2, 0 ? b4 : b5
+b4:
+  ret
+b5:
+  br.e.b v2, 0 ? b6 : b7
+b6:
+  ret v3
+b7:
+  trap
+site 0: @s3()
+site 1: @s3(b.i v0, q.u -1, fp v3, imm 0x10, @s4) #12
+}

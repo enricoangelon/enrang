@@ -16,7 +16,8 @@ use enrang_driver::vm::{Io, Limits, RunUntil, Vm, VmConfig, VmEvent, prepare};
 use enrang_driver::{CheckError, CheckOptions, Entry, Root, Session, build, check_with};
 use enrang_target::{TargetOpts, resolve};
 use enrang_testkit::{
-    Harness, TempDir, program_header, rng_for, scaled, seed, typed_program, workspace_root,
+    Harness, Reported, TempDir, program_header, reported, rng_for, scaled, seed, typed_program,
+    workspace_root,
 };
 
 use crate::mutants::{Host, hosts, repaired};
@@ -27,10 +28,17 @@ const FUEL: u64 = 20_000_000;
 
 pub const LAYOUTS: &[&str] = &["vm64", "vm32"];
 
-/// Programs the compiler still can't build, each with a piece of why. A reference to an
-/// object as a smaller object type is one word at a parameter, where the function is
-/// compiled per argument type; anywhere else it needs two, as an interface's has.
+/// Programs that `check` passes and the compiler can't build, each with a piece of why. A
+/// reference to an object as a smaller object type is one word at a parameter, where the
+/// function is compiled per argument type; anywhere else it needs two, as an interface's
+/// has. And variables that take all of a frame leave none of it for the values with no
+/// name, which are counted when a program is built.
 const LATER: &[(&str, &str)] = &[
+    (
+        "EN0435/a_frame_that_fits.pass.en",
+        "the stack frame of `f` is too large",
+    ),
+    ("EN0435/wd-4.pass.en", "the stack frame of `f` is too large"),
     ("EN0440/c20.pass.en", "outside a function's parameter"),
     (
         "EN0609/h42-shape-2.pass.en",
@@ -54,9 +62,19 @@ pub struct Ended {
 pub enum Judged {
     /// Phases 1 to 4 reject it.
     Rejected(String),
-    /// It has no statement to run.
+    /// It has no statement to run, or it is about the processor, which the VM has no part
+    /// of.
     NoEntry,
     Ran(Ended),
+}
+
+fn rejected(report: String) -> Judged {
+    let found = reported(&report);
+    let of_the_processor = |r: &Reported| r.code.starts_with("EN09") || r.code == "EN1201";
+    match !found.is_empty() && found.iter().all(of_the_processor) {
+        true => Judged::NoEntry,
+        false => Judged::Rejected(report),
+    }
 }
 
 /// Compiles the program for `layout`, every body of it if `every` says so, and runs its
@@ -83,7 +101,7 @@ fn run(program: &Host, layout: &str, every: bool) -> Result<Judged, String> {
     let entry = Path::new(&program.file);
     let checked = match check_with(&mut session, dir.path(), entry, target, &options) {
         Ok(checked) => checked,
-        Err(e @ CheckError::Aborted(_)) => return Ok(Judged::Rejected(failed(&mut session, e))),
+        Err(e @ CheckError::Aborted(_)) => return Ok(rejected(failed(&mut session, e))),
         Err(e) => return Err(failed(&mut session, e)),
     };
     let entry = checked.program.entry;
@@ -95,7 +113,7 @@ fn run(program: &Host, layout: &str, every: bool) -> Result<Judged, String> {
     }
     let built = match build(&mut session, &checked, Root::Start(entry)) {
         Ok(built) => built,
-        Err(e @ CheckError::Aborted(_)) => return Ok(Judged::Rejected(failed(&mut session, e))),
+        Err(e @ CheckError::Aborted(_)) => return Ok(rejected(failed(&mut session, e))),
         Err(e) => return Err(failed(&mut session, e)),
     };
     let config = VmConfig {
@@ -143,7 +161,7 @@ pub fn judge(program: &Host, layouts: &[&str], every: bool) -> Result<Option<Jud
     let stated = program_header(&program.text)?;
     let mut before = None;
     for layout in layouts {
-        if !on(layout) || !stated.cells.on_vm(layout) {
+        if !on(layout) || !stated.cells.has(layout) {
             continue;
         }
         let judged = run(program, layout, every).map_err(|e| format!("{layout}: {e}"))?;

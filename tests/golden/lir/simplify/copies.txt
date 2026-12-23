@@ -1,0 +1,12 @@
+fn copies(v0, v1) {
+  regs gggggg
+b0:
+  v2 = v0
+  v3 = v0
+  v4 = add.q v0, v1
+  v5 = add.q v3, 7
+  v5 = add.q v5, v4
+  guard.e.q v5, v2 !0
+  ret v5
+site 0: @s0(q.i v3, q.i v4)
+}

@@ -1,0 +1,40 @@
+$ enrang build a.en --trace=full
+[exit 0]
+[stdout]
+[stderr]
+$ ./out/a
+[exit 101]
+[stdout]
+[stderr]
+panic: n is 0
+  --> a.en:9:3
+stack:
+  inner (a.en:9:3)
+  inner (a.en:8:23)
+  inner (a.en:8:23)
+  outer (a.en:4:3)
+  <top level> (a.en:1:1)
+$ enrang build a.en --trace=fn
+[exit 0]
+[stdout]
+[stderr]
+$ ./out/a
+[exit 101]
+[stdout]
+[stderr]
+panic: n is 0
+stack:
+  inner
+  inner
+  inner
+  outer
+  <top level>
+$ enrang build a.en --trace=none
+[exit 0]
+[stdout]
+[stderr]
+$ ./out/a
+[exit 101]
+[stdout]
+[stderr]
+panic: n is 0

@@ -42,7 +42,8 @@
 use enrang_base::{Span, Symbol};
 use enrang_diag::{Code, Diagnostic, Edit, Help};
 use enrang_hir::{
-    self as hir, Adjust, AdtKind, ConstValue, ExprKind, IntTy, LangItem, Res, Ty, TyKind, Vis,
+    self as hir, Adjust, AdtKind, ConstValue, ExprKind, Implicit, IntTy, LangItem, Res, Ty, TyKind,
+    Vis,
 };
 use enrang_syntax::ast;
 
@@ -76,6 +77,16 @@ impl FnCtxt<'_, '_> {
             && matches!(self.kind(e.ty), TyKind::Ref(_))
         {
             e = self.read_narrowed(e);
+        }
+        // `n: &(T | null)`, once a test shows that `*n` is no `null`, is the `&T` that
+        // `&*n` is.
+        let referent = self.nullable_payload(target).unwrap_or(target);
+        if let TyKind::Ref(to) = self.kind(referent)
+            && !matches!(self.kind(to), TyKind::Nullable(_) | TyKind::Infer(_))
+            && let Some(p) = self.narrowed_referent(&e)
+        {
+            let (ty, span) = (self.sema.tcx.mk_ref(p.ty), e.span);
+            e = self.mk_expr(ty, span, ExprKind::Borrow(Box::new(p)));
         }
         let from = self.shallow(e.ty);
         if self.is_error(from) || self.is_error(target) {
@@ -669,7 +680,7 @@ impl FnCtxt<'_, '_> {
         let tcx = &*self.sema.tcx;
         match self.kind(t) {
             TyKind::Param(p) => match tcx.param(p).implicit {
-                Some(hir::Implicit::Shape(shape)) => Some(tcx.shape(shape).fields.clone()),
+                Some(Implicit::Shape(shape)) => Some(tcx.shape(shape).fields.clone()),
                 _ => None,
             },
             _ => None,
@@ -747,7 +758,13 @@ impl FnCtxt<'_, '_> {
         if let Some((span, by)) = self.expectation_source(e.span, site) {
             diag = diag.with_secondary(span, format!("`{st}` is required by {by}"));
         }
-        if sf == st {
+        if let TyKind::Param(p) = self.kind(target)
+            && let Some(Implicit::Shape(_) | Implicit::Interface(_)) =
+                self.sema.tcx.param(p).implicit
+        {
+            let text = "a by-value parameter of this type has the type of each call's argument";
+            diag = diag.note(text);
+        } else if sf == st {
             // Two types that print alike, such as classes of one name from two modules.
             diag = diag.note(format!(
                 "these are two different types, both written `{st}` here"

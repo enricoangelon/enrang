@@ -12,6 +12,7 @@
 
 #![forbid(unsafe_code)]
 
+mod build;
 mod check;
 mod commands;
 mod evidence;
@@ -20,7 +21,9 @@ mod flags;
 mod fmt;
 mod help;
 mod init;
+mod json;
 mod manifest;
+mod native;
 mod outcome;
 mod report;
 mod run;
@@ -36,7 +39,7 @@ use std::process::ExitCode;
 
 pub use commands::{ALIASES, Alias, DEFERRED, LATER, LaterCommand, WORKING, Working};
 pub use enrang_diag::{CURRENT_MILESTONE, Milestone};
-pub use evidence::{CLASSES, FAMILIES, Family};
+pub use evidence::{CLASSES, FAMILIES, Family, support_table};
 pub use outcome::{EXIT_FAILURE, EXIT_INTERNAL, EXIT_SUCCESS, EXIT_USAGE, Outcome};
 
 /// What a run reads besides its arguments.
@@ -82,6 +85,7 @@ pub fn run_in(args: &[String], color: bool, env: &mut Env<'_>) -> Outcome {
     match first.as_str() {
         "--help" | "-h" => global_flag(first, rest, help::text),
         "--version" | "-V" => global_flag(first, rest, help::version),
+        "build" => build::command(rest, color, env),
         "check" => check::command(rest, color, env),
         "explain" => explain::command(rest),
         "fmt" => fmt::command(rest, color, env),

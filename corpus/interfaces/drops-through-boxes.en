@@ -1,0 +1,58 @@
+//! stdout: file
+let all: Box<Named>[] = [];
+all.push(new Box(new Small { id: 1 }));
+all.push(
+  new Box(
+    new Big {
+      id: 2,
+      text: "two",
+      rest: [new Small { id: 21 }, new Small { id: 22 }],
+      pad: [0; 40],
+    },
+  ),
+);
+all.push(new Box(new Sub(3, new Small { id: 31 })));
+all.push(new Box(new Plain { id: 4 }));
+console.log(all.map(n => n.name()));
+all[0] = new Box(new Small { id: 5 });
+const taken = all.remove(1);
+console.log("taken", taken.name());
+dispose(taken);
+all.truncate(2);
+console.log("left", all.length());
+
+private interface Named {
+  name(): string;
+}
+
+private final class Small {
+  public id: i32;
+  public name(): string { return `small${this.id}`; }
+  public destructor() { console.log("drop", this.name()); }
+}
+private final class Big {
+  public id: i32;
+  public text: string;
+  public rest: Small[];
+  public pad: u8[40];
+  public name(): string { return `big ${this.text}`; }
+  public destructor() { console.log("drop", this.name(), this.pad.length()); }
+}
+private class Base {
+  public id: i32;
+  public name(): string { return `base${this.id}`; }
+  public destructor() { console.log("drop", this.name()); }
+}
+private class Sub extends Base {
+  public extra: Small;
+  public constructor(id: i32, extra: Small) {
+    this.extra = extra;
+    super();
+    this.id = id;
+  }
+  public override name(): string { return `sub${this.id}`; }
+}
+private final class Plain {
+  public id: i32;
+  public name(): string { return "plain"; }
+}

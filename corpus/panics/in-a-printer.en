@@ -1,0 +1,15 @@
+//! stdout: 2
+//! panic: "division by zero" at 14:55
+const xs = [
+  new Ratio { a: 6, b: 3 },
+  new Ratio { a: 1, b: 0 },
+];
+console.log(xs[0]);
+const text = `${xs[1]}`;
+console.log("never", text);
+
+private final class Ratio {
+  public a: i32;
+  public b: i32;
+  public fmt(let f: &Formatter): void { writeTo(f, `${this.a / this.b}`); }
+}

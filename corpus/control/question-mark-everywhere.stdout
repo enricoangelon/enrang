@@ -1,0 +1,11 @@
+guard 5
+[7, 27, 3, -5]
+guard 5
+failed: bad part x
+guard 5
+failed: nine
+guard 3
+failed: no part 2
+guard 5
+failed: zero
+null 4 null

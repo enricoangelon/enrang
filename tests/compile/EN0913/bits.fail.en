@@ -1,0 +1,4 @@
+//! target: i386-none
+@bits(16) private unsafe function plain(): void {} //~ EN0913 "`@bits(16)` needs `@naked`"
+@naked @bits(16) private unsafe function boot(): void { asm(`cli; hlt`); }
+public unsafe function start(): void { boot(); } //~ EN0913 "`boot` is 16-bit code"

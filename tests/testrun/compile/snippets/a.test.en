@@ -26,6 +26,11 @@ compileFails("on another target", raw`
   const n: isize = 5000000000; //~ EN0411
 `);
 
+compileFails("bswap above the floor", raw`
+  //! target: i386-none, cpu: i386
+  private function f(): void { unsafe { asm("bswap eax"); } } //~ EN0901
+`);
+
 compileFails("kept", raw`
   const xs = [1, 2];
   xs.push(3); //~ EN0614

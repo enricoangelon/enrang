@@ -1,0 +1,22 @@
+$ enrang test --ci --target=x86_64-linux
+[exit 1]
+[stdout]
+FAIL a.test.en
+  before
+  waits for ever  FAILED
+  after
+
+fail[T0008]: the test ran for 10s, and was stopped
+ --> a.test.en:4:6
+  |
+4 | test("waits for ever", () => { os.sleep(3600000); });
+  |      ^^^^^^^^^^^^^^^^
+  |
+  = note: ran on x86_64-linux
+help: rerun this test
+  |
+  | enrang test a.test.en -t "waits for ever" --target=x86_64-linux
+  = explain: run `enrang explain T0008`
+
+Tests  1 failed, 2 passed, 3 total
+[stderr]

@@ -1,0 +1,27 @@
+//! stdout: 10741\n6\n162\n10771\n126\n-9229
+let sum = 0;
+for (let i = 10; i > 0; i -= 3) { sum = sum * 10 + i; }
+console.log(sum);
+let i = 0;
+for (; i < 5;) { i += 2; }
+console.log(i);
+for (;;) {
+  i *= 3;
+  if (i > 100) { break; }
+}
+console.log(i);
+for (const k of 3..3) { console.log("never", k); }
+for (const k of 5..2) { console.log("never", k); }
+for (let k of 0..3) {
+  k *= 10;
+  sum += k;
+}
+console.log(sum);
+const high: u8 = 255;
+let seen = 0;
+for (const b of 253..high) { seen += b as i32; }
+const low: i8 = -128;
+for (const b of low..-125) { seen += b as i32; }
+console.log(seen);
+do { sum -= 10000; } while (sum > 0);
+console.log(sum);

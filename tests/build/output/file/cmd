@@ -1,0 +1,7 @@
+enrang build hello.en => 0
+ls out
+./out/hello => 0
+./out/hello one 'and two' => 2
+enrang build hello.en -o hi --format=elf --target=x86_64-linux --cpu=x86-64 --float=sse2 => 0
+ls .
+./hi one => 1

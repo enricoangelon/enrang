@@ -128,14 +128,7 @@ fn deferred(name: &str) -> Diagnostic {
 }
 
 fn alias_of(alias: &Alias) -> Diagnostic {
-    let target = alias.target;
-    let help = match LATER.iter().find(|command| command.name == target) {
-        Some(later) => format!(
-            "the command for this is `enrang {target}`, which arrives with milestone {}",
-            later.since
-        ),
-        None => format!("the command for this is `enrang {target}`"),
-    };
+    let help = format!("the command for this is `enrang {}`", alias.target);
     not_a_command(alias.name).with_help(Help::text(help))
 }
 

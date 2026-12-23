@@ -1,0 +1,34 @@
+//! stdout: false 40 7\n357\n39 10 94
+// An `&I` that is stored, returned or nullable carries its table beside the address.
+const words = new Words { text: "one two three" };
+const limit = new Limit { n: 40 };
+const boxed: Box<Sized> = new Box(new Limit { n: 7 });
+let best: &Sized | null = null;
+best = larger(best, &words);
+best = larger(best, &limit);
+best = larger(best, &*boxed);
+console.log(best == null, best?.size(), larger(&*boxed, &words).size());
+const all: [&Sized, i64, &Sized] = [&words, 5, &*boxed];
+console.log(all[0].size() * 100 + all[1] * 10 + all[2].size());
+console.log(total(&limit, null), total(&words, &*boxed), direct(&limit) + direct(&*boxed));
+
+private interface Sized {
+  size(): i64;
+}
+private final class Words {
+  public text: string;
+  public size(): i64 { return this.text.split(" ").length() as i64; }
+}
+private final class Limit {
+  public n: i64;
+  public size(): i64 { return this.n; }
+}
+
+private function larger(a: &Sized | null, b: &Sized): &Sized {
+  if (a == null) { return b; }
+  return a.size() >= b.size() ? a : b;
+}
+private function total(a: &Sized, b: &Sized | null): i64 {
+  return a.size() + (b == null ? -1 : b.size());
+}
+private function direct(s: &Sized): i64 { return s.size() * 2; }

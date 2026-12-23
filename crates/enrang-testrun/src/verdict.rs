@@ -7,11 +7,12 @@ use enrang_base::Span;
 use enrang_diag::{Code, Diagnostic, Edit, Help, RenderOpts, Severity, render_text};
 use enrang_driver::Matcher;
 use enrang_mono::{Native, Site, frame};
-use enrang_vm::{FrameLine, VmEvent, faults};
+use enrang_vm::{FrameLine, faults};
 
 use crate::channel::Message;
-use crate::exec::Ran;
+use crate::exec::{End, Ran};
 use crate::file::{Run, Test, TestFile};
+use crate::process::signal_name;
 use crate::snapshots::Taken;
 use crate::value::{Value, cut, difference, line_difference};
 use crate::{Outcome, Reporter, Status, TestConfig};
@@ -30,7 +31,7 @@ pub fn judge(
     ran: &Ran,
 ) -> Outcome {
     let mut out = Outcome::new(id, Status::Pass);
-    out.fuel = Some(ran.fuel);
+    out.fuel = ran.fuel;
     let judge = Judge {
         cfg,
         file,
@@ -49,9 +50,12 @@ pub fn judge(
             if ran.listing {
                 d = d.note("no case ran: this is the function that lists them");
             }
-            let row = cfg.target.name;
-            let used = format!("ran on {row}, used {} of {} fuel", ran.fuel, ran.limit);
-            fail(cfg, file, &mut out, d.note(used));
+            let row = file.cell.target.name;
+            let how = match ran.fuel {
+                Some(fuel) => format!("ran on {row}, used {fuel} of {} fuel", ran.limit),
+                None => format!("ran on {row}"),
+            };
+            fail(cfg, file, &mut out, d.note(how));
         }
     }
     out
@@ -80,7 +84,7 @@ fn shell_quoted(text: &str) -> String {
 /// Marks `out` as failed for the reason `d` gives.
 pub fn fail(cfg: &TestConfig, file: &TestFile, out: &mut Outcome, d: Diagnostic) {
     let (path, id) = (shell_word(&file.path), shell_quoted(&out.id));
-    let command = format!("enrang test {path} -t {id}{}", cfg.again);
+    let command = format!("enrang test {path} -t {id}{}{}", file.cell.flags, cfg.again);
     let help = Help::suggest("rerun this test", vec![Edit::command(command)]);
     let mut d = d.with_help(help);
     d.severity = Severity::Fail;
@@ -133,8 +137,8 @@ impl Judge<'_> {
                 });
             }
         }
-        match &ran.event {
-            VmEvent::Panicked(p) => match &self.run.panics {
+        match &ran.end {
+            End::Panicked(p) => match &self.run.panics {
                 Some(want) if p.message.contains(want.as_str()) => return Ok(Vec::new()),
                 Some(want) => {
                     let text = "the test panicked with another message";
@@ -148,28 +152,36 @@ impl Judge<'_> {
                     return Err(self.at_stack(Code::T0002, text, &p.stack, "panicked here"));
                 }
             },
-            VmEvent::Fault(f) => return Err(self.fault(f)),
-            VmEvent::OutOfFuel | VmEvent::Paused => {
+            End::Fault(f) => return Err(self.fault(f)),
+            End::Signal(signal) => {
+                let text = format!("the test crashed, with {}", signal_name(*signal));
+                let d = Diagnostic::new(Code::T0002, text, self.test.name, "");
+                let note = "the VM says what is wrong, unless only a native run can run the test";
+                return Err(d.note(note));
+            }
+            End::OutOfTime => {
+                let text = format!("the test ran for {:?}, and was stopped", self.cfg.time);
+                return Err(Diagnostic::new(Code::T0008, text, self.test.name, ""));
+            }
+            End::OutOfFuel => {
                 let text = format!("the test used all its {} units of fuel", ran.limit);
                 let d = self.at_stack(Code::T0004, text, &ran.stack, "it was still running here");
                 let help = "a test that needs more can say so: `{ fuel: 2000000000 }` as its last argument";
                 return Err(d.with_help(Help::text(help)));
             }
-            VmEvent::Exited(_) => {}
-        }
-        if let VmEvent::Exited(code) = ran.event
-            && ran.messages.last() != Some(&Message::Done)
-        {
-            let text = format!("the test ended the program, with status {code}");
-            let d = self.at_stack(Code::T0002, text, &ran.stack, "it ended here");
-            return Err(d.note("a test ends by returning"));
+            End::Exited(code) if ran.messages.last() != Some(&Message::Done) => {
+                let text = format!("the test ended the program, with status {code}");
+                let d = self.at_stack(Code::T0002, text, &ran.stack, "it ended here");
+                return Err(d.note("a test ends by returning"));
+            }
+            End::Exited(_) => {}
         }
         if let Some(want) = &self.run.panics {
             let text = "the test did not panic";
             let d = Diagnostic::new(Code::T0005, text, self.test.name, "");
             return Err(d.note(format!("expected a message that contains {}", quoted(want))));
         }
-        if !ran.leaks.is_empty() {
+        if ran.left.blocks > 0 {
             return Err(self.leak());
         }
         self.snapshots()
@@ -219,15 +231,14 @@ impl Judge<'_> {
     }
 
     fn leak(&self) -> Diagnostic {
-        let leaks = &self.ran.leaks;
-        let bytes: u64 = leaks.iter().map(|l| l.0).sum();
-        let blocks = match leaks.len() {
+        let left = &self.ran.left;
+        let blocks = match left.blocks {
             1 => "1 allocation".to_owned(),
             n => format!("{n} allocations"),
         };
-        let text = format!("the test passed but left {blocks} of {bytes} bytes");
+        let text = format!("the test passed but left {blocks} of {} bytes", left.bytes);
         let mut known: Vec<(Span, u64)> = Vec::new();
-        for &(n, at) in leaks.iter().filter(|l| !l.1.is_dummy()) {
+        for &(n, at) in left.at.iter().filter(|l| !l.1.is_dummy()) {
             match known.iter_mut().find(|k| k.0 == at) {
                 Some(k) => k.1 += n,
                 None => known.push((at, n)),
@@ -243,6 +254,9 @@ impl Judge<'_> {
         };
         for (at, n) in known {
             d = d.with_secondary(at, format!("and {n} here"));
+        }
+        if self.file.cell.native.is_some() {
+            d = d.note("a run in the VM says where they were made");
         }
         match self.run.entry.safe {
             true => d.note(

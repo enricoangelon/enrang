@@ -1,0 +1,5 @@
+//! stdout: 243
+//! panic: "integer overflow: 9 * 81" at 5:13
+const three: u8 = 3;
+console.log(three.pow(5));
+console.log(three.pow(6));

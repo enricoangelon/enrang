@@ -1,0 +1,36 @@
+//! stdout: 0 3 4\n0 1 5\n6
+// A reference to a nullable, once tested, stands for the value behind it: as an argument,
+// in a variable and in a `match`.
+function direct(n: &(Node | null)): i32 {
+  if (n == null) { return 0; }
+  const m: &Node = n;
+  return get(n) + m.v - 3;
+}
+function area(s: &(Shape | null)): i32 {
+  if (s == null) { return 0; }
+  match (s) {
+    Shape.Dot => { return 1; },
+    Shape.Box => { return s.of; },
+  }
+}
+function bump(n: &(Node | null)): void {
+  if (n != null) { grow(n); }
+}
+
+let a: Node | null = null;
+const b: Node | null = new Node(3);
+const none: Shape | null = null;
+const dot: Shape | null = Shape.Dot;
+const box: Shape | null = Shape.Box { of: 5 };
+bump(&a);
+const first = direct(&a);
+a = new Node(5);
+console.log(first, direct(&b), get(&new Node(4)));
+console.log(area(&none), area(&dot), area(&box));
+bump(&a);
+if (a != null) { console.log(a.v); }
+
+private function get(n: &Node): i32 { return n.v; }
+private function grow(n: &Node): void { n.v += 1; }
+private class Node { public constructor(public v: i32) {} }
+private enum Shape { Dot, Box { of: i32 } }

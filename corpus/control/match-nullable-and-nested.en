@@ -1,0 +1,45 @@
+//! stdout: nothing 1\nthree 4\nnegative -1\nno word 100\nword x 100
+const cells: (Cell | null)[] = [
+  null,
+  Cell.Num { n: 3 },
+  Cell.Num { n: -3 },
+  Cell.Word { w: null },
+  Cell.Word { w: "x" },
+];
+for (const c of &cells) { console.log(describe(c), count(c)); }
+
+private enum Cell {
+  Num { n: i64 },
+  Word { w: string | null },
+}
+
+private function describe(c: &(Cell | null)): string {
+  if (c == null) { return "nothing"; }
+  return match (*c) {
+    Cell.Num => match (c.n) {
+      3 => "three",
+      default => match (true) {
+        c.n < 0 => "negative",
+        default => "number",
+      },
+    },
+    Cell.Word => match (c.w) {
+      null => "no word",
+      default => `word ${c.w}`,
+    },
+  };
+}
+
+private function count(c: &(Cell | null)): i64 {
+  let n: i64 = 1;
+  if (c != null) {
+    match (*c) {
+      Cell.Num => {
+        if (c.n < 0) { return -1; }
+        n += c.n;
+      },
+      Cell.Word => { n *= 100; },
+    }
+  }
+  return n;
+}

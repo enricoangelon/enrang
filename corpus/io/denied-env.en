@@ -1,3 +1,4 @@
+//! cells: vm
 //! stdout: null no home
 import { os } from "os";
 console.log(os.env("HOME"), os.env("HOME") ?? "no home");

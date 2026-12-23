@@ -1,0 +1,6 @@
+//! stdout: 2147483647
+//! panic: "conversion out of range: 2147483648 as int" at 6:46
+console.log(whole(2147483647.9999998));
+console.log(whole(2147483648.0));
+
+private function whole(x: f64): i32 { return x as i32; }

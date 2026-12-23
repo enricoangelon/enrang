@@ -1,0 +1,72 @@
+//! stdout: file
+const all: Cell[] = [
+  Cell.Empty,
+  Cell.One { a: 200 },
+  Cell.Two { a: -30000 },
+  Cell.Four { a: 1.25 },
+  Cell.Eight { a: -9000000000000000000 },
+  Cell.Mixed { a: 1, b: 2.5, c: 3, d: 4 },
+  Cell.Bytes { a: [1, 2, 3, 4, 5] },
+  Cell.Text { a: "text", b: false },
+  Cell.Wide { a: [1.5; 5] },
+  Cell.Maybe { a: null, b: 9 },
+];
+for (const c of &all) { console.log(c, weigh(c)); }
+let cell = Cell.Empty;
+for (let i = 0; i < 12; i++) { cell = next(cell); }
+console.log(cell);
+console.log(sizeOf<Small>(), sizeOf<Tagged>(), sizeOf<Plain>());
+
+private enum Cell {
+  Empty,
+  One { a: u8 },
+  Two { a: i16 },
+  Four { a: f32 },
+  Eight { a: i64 },
+  Mixed { a: u8, b: f64, c: u16, d: u8 },
+  Bytes { a: u8[5] },
+  Text { a: string, b: bool },
+  Wide { a: f64[5] },
+  Maybe { a: i64 | null, b: u8 },
+}
+
+private enum Small {
+  A { x: u8 },
+  B { x: u8, y: u8, z: u8 },
+}
+private enum Tagged {
+  A { x: u16, y: u32 },
+  B,
+}
+private enum Plain {
+  A,
+  B,
+}
+
+private function weigh(c: &Cell): f64 {
+  return match (c) {
+    Cell.Empty => 0.0,
+    Cell.One => c.a as f64,
+    Cell.Two => c.a as f64,
+    Cell.Four => c.a as f64,
+    Cell.Eight => c.a as f64,
+    Cell.Mixed => c.a as f64 + c.b + c.c as f64 * 10.0 + c.d as f64 * 100.0,
+    Cell.Bytes => (c.a[0] + c.a[4]) as f64,
+    Cell.Text => c.a.length() as f64,
+    Cell.Wide => c.a[0] + c.a[4],
+    Cell.Maybe => (c.a ?? c.b as i64) as f64,
+  };
+}
+
+private function next(c: Cell): Cell {
+  return match (c) {
+    Cell.Empty => Cell.One { a: 5 },
+    Cell.One => Cell.Mixed { a: c.a + 1, b: 0.5, c: 300, d: c.a },
+    Cell.Mixed => Cell.Bytes { a: [c.a, c.d, 0, 1, c.b as u8] },
+    Cell.Bytes => Cell.Maybe { a: c.a[0] as i64 * 1000, b: c.a[1] },
+    Cell.Maybe => Cell.Text { a: `${c.a}`, b: c.b > 3 },
+    Cell.Text => Cell.Two { a: c.a.length() as i16 },
+    Cell.Two => Cell.Empty,
+    default => Cell.Eight { a: -1 },
+  };
+}

@@ -20,8 +20,10 @@ mod gating;
 mod goldens;
 mod hermetic;
 mod iface;
+mod ledger;
 mod library;
 mod listed;
+mod native_row;
 mod printed;
 mod process;
 mod programs;
@@ -69,7 +71,9 @@ fn main() -> ExitCode {
     library::register(&mut h);
     listed::register(&mut h);
     iface::register(&mut h);
+    ledger::register(&mut h);
     vm_row::register(&mut h);
+    native_row::register(&mut h);
     // Last but the share: it checks that every case TESTING 23's M2 and M3 rows are
     // mapped to is registered.
     row::register(&mut h);

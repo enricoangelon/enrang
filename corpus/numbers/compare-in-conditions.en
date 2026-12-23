@@ -1,0 +1,31 @@
+//! stdout: 111 109 1\n23250 first same
+console.log(count(200, -56), count(5, 5), count(0, 1));
+console.log(until(250), pick(4294967295, -1), pick(7, 7));
+
+// The same mixed comparison as a branch, a loop's condition and a value.
+private function count(a: u8, b: i8): i32 {
+  let n = 0;
+  if (a > b) {
+    n += 1;
+  } else {
+    n -= 1;
+  }
+  if (!(a < b)) { n += 10; }
+  if (a == b || a > 100 && b < 0) { n += 100; }
+  const less = a < b;
+  return less ? -n : n;
+}
+
+private function until(limit: u8): i64 {
+  let i: i64 = -3;
+  let turns: i64 = 0;
+  while (i < limit) {
+    i += 11;
+    turns += 1;
+  }
+  return turns * 1000 + i;
+}
+
+private function pick(a: u32, b: i32): string {
+  return a > b ? "first" : a == b ? "same" : "second";
+}

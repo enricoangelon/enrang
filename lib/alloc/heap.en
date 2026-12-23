@@ -17,6 +17,9 @@ private const LEAST: usize = 4 * sizeOf<usize>();
 private const USED: usize = 1;
 private const BEFORE_USED: usize = 2;
 
+// The least that a hosted heap asks its system for.
+private const REGION: usize = 65536;
+
 /// Hands out the first free block, by address, that is large enough. All-zero bytes are an empty heap.
 public final class FreeListHeap implements GlobalAllocator {
   // Changed only through `__setFirst`: a heap is an `unsafe let`, and a reference to one is read-only (SPEC 4.11).
@@ -105,6 +108,24 @@ public final class FreeListHeap implements GlobalAllocator {
     __setWord(from, room | USED | BEFORE_USED);
     this.dealloc((from + HEADER) as *u8, room - HEADER, HEADER);
   }
+}
+
+/// `alloc` from `heap`, with more memory from `more` when no block has room. That is asked for in large pieces and never
+/// given back.
+private unsafe function __allocGrowing(
+  heap: *FreeListHeap,
+  size: usize,
+  align: usize,
+  more: unsafe fn(bytes: usize) => *u8,
+): *u8 {
+  const p = (*heap).alloc(size, align);
+  if (!p.isNull() || size > isize.MAX as usize / 2) { return p; }
+  // Room for the headers, and for the start that `align` asks for.
+  const bytes = (size + 2 * align + 128).max(REGION);
+  const region = more(bytes);
+  if (region.isNull()) { return region; }
+  (*heap).addRegion(region as usize, bytes);
+  return (*heap).alloc(size, align);
 }
 
 private function __roundUp(n: usize, to: usize): usize { return n.wrappingAdd(to - 1) & ~(to - 1); }

@@ -1,0 +1,99 @@
+//! stdout: 211729 179\n635382 186\n967626 175\n31448 108\n289300 115\n868031 122\n242429 107
+console.log(sum64(seq64(3), 1), seq64(250)[63]);
+console.log(sum65(seq65(3), 1), seq65(250)[64]);
+console.log(sum100(seq100(3), 1), seq100(250)[99]);
+console.log(sum127(seq127(3), 1), seq127(250)[126]);
+console.log(sum128(seq128(3), 1), seq128(250)[127]);
+console.log(sum129(seq129(3), 1), seq129(250)[128]);
+console.log(sum200(seq200(3), 1), seq200(250)[199]);
+
+private function seq64(from: u8): u8[64] {
+  let a: u8[64] = [0; 64];
+  for (let i = 0; i < 64; i++) { a[i] = from.wrappingAdd((i * 7).wrap<u8>()); }
+  return a;
+}
+
+private function sum64(let a: u8[64], add: u8): i32 {
+  a[32] = a[32].wrappingAdd(add);
+  let s = 0;
+  for (const x of &a) { s = s * 3 % 1000003 + (*x as i32); }
+  return s;
+}
+
+private function seq65(from: u8): u8[65] {
+  let a: u8[65] = [0; 65];
+  for (let i = 0; i < 65; i++) { a[i] = from.wrappingAdd((i * 7).wrap<u8>()); }
+  return a;
+}
+
+private function sum65(let a: u8[65], add: u8): i32 {
+  a[32] = a[32].wrappingAdd(add);
+  let s = 0;
+  for (const x of &a) { s = s * 3 % 1000003 + (*x as i32); }
+  return s;
+}
+
+private function seq100(from: u8): u8[100] {
+  let a: u8[100] = [0; 100];
+  for (let i = 0; i < 100; i++) { a[i] = from.wrappingAdd((i * 7).wrap<u8>()); }
+  return a;
+}
+
+private function sum100(let a: u8[100], add: u8): i32 {
+  a[50] = a[50].wrappingAdd(add);
+  let s = 0;
+  for (const x of &a) { s = s * 3 % 1000003 + (*x as i32); }
+  return s;
+}
+
+private function seq127(from: u8): u8[127] {
+  let a: u8[127] = [0; 127];
+  for (let i = 0; i < 127; i++) { a[i] = from.wrappingAdd((i * 7).wrap<u8>()); }
+  return a;
+}
+
+private function sum127(let a: u8[127], add: u8): i32 {
+  a[63] = a[63].wrappingAdd(add);
+  let s = 0;
+  for (const x of &a) { s = s * 3 % 1000003 + (*x as i32); }
+  return s;
+}
+
+private function seq128(from: u8): u8[128] {
+  let a: u8[128] = [0; 128];
+  for (let i = 0; i < 128; i++) { a[i] = from.wrappingAdd((i * 7).wrap<u8>()); }
+  return a;
+}
+
+private function sum128(let a: u8[128], add: u8): i32 {
+  a[64] = a[64].wrappingAdd(add);
+  let s = 0;
+  for (const x of &a) { s = s * 3 % 1000003 + (*x as i32); }
+  return s;
+}
+
+private function seq129(from: u8): u8[129] {
+  let a: u8[129] = [0; 129];
+  for (let i = 0; i < 129; i++) { a[i] = from.wrappingAdd((i * 7).wrap<u8>()); }
+  return a;
+}
+
+private function sum129(let a: u8[129], add: u8): i32 {
+  a[64] = a[64].wrappingAdd(add);
+  let s = 0;
+  for (const x of &a) { s = s * 3 % 1000003 + (*x as i32); }
+  return s;
+}
+
+private function seq200(from: u8): u8[200] {
+  let a: u8[200] = [0; 200];
+  for (let i = 0; i < 200; i++) { a[i] = from.wrappingAdd((i * 7).wrap<u8>()); }
+  return a;
+}
+
+private function sum200(let a: u8[200], add: u8): i32 {
+  a[100] = a[100].wrappingAdd(add);
+  let s = 0;
+  for (const x of &a) { s = s * 3 % 1000003 + (*x as i32); }
+  return s;
+}

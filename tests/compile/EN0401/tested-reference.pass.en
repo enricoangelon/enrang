@@ -1,0 +1,12 @@
+//! stdout: 0 3
+function safe(n: &(Node | null)): i32 {
+  if (n == null) { return 0; }
+  return get(n);
+}
+let a: Node | null = null;
+const none = safe(&a);
+a = new Node(3);
+console.log(none, safe(&a));
+
+private function get(n: &Node): i32 { return n.v; }
+private class Node { public constructor(public v: i32) {} }

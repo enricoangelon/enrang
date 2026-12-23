@@ -1,0 +1,12 @@
+//! stdout: 100
+//! panic: "integer overflow: 124 + 4" at 11:19
+// 41 frames: the trace leaves out the middle, and the place is the innermost one.
+console.log(fall(10));
+console.log(fall(39));
+
+private function fall(n: i8): i8 {
+  const step: i8 = 4;
+  if (n == 0) { return 100; }
+  const below = fall(n - 1);
+  return n > 30 ? below + step : below;
+}

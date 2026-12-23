@@ -1,8 +1,9 @@
 //! `enrang test` (SPEC 12; TESTING part I; M4 plan e): finds the test files, compiles
-//! each once, runs each test in a VM of its own, and reports how it went.
+//! each once, runs each test in a VM or a process of its own, and reports how it went.
 //!
-//! [`work`] spreads the files and their tests over threads. [`exec`] runs one test and
-//! hands what it did, read by [`channel`], to [`verdict`], which says why it failed;
+//! [`work`] spreads the files and their tests over threads. [`exec`] runs one test, as
+//! a [`process`] on a native target, and hands what it did, read by [`channel`], to
+//! [`verdict`], which says why it failed;
 //! [`snippet`] does as much for a compile test. [`report`] writes the results in the
 //! order the files and tests stand in, whatever order they ran in.
 
@@ -12,6 +13,7 @@ mod channel;
 mod discover;
 mod exec;
 mod file;
+pub mod process;
 mod report;
 mod snapshots;
 mod snippet;
@@ -23,9 +25,10 @@ pub use verdict::shell_word;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use enrang_diag::Code;
+use enrang_driver::native::NativeOptions;
 use enrang_target::TargetSpec;
 use enrang_vm::Scope;
 
@@ -57,12 +60,14 @@ pub struct TestConfig {
     pub filter: Option<String>,
     pub only_failed: bool,
     pub bail: bool,
-    /// The VM's row the tests are compiled for.
-    pub target: Arc<TargetSpec>,
+    /// Where they run: in each of these, one after the other.
+    pub cells: Vec<Cell>,
     /// The target of a compile test that names none.
     pub snippets: Arc<TargetSpec>,
     pub oracle: bool,
     pub fuel: Option<u64>,
+    /// How long a test may run outside the VM, which counts its `fuel` instead.
+    pub time: Duration,
     pub strict: bool,
     pub reporter: Reporter,
     /// `-u`.
@@ -79,6 +84,16 @@ pub struct TestConfig {
     pub json: bool,
     /// The flags given that decide how a test ends, for the command that reruns it.
     pub again: String,
+}
+
+/// A target to run tests for.
+#[derive(Clone, Debug)]
+pub struct Cell {
+    pub target: Arc<TargetSpec>,
+    /// How to build them, for a target that is not one of the VM's.
+    pub native: Option<NativeOptions>,
+    /// The flags that choose it, for the command that reruns a test.
+    pub flags: String,
 }
 
 /// What a run prints, and whether anything failed.
@@ -140,6 +155,8 @@ impl Outcome {
 /// How a test file went.
 struct FileOutcome {
     path: String,
+    /// The name of the target it was built for.
+    cell: &'static str,
     /// What compiling it reported.
     stderr: String,
     trouble: Option<Trouble>,
@@ -184,7 +201,13 @@ pub fn run(cfg: &TestConfig) -> Result<Report, Problem> {
     if let Some(failed) = &failed {
         files.retain(|f| failed.iter().any(|(path, _)| *path == f.path));
     }
-    let mut done = work::run(cfg, &files, failed.as_deref())?;
+    let mut done = Vec::new();
+    for cell in &cfg.cells {
+        done.extend(work::run(cfg, cell, &files, failed.as_deref())?);
+        if cfg.bail && done.iter().any(FileOutcome::failed) {
+            break;
+        }
+    }
     if !done.iter().any(FileOutcome::failed) {
         for path in given {
             let own = done
@@ -209,6 +232,10 @@ pub fn run(cfg: &TestConfig) -> Result<Report, Problem> {
     }
     let time = (!cfg.ci).then(|| started.elapsed());
     let mut report = report::render(cfg, &done, time);
+    if cfg.cells.iter().any(|c| c.native.is_some()) && !cfg.ci {
+        let text = "note: a native test reaches what any program of yours does\n";
+        report.stderr.push_str(text);
+    }
     if failed.is_some() && done.is_empty() {
         report.stderr = match failed_before {
             true => "note: the tests that failed in the last run are gone\n",

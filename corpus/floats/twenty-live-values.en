@@ -1,0 +1,28 @@
+//! stdout: 1.241084063934414\n2.2744237144240462
+// 24 floats live at once, more than there are registers for them.
+console.log(blend(1.0, -0.5, 0.25, 3.0, -1.125, 0.0625));
+console.log(blend(0.1, 0.2, 0.3, 0.4, 0.5, 0.6));
+
+private function blend(a: f64, b: f64, c: f64, d: f64, e: f64, f: f64): f64 {
+  const a1 = a * 1.5;
+  const b1 = b * 1.25;
+  const c1 = c / 3.0;
+  const d1 = d - 0.1;
+  const e1 = e + 0.7;
+  const f1 = f * f;
+  const a2 = a1 + b1;
+  const b2 = b1 - c1;
+  const c2 = c1 * d1;
+  const d2 = d1 / 7.0;
+  const e2 = e1 * a1;
+  const f2 = f1 + e1;
+  const a3 = a2 * f2;
+  const b3 = b2 + e2;
+  const c3 = c2 - d2;
+  const d3 = d2 * c2;
+  const e3 = e2 / 1.1;
+  const f3 = f2 - a2;
+  const first = (a1 - f3) * (b1 + e3) + (c1 - d3) * (d1 + c3) + (e1 - b3) * (f1 + a3);
+  const second = (a2 * a3 - b2 * b3) / (c2 * c3 + 9.5) + (d2 * d3 - e2 * e3) * (f2 + f3);
+  return first * 0.5 + second + a + b + c + d + e + f;
+}

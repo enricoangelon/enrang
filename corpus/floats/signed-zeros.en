@@ -1,0 +1,18 @@
+//! stdout: file
+const zero = 0.0;
+const minus = -zero;
+console.log(minus, -minus, 0.0 - zero, zero - 0.0, minus + zero, minus + minus, minus - zero);
+console.log(minus * 5.0, zero * -5.0, minus * minus, minus / 3.0, 1.0 / minus, minus.sqrt());
+console.log(
+  minus.abs(),
+  minus.sign(),
+  minus.min(zero),
+  zero.min(minus),
+  minus.max(zero),
+  minus.floor(),
+);
+console.log((-0.5).ceil(), (-0.4).round(), (-0.9).trunc(), -4.0 % 2.0, minus % 1.0);
+console.log(minus.toBits().hex(), zero.toBits(), minus == zero);
+console.log(minus as i32, (minus as f32).toBits().hex(), minus as f32 as f64);
+const s: f32 = 0.0;
+console.log(-s, 0.0 - s, -s * 2.0, -s + -s, -(-s));

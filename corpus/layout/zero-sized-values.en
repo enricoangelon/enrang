@@ -1,0 +1,36 @@
+//! stdout: 1001 0 0 mark true\nHolder { a: 1, m: Mark, b: 2, none: [], c: 3 } 8 57\n1000 Mark null 10
+let marks: Mark[] = [new Mark {}, new Mark {}];
+for (let i = 0; i < 1000; i++) { marks.push(new Mark {}); }
+marks.swap(0, 500);
+marks.remove(3);
+console.log(
+  marks.length(),
+  sizeOf<Mark>(),
+  sizeOf<Mark[100]>(),
+  marks[1000].name(),
+  marks.pop() != null,
+);
+const holder = new Holder { a: 1, m: new Mark {}, b: 2, none: [], c: 3 };
+console.log(holder, sizeOf<Holder>(), pass(holder.m, 5, holder.none, 6));
+let seen = 0;
+for (const m of &marks) { seen += m.one(); }
+console.log(seen, maybe(true), maybe(false), pairs([new Mark {}, 9]));
+
+private final class Mark implements Copy {
+  public name(): string { return "mark"; }
+  public one(): i32 { return 1; }
+}
+
+private final class Holder implements Copy {
+  public a: u8;
+  public m: Mark;
+  public b: u8;
+  public none: u32[0];
+  public c: u32;
+}
+
+private function pass(m: Mark, a: i64, none: u32[0], b: i64): i64 {
+  return a * 10 + b + m.one() as i64 + none.length() as i64;
+}
+private function maybe(yes: bool): Mark | null { return yes ? new Mark {} : null; }
+private function pairs(p: [Mark, i64]): i64 { return p[1] + p[0].one() as i64; }

@@ -1,0 +1,55 @@
+//! cells: lx64
+//! stdout: 5\n4660 18 52\n4294967295\n18446744073709551615\n-1 -2 -3 -4\ntrue false\n7.75 2.5\n99
+unsafe {
+  let b: u8;
+  asm(`add al, bl`, { in: { al: 2, bl: 3 }, out: { al: b } });
+  console.log(b);
+
+  let word: u16 = 0x1234;
+  let high: u8;
+  let low: u8;
+  asm(`mov cl, ah; mov dl, al`, { in: { ax: word }, out: { cl: high, dl: low } });
+  console.log(word, high, low);
+
+  let d: u32;
+  asm(`not eax`, { in: { eax: 0 }, out: { eax: d } });
+  console.log(d);
+
+  let q: u64;
+  asm(`xor r11, r11; dec r11`, { out: { r11: q } });
+  console.log(q);
+
+  let i1: i8;
+  let i2: i16;
+  let i3: i32;
+  let i4: i64;
+  asm(`neg al; neg cx; neg edx; neg rsi`, {
+    in: { al: 1, cx: 2, edx: 3, rsi: 4 },
+    out: { al: i1, cx: i2, edx: i3, rsi: i4 },
+  });
+  console.log(i1, i2, i3, i4);
+
+  let yes: bool;
+  let no: bool;
+  asm(`cmp eax, ecx; setl al; setg cl`, { in: { eax: 3, ecx: 4 }, out: { al: yes, cl: no } });
+  console.log(yes, no);
+
+  let f: f64;
+  let g: f32;
+  asm(`addsd xmm0, xmm1; movss xmm3, xmm2`, {
+    in: { xmm0: 7.5, xmm1: 0.25, xmm2: 2.5 as f32 },
+    out: { xmm0: f, xmm3: g },
+  });
+  console.log(f, g);
+
+  const at = new Pair { a: 1, b: 98 };
+  const p = &at.b as *i32;
+  let sum: i32;
+  asm(`mov eax, [rdi]; add eax, [rdi - 4]`, { in: { rdi: p }, out: { eax: sum } });
+  console.log(sum);
+}
+
+private final class Pair {
+  public a: i32;
+  public b: i32;
+}

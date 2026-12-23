@@ -1,0 +1,6 @@
+public unsafe function f(x: u32, y: f64, on: bool, p: *u8): void {
+  let wide: u64;
+  asm(`nop`, { in: { eax: x }, out: { rax: wide } });
+  asm(`nop`, { in: { ax: x.wrap<u16>(), bl: 1, bh: on, rcx: p, rdx: wide } });
+  asm(`nop`, { in: { xmm0: y, xmm1: 0.5 }, out: { al: x.wrap<u8>() } });
+}

@@ -1,0 +1,41 @@
+$ enrang check tests/compile/EN0905/stack-and-frame.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0905]: `rsp` can't be bound
+ --> tests/compile/EN0905/stack-and-frame.fail.en:2:22
+  |
+2 |   asm(`nop`, { in: { rsp: x } }); //~ EN0905 "`rsp` can't be bound"
+  |                      ^^^ the compiler finds the stack with it
+  |
+help: to read it, copy it inside the `asm`: `mov rax, rsp`
+  = explain: run `enrang explain EN0905`
+
+error[EN0905]: `ebp` can't be bound
+ --> tests/compile/EN0905/stack-and-frame.fail.en:3:27
+  |
+3 |   asm(`nop`, { clobbers: ["ebp"] }); //~ EN0905 "`ebp` can't be bound"
+  |                           ^^^^^ the compiler finds the function's frame with it
+  |
+help: to read it, copy it inside the `asm`: `mov eax, ebp`
+  = explain: run `enrang explain EN0905`
+
+error[EN0905]: `spl` can't be bound
+ --> tests/compile/EN0905/stack-and-frame.fail.en:4:27
+  |
+4 |   asm(`nop`, { clobbers: ["spl", "bp"] }); //~ EN0905 "`spl`" //~ EN0905 "`bp`"
+  |                           ^^^^^ the compiler finds the stack with it
+  |
+help: to read it, copy it inside the `asm`: `mov al, spl`
+  = explain: run `enrang explain EN0905`
+
+error[EN0905]: `bp` can't be bound
+ --> tests/compile/EN0905/stack-and-frame.fail.en:4:34
+  |
+4 |   asm(`nop`, { clobbers: ["spl", "bp"] }); //~ EN0905 "`spl`" //~ EN0905 "`bp`"
+  |                                  ^^^^ the compiler finds the function's frame with it
+  |
+help: to read it, copy it inside the `asm`: `mov ax, bp`
+  = explain: run `enrang explain EN0905`
+
+error: aborting due to 4 previous errors

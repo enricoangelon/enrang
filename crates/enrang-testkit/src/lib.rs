@@ -23,15 +23,20 @@
 //! goldens and bless ([`golden()`]), tool lookup and skip accounting ([`tool`],
 //! [`skip()`]), the document extractors ([`extract_cases`], [`fenced_blocks`],
 //! [`row_ids`]), compile-test anchors ([`anchors()`], [`reported()`], [`compare`])
-//! and milestone gating ([`gate`]). Oracle wrappers, the x86 decoder, `x86sim` and the
-//! ptrace stepper arrive with the milestones that need them.
+//! and milestone gating ([`gate`]). For emitted machine code there are an x86 decoder
+//! ([`mod@decode`]), audits of a text section ([`audit`]) and a reader of executables
+//! ([`elf`]). `x86sim` and the ptrace stepper arrive with the milestones that need them.
 
 #![forbid(unsafe_code)]
 
 mod anchors;
+pub mod audit;
+pub mod decode;
 mod diff;
 mod doc_cases;
+pub mod elf;
 mod gating;
+mod gen_expr;
 mod gen_types;
 mod golden;
 mod harness;
@@ -56,6 +61,7 @@ pub use doc_cases::{
 pub use gating::{
     FixtureStatus, GateFinding, GateReport, GateRow, gate, gate_building, gate_covers,
 };
+pub use gen_expr::{EDGES_PER_PROGRAM, EXPRS_PER_PROGRAM, ExprProgram, GenExpr};
 pub use gen_types::{Mutation, MutationKind, TypedProgram, typed_program};
 pub use golden::{
     BlessMode, GoldenDiff, GoldenFailure, GoldenStore, default_store, golden, golden_in,

@@ -1,0 +1,27 @@
+//! stdout: file
+let xs: Item[] = [];
+let state: u32 = 12345;
+for (let i = 0; i < 500; i++) {
+  state = state.wrappingMul(1103515245).wrappingAdd(12345) & 0x7FFFFFFF;
+  xs.push(new Item { key: ((state >> 8) % 1000) as u16, at: i as u16, pad: [7; 3] });
+}
+let hash: u32 = 0;
+xs.sortBy((a, b) => (a.key / 10).compare(&(b.key / 10)));
+let stable = true;
+for (let i = 1; i < xs.length(); i++) {
+  const [a, b] = [xs[i - 1], xs[i]];
+  if (a.key / 10 > b.key / 10 || a.key / 10 == b.key / 10 && a.at > b.at) { stable = false; }
+}
+for (const x of &xs) { hash = hash.wrappingMul(31).wrappingAdd(x.at as u32); }
+console.log(stable, hash);
+let keys = xs.map(x => x.key as i64 - 500);
+keys.sort();
+console.log(keys.slice(0, 8), keys.slice(-8));
+keys.reverse();
+console.log(keys[0], keys[499], keys.reduce(0, (s: i64, k) => s + *k));
+
+private final class Item implements Copy {
+  public key: u16;
+  public at: u16;
+  public pad: u8[3];
+}

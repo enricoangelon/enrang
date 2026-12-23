@@ -1,0 +1,12 @@
+//! stdout: 75313\n5290911\n1 -10 567 7
+// Each inner call runs while the outer ones' earlier arguments wait.
+let calls: i64 = 0;
+function next(): i64 {
+  calls += 1;
+  return calls;
+}
+console.log(three(three(1, 2, 3), three(4, three(5, 6, 7), 8), three(9, 10, three(11, 12, 13))));
+console.log(three(1, -three(2, -three(3, -three(4, -three(5, 6, 7), 8), 9), 10), 11));
+console.log(next(), next() - next() * next(), three(next(), next(), next()), calls);
+
+private function three(a: i64, b: i64, c: i64): i64 { return a * 100 + b * 10 + c; }

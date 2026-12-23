@@ -1,0 +1,21 @@
+//! stdout: 1
+//! panic: "index 3 is out of bounds for length 3" at 21:64
+// Three functions, a method and an arrow take turns down to the failing index.
+const xs = [1, 2, 3];
+console.log(new Walker(0).start(&xs));
+console.log(new Walker(60).start(&xs));
+
+private class Walker {
+  public constructor(private left: i32) {}
+  public start(xs: &Slice<i32>): i32 { return this.go(xs, 0); }
+  private go(xs: &Slice<i32>, i: isize): i32 {
+    if (i >= this.left as isize / 2) { return look(xs, i / 10); }
+    return hop(this, xs, i + 1);
+  }
+  public back(xs: &Slice<i32>, i: isize): i32 {
+    const step = (n: isize): i32 => this.go(xs, n);
+    return step(i) + 1;
+  }
+}
+private function hop(w: &Walker, xs: &Slice<i32>, i: isize): i32 { return w.back(xs, i) * 1; }
+private function look(xs: &Slice<i32>, i: isize): i32 { return xs[i]; }

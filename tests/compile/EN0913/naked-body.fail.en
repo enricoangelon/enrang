@@ -1,0 +1,6 @@
+@naked private unsafe function empty(): void {} //~ EN0913 "must be one `asm`"
+@naked private unsafe function plain(x: u32): u32 { return x; } //~ EN0913 "must be one `asm`"
+@naked private unsafe function twice(): void { asm(`nop`); asm(`ret`); } //~ EN0913 "must be one `asm`"
+@naked private unsafe function more(): void { console.log(1); asm(`ret`); } //~ EN0913 "must be one `asm`"
+@naked private unsafe function bound(x: u32): u32 { asm(`mov eax, ecx; ret`, { in: { ecx: x } }); } //~ EN0913 "has no operands"
+@naked private unsafe function lost(): void { asm(`ret`, { clobbers: ["eax"] }); } //~ EN0913 "has no operands"

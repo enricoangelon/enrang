@@ -6,7 +6,7 @@
 //! the end-of-file position of each file, empty files included, is unambiguous.
 
 use std::ops::Add;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::index::{IdVec, Idx};
@@ -185,6 +185,20 @@ impl SourceMap {
             line: line as u32,
             col,
         }
+    }
+
+    /// Where `path:line:col` is, as `loc` counts, when some file has it.
+    pub fn find(&self, path: &Path, line: u32, col: u32) -> Option<BytePos> {
+        let file = self.files.as_slice().iter().find(|f| f.path == path)?;
+        let start = *file.line_starts.get((line as usize).checked_sub(1)?)?;
+        let before = (col as usize).checked_sub(1)?;
+        let chars = file.text[start as usize..].split_inclusive('\n').next();
+        let mut places = chars.unwrap_or("").char_indices().map(|c| c.0);
+        let at = match before {
+            0 => 0,
+            n => places.nth(n)?,
+        };
+        Some(file.start + start + at as u32)
     }
 
     /// The source text of `span`, or `""` for `DUMMY`. Panics if the span is

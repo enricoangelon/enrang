@@ -1,2 +1,21 @@
-// SPEC 8.4, `stdin`: `os/linux_x64/stdin`. Signatures; bodies arrive with the target's backend.
-public function readLine(): string | null { unreachable(); }
+// SPEC 8.4, `stdin`: `os/linux_x64/stdin`.
+import { __read } from "./rt";
+
+/// The next line, without its end, or `null` when the input is over.
+public function readLine(): string | null {
+  let line: u8[] = [];
+  let b: u8 = 0;
+  let some = false;
+  unsafe {
+    // One byte at a time, so that nothing past the line is taken from the input.
+    while (__read(0, &b as *u8, 1) > 0) {
+      some = true;
+      if (b == 10) { break; }
+      line.push(b);
+    }
+  }
+  if (!some) { return null; }
+  const n = line.length();
+  if (b == 10 && n > 0 && line[n - 1] == 13) { line.pop(); }
+  return string.__lossy(&line);
+}

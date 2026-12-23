@@ -779,7 +779,13 @@ impl FnCtxt<'_, '_> {
             };
         };
         let mut checked = self.check_block(block);
-        if self.reachable {
+        let naked = self.sema.tcx.def(def).attrs.naked;
+        if self.reachable && naked {
+            // Its `asm` returns, or whatever else it does: nothing comes after it.
+            let (ty, end) = (self.sema.tcx.common().never, block.span);
+            let kind = hir::StmtKind::Expr(self.mk_expr(ty, end, ExprKind::Never));
+            checked.stmts.push(hir::Stmt { kind, span: end });
+        } else if self.reachable {
             self.check_fall_off(block.span);
         }
         prologue.append(&mut checked.stmts);

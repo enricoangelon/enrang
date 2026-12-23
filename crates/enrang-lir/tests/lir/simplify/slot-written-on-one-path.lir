@@ -1,0 +1,21 @@
+; No block shows that the slots were written when `v0` says so.
+fn maybe(v0, v1) {
+  regs gxgx
+  slot s0: 16, 8
+b0:
+  br.e.q v0, 0 ? b1 : b2
+b1:
+  store.q [s0], 3
+  store.q [s0 + 8], v1
+  jmp b2
+b2:
+  v2 = 0
+  br.e.q v0, 0 ? b3 : b4
+b3:
+  v2 = load.q [s0]
+  v3 = load.q [s0 + 8]
+  call @s0(v3)
+  jmp b4
+b4:
+  ret v2
+}

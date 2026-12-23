@@ -1,0 +1,15 @@
+//! stdout: 44 32 55 156\n-56 16 -101 56\n30 40 22\ntrue true true
+// What an 8-bit result leaves above its 8 bits must not reach a wider use.
+const a: u8 = 200;
+const b: u8 = 100;
+console.log(wide(a.wrappingAdd(b)), wide(a.wrappingMul(b)), wide(~a), wide(b.wrappingSub(a)));
+const c: i8 = 100;
+const d: i8 = 100;
+console.log(far(c.wrappingAdd(d)), far(c.wrappingMul(d)), far(~c), far((-c).wrappingSub(d)));
+const xs = [10, 20, 30, 40, 50];
+console.log(xs[a.wrappingAdd(58)], xs[(b << 1).wrappingAdd(59)], half(a.wrappingAdd(b)));
+console.log(a.wrappingAdd(b) < b, c.wrappingAdd(d) < 0, a.wrappingAdd(b) == 44);
+
+private function wide(x: u8): u64 { return x as u64; }
+private function far(x: i8): i64 { return x as i64; }
+private function half(x: u8): f64 { return x as f64 / 2.0; }

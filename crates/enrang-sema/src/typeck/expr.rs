@@ -42,6 +42,7 @@ use enrang_hir::{
     TyKind, VariantIdx,
 };
 use enrang_syntax::ast;
+use enrang_target::{Phys, Width};
 
 use crate::consteval;
 use crate::passes::rejected::REJECTED_ARM;
@@ -1297,17 +1298,28 @@ impl FnCtxt<'_, '_> {
         let template = match &strip_parens(&asm.template).kind {
             ast::ExprKind::Str(s) | ast::ExprKind::RawTemplate(s) => *s,
             ast::ExprKind::Template(parts) => {
-                let text: String = parts
-                    .iter()
-                    .filter_map(|p| match p {
-                        ast::TplPart::Str(s) => Some(s.as_str().to_owned()),
-                        ast::TplPart::Expr(_) => None,
-                    })
-                    .collect();
+                let mut text = String::new();
+                for part in parts {
+                    match part {
+                        ast::TplPart::Str(s) => text.push_str(s.as_str()),
+                        ast::TplPart::Expr(hole) => self.sema.emit(
+                            Diagnostic::new(
+                                Code::EN0915,
+                                "an `asm` can't have values inside its text",
+                                hole.span,
+                                "the instructions are read when the program is compiled",
+                            )
+                            .with_help(Help::text(
+                                "bind the value to a register: `{ in: { eax: value } }`",
+                            )),
+                        ),
+                    }
+                }
                 intern(&text)
             }
             _ => intern(""),
         };
+        let named = |text, span| hir::AsmText { text, span };
         let mut ins = Vec::new();
         let mut outs = Vec::new();
         let mut clobbers = Vec::new();
@@ -1316,10 +1328,10 @@ impl FnCtxt<'_, '_> {
                 ast::AsmOptionKind::In(bindings) => {
                     for b in bindings {
                         let value = match &b.value {
-                            Some(v) => self.check_expr(v, Expect::None),
+                            Some(v) => self.check_expr(v, self.reg_hint(b.reg.name, v)),
                             None => self.reg_local(b.reg),
                         };
-                        ins.push((b.reg.name, value));
+                        ins.push((named(b.reg.name, b.reg.span), value));
                     }
                 }
                 ast::AsmOptionKind::Out(bindings) => {
@@ -1328,11 +1340,11 @@ impl FnCtxt<'_, '_> {
                             Some(v) => Some(self.check_expr(v, Expect::None)),
                             None => Some(self.reg_local(b.reg)),
                         };
-                        outs.push((b.reg.name, value));
+                        outs.push((named(b.reg.name, b.reg.span), value));
                     }
                 }
                 ast::AsmOptionKind::Clobbers(names) => {
-                    clobbers.extend(names.iter().map(|n| n.value));
+                    clobbers.extend(names.iter().map(|n| named(n.value, n.span)));
                 }
             }
         }
@@ -1341,13 +1353,31 @@ impl FnCtxt<'_, '_> {
             void,
             span,
             ExprKind::Asm(Box::new(hir::HirAsm {
-                template,
+                template: named(template, asm.template.span),
                 ins,
                 outs,
                 clobbers,
                 span,
             })),
         )
+    }
+
+    /// The type a number given to register `name` takes: the unsigned one of its width, or
+    /// the signed one for a number below 0.
+    fn reg_hint(&self, name: Symbol, value: &ast::Expr) -> Expect {
+        let common = self.sema.tcx.common();
+        let float = matches!(strip_parens(value).kind, ast::ExprKind::Float(_));
+        let below = matches!(
+            strip_parens(value).kind,
+            ast::ExprKind::Unary(ast::UnOp::Neg, _)
+        );
+        match (Phys::parse(name.as_str()).and_then(Phys::width), below) {
+            _ if float => Expect::None,
+            (Some(Width::Q), below) => Expect::Has(if below { common.i64 } else { common.u64 }),
+            (Some(Width::W), below) => Expect::Has(if below { common.i16 } else { common.u16 }),
+            (Some(Width::B), below) => Expect::Has(if below { common.i8 } else { common.u8 }),
+            _ => Expect::None,
+        }
     }
 
     /// The local a register shorthand `{ edx }` names.
@@ -1379,6 +1409,9 @@ impl FnCtxt<'_, '_> {
             && self.place_path(place).is_some()
         {
             subject_e = (**place).clone();
+        }
+        if let Some(narrowed) = self.narrowed_referent(&subject_e) {
+            subject_e = narrowed;
         }
         let level = MatchLevel::of(self, subject_e.ty);
         let result = match ex {

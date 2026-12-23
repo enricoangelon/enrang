@@ -1,7 +1,8 @@
 //! How fast the VM runs (DEV_RUNTIME 1, TESTING 23's M4 row): the five programs of
-//! `tests/speed/`, each beside a Rust twin that prints the same. The twin at
-//! `-C opt-level=0` stands in for our own unoptimised code, which is not there before
-//! M5; the parts of it that come from Rust's `std` are optimised all the same.
+//! `tests/speed/`, beside the same as machine code, with no optimisation and every value
+//! in the frame and then as `enrang build` makes them, and beside a Rust twin that prints
+//! the same. The twin is at `-C opt-level=0`, but the parts of it that come from Rust's
+//! `std` are optimised.
 //!
 //! It runs only when asked, with nothing else running, and writes the record:
 //!
@@ -12,13 +13,16 @@
 use std::env;
 use std::fmt::Write as _;
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use enrang_driver::native::{AllocMode, CodegenOptions, NativeOptions, executable};
 use enrang_driver::vm::{Io, Limits, RunUntil, Vm, VmConfig, VmEvent, prepare};
 use enrang_driver::{Root, Session, build, check};
+use enrang_mono::MonoProgram;
 use enrang_target::{TargetOpts, resolve};
 use enrang_testkit::{Harness, TempDir, skip, workspace_root};
 
@@ -33,18 +37,22 @@ struct Speed {
     time: Duration,
 }
 
-/// Runs `tests/speed/<name>.en`, without what compiling it takes.
-fn on_the_vm(name: &str) -> Speed {
-    let target = Arc::new(resolve("vm64", &TargetOpts::default()).expect("a row").0);
+fn compiled(row: &str, dir: &Path, file: &str) -> (Session, MonoProgram) {
+    let target = Arc::new(resolve(row, &TargetOpts::default()).expect("a row").0);
     let mut session = Session::new();
-    let dir = workspace_root().join("tests/speed");
-    let file = format!("{name}.en");
-    let Ok(checked) = check(&mut session, &dir, Path::new(&file), target) else {
+    let Ok(checked) = check(&mut session, dir, Path::new(file), target) else {
         panic!("{file} does not compile");
     };
     let root = Root::Start(checked.program.entry);
     let program = build(&mut session, &checked, root).expect("a program");
-    let prepared = prepare(&program);
+    (session, program)
+}
+
+/// Runs `tests/speed/<name>.en`, without what compiling it takes.
+fn on_the_vm(name: &str) -> Speed {
+    let file = format!("{name}.en");
+    let dir = workspace_root().join("tests/speed");
+    let prepared = prepare(&compiled("vm64", &dir, &file).1);
     let runs = (0..RUNS).map(|_| {
         let config = VmConfig {
             limits: Limits {
@@ -66,6 +74,35 @@ fn on_the_vm(name: &str) -> Speed {
         }
     });
     runs.min_by_key(|run| run.time).expect("a run")
+}
+
+/// What `<name>.en` of `from` prints as machine code, and how long the whole process
+/// takes.
+fn as_machine_code(
+    name: &str,
+    from: &Path,
+    code: &CodegenOptions,
+    dir: &TempDir,
+) -> (String, Duration) {
+    let (mut session, program) = compiled("x86_64-linux", from, &format!("{name}.en"));
+    let options = NativeOptions {
+        code: code.clone(),
+        symbols: false,
+    };
+    let bytes = executable(&program, &options, &mut session.dcx).expect("an executable");
+    let made = dir.join("made");
+    fs::write(&made, bytes).expect("a file");
+    fs::set_permissions(&made, fs::Permissions::from_mode(0o755)).expect("it may run");
+    let runs = (0..RUNS).map(|_| {
+        let start = Instant::now();
+        let out = Command::new(&made).output().expect("it runs");
+        let time = start.elapsed();
+        assert!(out.status.success(), "{name}: {out:?}");
+        (String::from_utf8_lossy(&out.stdout).into_owned(), time)
+    });
+    let best = runs.min_by_key(|run| run.1).expect("a run");
+    fs::remove_file(&made).expect("it goes");
+    best
 }
 
 /// What the Rust twin prints, and the time it says it took.
@@ -96,18 +133,35 @@ pub fn register(h: &mut Harness) {
     h.case("speed/the record", || {
         assert!(!cfg!(debug_assertions), "measure with `--release`");
         let dir = TempDir::new("speed");
+        let own = workspace_root().join("tests/speed");
+        let plain = CodegenOptions {
+            simplify: false,
+            regalloc: AllocMode::None,
+            ..CodegenOptions::default()
+        };
+        // What a process takes that does nothing.
+        dir.write("nothing.en", "private function main(): void {}\n");
+        let nothing = as_machine_code("nothing", dir.path(), &plain, &dir).1;
         let mut rows = Vec::new();
         for name in PROGRAMS {
             let vm = on_the_vm(name);
-            let (stdout, native) = in_rust(name, &dir);
+            let ours = [&plain, &CodegenOptions::default()].map(|code| {
+                let (stdout, time) = as_machine_code(name, &own, code, &dir);
+                assert_eq!(vm.stdout, stdout, "{name} on the VM and as machine code");
+                time.saturating_sub(nothing)
+            });
+            let (stdout, twin) = in_rust(name, &dir);
             assert_eq!(vm.stdout, stdout, "{name} and its twin");
             let second = vm.statements as f64 / vm.time.as_secs_f64();
             let mut row = format!("    {{ \"name\": \"{name}\"");
             let _ = write!(row, ", \"statements\": {}", vm.statements);
             let _ = write!(row, ", \"statements_per_second\": {second:.0}");
             let _ = write!(row, ", \"vm_us\": {}", vm.time.as_micros());
-            let _ = write!(row, ", \"rust_o0_us\": {}", native.as_micros());
-            let ratio = vm.time.as_secs_f64() / native.as_secs_f64();
+            let _ = write!(row, ", \"native_o0_us\": {}", ours[0].as_micros());
+            let _ = write!(row, ", \"native_us\": {}", ours[1].as_micros());
+            let _ = write!(row, ", \"rust_o0_us\": {}", twin.as_micros());
+            // How many times slower than our own unoptimised code.
+            let ratio = vm.time.as_secs_f64() / ours[0].as_secs_f64();
             let _ = write!(row, ", \"ratio\": {ratio:.1} }}");
             rows.push(row);
         }

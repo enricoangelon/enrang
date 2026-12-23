@@ -619,7 +619,12 @@ impl FnCtxt<'_, '_> {
         span: Span,
     ) -> hir::Expr {
         let bool_ty = self.sema.tcx.common().bool;
-        let (a, b) = self.operands(a_ast, b_ast, Expect::None);
+        // Neither side says what the other is: only a literal's own type is still open
+        // once both are known, so `x <= 2 * n` takes the 2 from `n` (S:4.7, rule 1).
+        let [a, b] = [a_ast, b_ast].map(|side| {
+            let side = self.check_value(side, Expect::None);
+            self.read_narrowed(side)
+        });
         let (ta, tb) = (self.operand_ty(a.ty), self.operand_ty(b.ty));
         if self.absorbs(ta) || self.absorbs(tb) {
             return self.binary(op, a, b, bool_ty, span);
@@ -732,7 +737,8 @@ impl FnCtxt<'_, '_> {
         let a = self.check_expr(a_ast, Expect::None);
         let ta = self.operand_ty(a.ty);
         let ta = self.peel_ref(ta);
-        let hint = if self.absorbs(ta) {
+        // As in an ordering, a number on the left says nothing of one on the right.
+        let hint = if self.absorbs(ta) || self.num(ta).is_some() {
             Expect::None
         } else {
             Expect::Has(ta)

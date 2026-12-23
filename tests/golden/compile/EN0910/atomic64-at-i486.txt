@@ -1,0 +1,14 @@
+$ enrang check --target=i386-linux --cpu=i486 tests/compile/EN0910/atomic64-at-i486.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0910]: `Atomic64` needs CPU feature `cmpxchg8b`, which target level `i486` does not have
+ --> tests/compile/EN0910/atomic64-at-i486.fail.en:6:7
+  |
+6 | const wide = new Atomic64(0); //~ EN0910 "`Atomic64` needs CPU feature `cmpxchg8b`"
+  |       ^^^^ `Atomic64` needs level `i586` or higher
+  |
+help: build for a higher level: `--cpu=i586`
+  = explain: run `enrang explain EN0910`
+
+error: aborting due to 1 previous error

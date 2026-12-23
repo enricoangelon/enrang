@@ -1,0 +1,37 @@
+//! stdout: 01 02 | 11 12 | 32 | \n6213\n50 327
+// `break` and `continue` to each of three loops, with values built up on the way.
+let log = "";
+let total = 0;
+outer: for (let i = 0; i < 6; i++) {
+  let j = 0;
+  middle: while (true) {
+    j += 1;
+    for (const k of 0..5) {
+      total += i * 100 + j * 10 + k;
+      if (k == 3 && j == 1) { continue middle; }
+      if (k == 2 && i == 2) { continue outer; }
+      if (j == 3) { break middle; }
+      if (i == 4 && j == 2) { break outer; }
+      if (k == i) { break; }
+    }
+    log += `${i}${j} `;
+    if (j > 4) { break; }
+  }
+  log += `| `;
+}
+console.log(log);
+console.log(total);
+
+let n = 0;
+let odd = 0;
+scan: do {
+  n += 1;
+  if (n % 2 == 0) { continue; }
+  let d = 3;
+  while (d * d <= n) {
+    if (n % d == 0) { continue scan; }
+    d += 2;
+  }
+  odd += n;
+} while (n < 50);
+console.log(n, odd);

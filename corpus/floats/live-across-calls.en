@@ -1,0 +1,25 @@
+//! stdout: 435.4920528017241 0.6127756428571428\n-4.151958155067077 0.09362300925268299
+// No float register keeps its value over a call.
+console.log(across(1.5, 2.25), across(-0.1, 0.3));
+let sum = 0.0;
+let weight = 1.0;
+for (let i = 0; i < 10; i++) {
+  const x = i as f64 * 0.1;
+  sum += weight * half(x) + half(weight);
+  weight = weight * 0.75 + half(sum) * 0.001;
+}
+console.log(sum, weight);
+
+private function across(x: f64, y: f64): f64 {
+  const a = x + 1.0;
+  const b = y * 2.0;
+  const c = x * y;
+  const d = half(a);
+  const e = a + b;
+  const f = half(c);
+  const g = d * e;
+  const h = half(b);
+  return a + b * c - d / (e + 0.25) + f * g - h;
+}
+
+private function half(x: f64): f64 { return x * x - 0.5; }

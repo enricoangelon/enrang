@@ -1,0 +1,9 @@
+//! stdout: 70\n20
+//! panic: "assertion failed: can't take 40 from 20" at 6:3
+let balance: i64 = 100;
+const spent: i64[] = [30, 50, 40];
+for (const x of &spent) {
+  assert(balance >= *x, `can't take ${x} from ${balance}`);
+  balance -= *x;
+  console.log(balance);
+}

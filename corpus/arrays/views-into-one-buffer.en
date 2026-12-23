@@ -1,0 +1,27 @@
+//! stdout: file
+let xs: i32[] = [];
+for (let i = 0; i < 12; i++) { xs.push(i); }
+const [left, right] = xs.splitAt(5);
+left[0] = right[6];
+right[0] = left[4] * 10;
+swapEnds(left);
+swapEnds(right.slice(1, -1));
+console.log(xs);
+rotate(xs.slice(3, 9), 2);
+console.log(xs, sum(&xs), sum(xs.slice(2, 4)), sum(xs.slice(4, 2)), sum(xs.slice(-3)));
+let fixed: i32[6] = [1, 2, 3, 4, 5, 6];
+rotate(&fixed, 1);
+rotate(fixed.slice(0, 3), 1);
+console.log(fixed, xs.slice(100).length(), xs.slice(-100, 1));
+
+private function swapEnds(v: &Slice<i32>): void { v.swap(0, v.length() - 1); }
+private function sum(v: &Slice<i32>): i32 {
+  let s = 0;
+  for (const x of v) { s += x; }
+  return s;
+}
+private function rotate(v: &Slice<i32>, by: isize): void {
+  v.slice(0, by).reverse();
+  v.slice(by).reverse();
+  v.reverse();
+}

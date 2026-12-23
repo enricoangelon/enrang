@@ -1,0 +1,15 @@
+//! target: i386-linux, cpu: i386
+public unsafe function swap(x: u32, p: *u32): u32 {
+  let r: u32;
+  asm(`bswap eax`, { in: { eax: x }, out: { eax: r } }); //~ EN0901 "`bswap`, which target level `i386`"
+  asm(`xadd [ecx], edx`, { in: { ecx: p, edx: x }, clobbers: ["edx"] }); //~ EN0901 "`xadd`"
+  asm(`lock cmpxchg [ecx], edx`, { in: { ecx: p, eax: 0, edx: 1 }, clobbers: ["eax"] }); //~ EN0901 "`cmpxchg`"
+  asm("cpuid", { clobbers: ["eax", "ebx", "ecx", "edx"] }); //~ EN0901 "`cpuid`"
+  return r;
+}
+
+// It is read whether or not something calls it.
+@requires("cmov") private unsafe function guarded(x: u32): void {
+  asm(`cmovz eax, ecx`, { in: { eax: x, ecx: 0 }, clobbers: ["eax"] });
+  asm(`rdtsc`, { clobbers: ["eax", "edx"] }); //~ EN0901 "`rdtsc`"
+}

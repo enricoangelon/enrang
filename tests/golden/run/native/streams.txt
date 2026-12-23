@@ -1,0 +1,26 @@
+$ enrang run a.en
+[exit 0]
+[stdout]
+0 []
+[stderr]
+to stderr
+$ enrang run a.en -- one 'two words' --vm
+[exit 0]
+[stdout]
+3 ['one', 'two words', '--vm']
+[stderr]
+to stderr
+$ enrang run a.en --trace=none --opt=0 --regalloc=none
+[exit 0]
+[stdout]
+0 []
+[stderr]
+to stderr
+$ enrang run a.en --target=x86_64-linux --cpu=x86-64 --float=sse2
+[exit 0]
+[stdout]
+0 []
+[stderr]
+to stderr
+$ ls .
+a.en

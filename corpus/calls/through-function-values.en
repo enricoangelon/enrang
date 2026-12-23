@@ -1,0 +1,31 @@
+//! stdout: 1 2.5 3 four 5 6 7\n7 6 5 four 3 2.5 1\nscale 42 [10, 20, 30]\n2\n-98\n9\n49 5
+const table: (fn(a: i64, b: f64, c: i64, d: &string, e: i64, f: i64, g: i64) => string)[] = [
+  first, second,
+];
+for (const f of &table) { console.log(f(1, 2.5, 3, "four", 5, 6, 7)); }
+const op = new Op { name: "scale", run: scaled, twice: x => x * 2 };
+console.log(op.name, op.twice(21), (op.run)([1, 2, 3], 10));
+let f = op.twice;
+for (let i = 0; i < 3; i++) {
+  console.log(f(i as i64 + 1));
+  f = i == 0 ? (x: i64) => x - 100 : (x: i64) => x * x;
+}
+console.log(apply(apply2, 5), apply(x => -x, 5));
+
+private function first(a: i64, b: f64, c: i64, d: &string, e: i64, f: i64, g: i64): string {
+  return `${a} ${b} ${c} ${d} ${e} ${f} ${g}`;
+}
+private function second(a: i64, b: f64, c: i64, d: &string, e: i64, f: i64, g: i64): string {
+  return `${g} ${f} ${e} ${d} ${c} ${b} ${a}`;
+}
+private function scaled(xs: i64[3], by: i64): i64[3] {
+  return [xs[0] * by, xs[1] * by, xs[2] * by];
+}
+private function apply(f: fn(x: i64) => i64, x: i64): i64 { return f(f(x)); }
+private function apply2(x: i64): i64 { return x * 3 + 1; }
+
+private final class Op {
+  public name: string;
+  public run: fn(xs: i64[3], by: i64) => i64[3];
+  public twice: fn(x: i64) => i64;
+}

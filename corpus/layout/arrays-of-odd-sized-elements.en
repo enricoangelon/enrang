@@ -1,0 +1,48 @@
+//! stdout: file
+// Elements of 3, 5, 7 and 12 bytes, whose addresses no scaled index reaches.
+let threes: Three[] = [];
+let fives: Five[] = [];
+let sevens: Seven[] = [];
+let twelves: Twelve[] = [];
+for (let i = 0; i < 9; i++) {
+  const n = i as u8;
+  threes.push(new Three { a: n, b: n * 2, c: n * 3 });
+  fives.push(new Five { xs: [n, n + 1, n + 2, n + 3, n + 4] });
+  sevens.push(new Seven { xs: [n; 7] });
+  twelves.push(new Twelve { a: i, b: i as f32 / 2.0, c: 1 << i });
+}
+console.log(sizeOf<Three>(), sizeOf<Five>(), sizeOf<Seven>(), sizeOf<Twelve>());
+threes.swap(0, 8);
+threes[4] = threes[5];
+threes.reverse();
+console.log(threes[0], threes[4], threes[8], threes.length());
+fives.remove(2);
+fives.insert(0, new Five { xs: [9; 5] });
+fives[3].xs[4] = 77;
+console.log(fives[0].xs, fives[3].xs, fives[8].xs, fives.slice(2, 4)[0].xs);
+sevens.swapRemove(1);
+sevens[2].xs[6] = 0;
+console.log(sevens[1].xs, sevens[2].xs, sevens.length());
+twelves.truncate(7);
+twelves[6].b += twelves[5].b;
+const last = twelves.pop()!;
+console.log(last, twelves[3], twelves.length());
+const same = threes[3] == threes[4];
+console.log(same, threes[3] == threes[2], [...threes.slice(7)]);
+
+public final class Three implements Copy, Eq {
+  public a: u8;
+  public b: u8;
+  public c: u8;
+}
+public final class Five implements Copy {
+  public xs: u8[5];
+}
+public final class Seven implements Copy {
+  public xs: u8[7];
+}
+public final class Twelve implements Copy {
+  public a: i32;
+  public b: f32;
+  public c: i32;
+}

@@ -1,0 +1,38 @@
+//! stdout: file
+let r = new Record();
+for (let i = 0; i < 20; i++) { r.step(); }
+console.log(r);
+console.log(r.total());
+
+private final class Record {
+  private a: i8 = -100;
+  private b: u8 = 1;
+  private c: i16 = -30000;
+  private d: u16 = 65535;
+  private e: i32 = 7;
+  private f: u32 = 4000000000;
+  private g: i64 = -1;
+  private h: u64 = 1;
+
+  public step(): void {
+    this.a += 11;
+    this.b += this.b >> 2;
+    this.b += 3;
+    this.c -= -3000;
+    this.d >>= 1;
+    this.d |= 0x8000;
+    this.e = -(this.e * 2);
+    this.f ^= this.f << 3;
+    this.g = this.g * 3 - 1;
+    this.h <<= 3;
+    this.h %= 1000000007;
+    if (this.a > 100) { this.a = -this.a; }
+    if (this.b > 150) { this.b /= 7; }
+    if (this.c > 25000) { this.c %= 1000; }
+  }
+
+  public total(): i64 {
+    const small = (this.a as i64) + (this.b as i64) + (this.c as i64) + (this.d as i64);
+    return small + (this.e as i64) + (this.f as i64) + this.g + (this.h as i64);
+  }
+}

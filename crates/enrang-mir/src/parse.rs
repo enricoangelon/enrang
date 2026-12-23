@@ -16,8 +16,8 @@ use std::sync::Arc;
 
 use enrang_base::{BytePos, FileOrigin, Idx, SourceMap, Span, Symbol, intern};
 use enrang_hir::{
-    ArrowId, ConstValue, Fact, FactId, FieldIdx, IntrinsicKind, IntrinsicName, LoopId, Mark,
-    Matcher, ModulePath, PathStep, Tcx, Ty, TyKind, VariantIdx,
+    ArrowId, AsmText, ConstValue, Fact, FactId, FieldIdx, IntrinsicKind, IntrinsicName, LoopId,
+    Mark, Matcher, ModulePath, PathStep, Tcx, Ty, TyKind, VariantIdx,
 };
 
 use crate::body::{
@@ -2591,19 +2591,22 @@ impl<'a, 't> BodyParser<'a, 't> {
             return self.close(S::DropGlue(place));
         }
         if self.p.eat_kw_then("asm", "(") {
-            let template = intern(&self.p.string()?);
+            let text = |s: String| AsmText {
+                text: intern(&s),
+                span: Span::DUMMY,
+            };
             let mut asm = AsmStmt {
-                template,
+                template: text(self.p.string()?),
                 ins: Vec::new(),
                 outs: Vec::new(),
                 clobbers: Vec::new(),
             };
             while self.p.eat(",") {
                 if self.p.eat_kw("clobber") {
-                    asm.clobbers.push(intern(&self.p.string()?));
+                    asm.clobbers.push(text(self.p.string()?));
                     continue;
                 }
-                let name = intern(&self.p.ident()?);
+                let name = text(self.p.ident()?);
                 if self.p.eat_kw("in") {
                     asm.ins.push((name, self.operand()?));
                 } else {

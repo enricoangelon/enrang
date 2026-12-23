@@ -50,7 +50,7 @@ An ordinary library `expect` cannot exist: by-value it would move its operand, b
 - **Peeling.** Matchers peel every `&` and `| null` from both sides. A `null` equals only `null`, so no matcher but `toBeNull` and `toBe(null)` holds of one. Literals adapt to the inner type.
 - **Test-only code.** `__eq` and `__show` exist only in test builds.
 
-With no unwinding, a failed `expect` ends the test and no drops run. The VM discards the heap; a native process dies and is resumed at the next test by the parent. A panic cannot be caught inside a test, so `test.panics` is a test-level verdict and `toThrow` does not exist.
+With no unwinding, a failed `expect` ends the test and no drops run. The VM discards the heap; a native test is a process of its own, which ends. A panic cannot be caught inside a test, so `test.panics` is a test-level verdict and `toThrow` does not exist.
 
 ## 3. Matchers
 
@@ -80,7 +80,6 @@ enrang test [paths]
   --target=<t> --cpu=<l> --float=<f>   run natively
   --matrix                   every runnable cell for the host
   --layout=vm64|vm32  --oracle  --fuel=<n>   VM options
-  --isolate=test             respawn per test (native)
   --shuffle=<seed>           order, for flushing out mutable statics
   --strict                   native-only tests fail in the VM (EN1201)
   --reporter=pretty|dots|json|junit
@@ -95,11 +94,11 @@ enrang test [paths]
 
 **VM, the default.** One process, one worker thread per core. The front end runs once per file and MIR is shared by `Arc`. Each test gets a fresh heap and globals image. A panic returns to the worker and the heap is discarded. VM frames live on the heap, so stack overflow is a panic.
 
-**Native, on request.** Each test file becomes one binary with a static test table. The parent runs one binary per core, starting it with `--enrang-test-start=N:K`, row `N`, case `K` (0 for an ordinary test); the binary continues until it exits. A panic or timeout kills only that process, and the parent resumes at the next test or case, re-running the generator for a `test.each` row. Per-test spawn is affordable on Linux at 0.51 ms [measured] but not through WSL interop at 178 ms [measured], so this one mechanism serves all targets. `--isolate=test` forces a respawn per test. Mutable statics need `unsafe`, so a shared process only endangers `unsafe` tests, and `--shuffle` exposes those.
+**Native, on request.** Each test file becomes one binary, and each test, and each case of a `test.each`, one run of it as a process: `<binary> N K` runs row `N`, case `K` (0 for an ordinary test). So a panic or a timeout ends that test alone, a mutable static never carries from one test to the next, and nothing has to resume. A spawn on Linux takes 0.51 ms [measured]. Through WSL interop it takes 178 ms [measured], so M7 may let one process run several tests there; the binary would then go on to the next by itself. A `test.each` is run once more, without a case, to count its cases.
 
-**Timeouts.** One fuel unit is one MIR statement or terminator. Default 200 million per test; running out is T0004. There is no wall clock in the VM, so timeouts never flake. Native uses a 10 s wall-clock watchdog in the parent (T0008).
+**Timeouts.** One fuel unit is one MIR statement or terminator. Default 200 million per test; running out is T0004. There is no wall clock in the VM, so timeouts never flake. Native uses a 10 s wall-clock watchdog in the parent (T0008). The VM's own flags, `--fuel` among them, cannot be given with one that leaves it.
 
-**What it runs.** A directory walk takes `*.test.en` and `*.fail.en` files. A file that does not compile is one failure, shown as `NOT RUN`, and the others still run. When a test file's snapshots cannot be written, its tests keep their results and the file is one failure more, `SNAPSHOTS NOT WRITTEN`. The tests that run are the entry's own: a `.test.en` part of a module that it imports is neither run nor updated. `--only-failed` with no record on disk runs everything. A path with no tests, a file with no `test` in it included, and a `-t` that no test matches, are usage errors, exit status 2. `test.only` skips the other tests of its file. The command that reruns a failed test repeats every flag that decides how a test ends, `--allow-*` included. `--target`, `--cpu`, `--float`, `--matrix` and `--isolate` come at M5, with native code, and `--watch` with `enrang dev`.
+**What it runs.** A directory walk takes `*.test.en` and `*.fail.en` files. A file that does not compile is one failure, shown as `NOT RUN`, and the others still run. When a test file's snapshots cannot be written, its tests keep their results and the file is one failure more, `SNAPSHOTS NOT WRITTEN`. The tests that run are the entry's own: a `.test.en` part of a module that it imports is neither run nor updated. `--only-failed` with no record on disk runs everything. A path with no tests, a file with no `test` in it included, and a `-t` that no test matches, are usage errors, exit status 2. `test.only` skips the other tests of its file. The command that reruns a failed test repeats every flag that decides how a test ends, `--allow-*` included. `--target`, `--cpu` and `--float` run the tests natively, `--matrix` runs them on each layout of the VM and then natively, in one report, and `--watch` comes with `enrang dev`.
 
 **Isolation.** VM tests get no capabilities, a virtual clock, 256 MB of memory unless `{ memory }` says otherwise, and a per-test temp directory, whose path is `TMPDIR`, the only environment variable a test sees. The working directory, paths and grants are the project's; `{ allow: ["read:fixtures/"] }` grants more, but only inside the project root, after canonicalisation and with `..` rejected (EN1111). So running `enrang test` on an untrusted checkout cannot read `~/.ssh` through a test's own options; anything wider needs a command-line grant. Under `--ci` the runner prints the effective grants. Natively nothing is enforced, and the runner says so once. Tests reaching `asm` or port I/O through the mono call graph are `native-only`: the VM reports the site and counts them separately.
 
@@ -107,15 +106,15 @@ enrang test [paths]
 
 ## 5. The framed channel
 
-Test binaries report to the parent on fd 3 on Linux, on stderr on Windows (interop gives no spare handle), on COM1 when freestanding, and through a host call in the VM. The Rust parent parses, renders and diffs, and printing never allocates (SPEC 4.4), so reporting cannot disturb allocation counts. A diff renders each value by SPEC 4.4's rule for a value inside another, at every level, a string at the top level included, because a value in a diff is never one printed on its own: it quotes a string and every text value that rule quotes, so `toBe("hi Ada")` against `"hi Ada "` shows `'hi Ada'` and `'hi Ada '`, and the trailing space is visible (`V-ME-10-diff`, section 18), and it shows a value whose type writes `fmt` through that `fmt`, unquoted, as that rule prints it, the test binary running the `fmt` once the matcher has failed, when the test's allocation counts no longer matter, and sending its text in a `T` record. A test that returns `Err` prints the error itself, `error: <e>` through its `Display`, exactly as `main` does, and sends that text to the parent as the failure text of T0007, the `text` of its `Fail` frame, which is empty for every other code, so an error whose type writes `fmt` shows its own text (`V-ME-10-err`). Test binaries, freestanding ones included, therefore carry the formatter code, which costs size but no allocation.
+Test binaries report to the parent on their standard input on Linux, which is one end of a socket, since `std` hands a process no other descriptor without `unsafe`; reading from it finds the end at once, and what is written to it reaches the parent. They report on stderr on Windows (interop gives no spare handle), on COM1 when freestanding, and through a host call in the VM. The Rust parent parses, renders and diffs, and printing never allocates (SPEC 4.4), so reporting cannot disturb allocation counts. A diff renders each value by SPEC 4.4's rule for a value inside another, at every level, a string at the top level included, because a value in a diff is never one printed on its own: it quotes a string and every text value that rule quotes, so `toBe("hi Ada")` against `"hi Ada "` shows `'hi Ada'` and `'hi Ada '`, and the trailing space is visible (`V-ME-10-diff`, section 18), and it shows a value whose type writes `fmt` through that `fmt`, unquoted, as that rule prints it, the test binary running the `fmt` once the matcher has failed, when the test's allocation counts no longer matter, and sending its text in a `T` record. A test that returns `Err` prints the error itself, `error: <e>` through its `Display`, exactly as `main` does, and sends that text to the parent as the failure text of T0007, the `text` of its `Fail` frame, which is empty for every other code, so an error whose type writes `fmt` shows its own text (`V-ME-10-err`). Test binaries, freestanding ones included, therefore carry the formatter code, which costs size but no allocation.
 
 ```text
 frame:   1E 'E' 'N' kind(u8) len(u32 LE) payload
-kinds:   1 TestStart(id, case)   2 Ended(how, site)   3 Fail(code, site, text)
-         4 Value(role, site, record)   5 PanicSeen(substring match)   6 FileEnd
+kinds:   2 Ended(how, site)   3 Fail(code, site, text)   4 Value(role, site, record)
+         5 Counts(allocations, live blocks, live bytes)   6 Hit(block)
 ```
 
-The payload of kinds 2, 3 and 4 starts with a byte, how the test ended, the code or the role, and a `u32` for the site, the matcher's index in the program's table of them. A message longer than a frame's 256 bytes goes on in the next one, which starts the same. The VM starts each test itself and sees how it ended, so kinds 1, 5 and 6, and the live blocks that a native `Ended` carries, come with native test binaries at M5.
+The payload of kinds 2, 3 and 4 starts with a byte, how the test ended, the code or the role, and a `u32` for the site, the matcher's index in the program's table of them. A message longer than a frame's 256 bytes goes on in the next one, which starts the same. Kinds 5 and 6 are a native program's, since the VM counts for itself: the first comes at the end of a program that is asked to count, and the second the first time each block runs in a program built with probes (section 18). A native test's panic is told in the same stream, as text and not in a frame, so its message and its stack are read back from the lines of SPEC 9.1. A program that ends with no `Ended` and no panic ended itself.
 
 `__show` records start with a tag: `B` bool, `I` integer, `F` float and `P` raw address, each with a byte that gives its size and sign, then its bytes; `S` a length and its bytes; `R` an object's ID and its number of fields, `E` an enum's ID and the case, `A` a list and its number of elements, each followed by the parts' records and `C`; `N` null; `V` `void`; `T` the text a written `fmt` wrote, in pieces, shown unquoted. Class, field and variant names come from IDs into the parent's compile data, so the `__show` records carry no name strings; the binary carries only the names its trace table and its `Display` code need, the latter for the `error: <e>` of T0007 and the text of `T` records. On Windows the parent demultiplexes frames out of stderr by the 3-byte prefix and passes the rest through as the test's stderr.
 
@@ -315,7 +314,7 @@ That is about 17,000 cases, mostly table rows and rule-by-shape expansions.
 
 ## 12. Conformance corpus and implementation matrix
 
-**Corpus.** Plain `.en` programs with headers, growing from 300 at M4 to 500 at M5 to 1,500 at M10. S1-S8, S10 and S11 run beside it from SPEC's own text, and S9 runs on the freestanding cells.
+**Corpus.** Plain `.en` programs with headers, growing from 300 at M4 to 500 at M5 to 1,500 at M10. S1-S8, S10 and S11 run beside it from SPEC's own text, and S9 runs on the freestanding cells. On a native cell the suite `corpus` also runs what no source text can ask for: the VM suite's programs of hand-written MIR and more of them (`written/`), programs whose frames, tables and indexes are at a limit (`placed/`), and one program per number type that takes the operation and its operands as data, whose answers are worked out in Rust, for every operation in every form on every edge value (`edges/`).
 
 ```ts
 //! stdout: woof\nbeep      // or `file`: the expected bytes are in name.stdout
@@ -332,7 +331,7 @@ That is about 17,000 cases, mostly table rows and rule-by-shape expansions.
 //! min-memory: 16MB        // freestanding cells skip this program, by declaration, below that
 ```
 
-**Each cell compares:** stdout bytes, exit code, panic message and location, and allocation count. Stack overflow is excluded by declaration: the VM panics, and hosted targets report what the OS delivers. So is the end of a loop that grows without limit, such as an index loop that pushes every turn, because overcommit can get a native process killed where the allocator would have failed: a program relying on `out of memory` declares `//! cells: vm` and `//! max-memory:`, and one that loops at constant size is tested through T0004. Allocation counts come from a hidden `--alloc-stats` build flag, which writes counts on the framed channel at exit. A printed address is outside the stdout comparison too: a raw pointer, an `fn` value and a closure print one as `0x` and lowercase hex digits with no padding (SPEC 4.4). It differs between native cells by load address and is a VM address on a VM cell (`DEV_RUNTIME.md`), so a program that prints one declares `//! differs: address`, and each cell's stdout is compared with those addresses masked. Masking finds only that form, so a program whose output depends on an address in any other way, as `p as usize` printed in decimal or `(p as usize) % 64 == 0` does, runs on one cell, declared with `//! cells:` (`MD-7`, section 18). An address that comes from a constant, `0xB8000 as *u16`, prints `0xb8000` on every cell, VM cells included, because making a pointer from an integer never faults, and needs no declaration.
+**Each cell compares:** stdout bytes, exit code, panic message and location, and allocation count. Stack overflow is excluded by declaration: the VM panics, and hosted targets report what the OS delivers. So is the end of a loop that grows without limit, such as an index loop that pushes every turn, because overcommit can get a native process killed where the allocator would have failed: a program relying on `out of memory` declares `//! cells: vm` and `//! max-memory:`, and one that loops at constant size is tested through T0004. Allocation counts come from an option of the code generator that no flag gives, with which a program writes them on the framed channel at exit. A printed address is outside the stdout comparison too: a raw pointer, an `fn` value and a closure print one as `0x` and lowercase hex digits with no padding (SPEC 4.4). It differs between native cells by load address and is a VM address on a VM cell (`DEV_RUNTIME.md`), so a program that prints one declares `//! differs: address`, and each cell's stdout is compared with those addresses masked. Masking finds only that form, so a program whose output depends on an address in any other way, as `p as usize` printed in decimal or `(p as usize) % 64 == 0` does, runs on one cell, declared with `//! cells:` (`MD-7`, section 18). An address that comes from a constant, `0xB8000 as *u16`, prints `0xb8000` on every cell, VM cells included, because making a pointer from an integer never faults, and needs no declaration.
 
 **The matrix:**
 
@@ -361,7 +360,7 @@ That is about 17,000 cases, mostly table rows and rule-by-shape expansions.
 
 `none-qemu-sse2` is the only cell that executes the freestanding SSE path, so it adds a kernel test that runs float work under a PIT interrupt whose handler also uses floats, compared bit for bit. That exercises the CR0 and CR4 enable sequence, `ldmxcsr`, `fxsave` stack alignment in stubs, and XMM survival across an interrupt.
 
-**Cross-cuts.** `--regalloc=none|linear|chaos:<seed>` and `--opt=0|1` on `lx64` and `l32-i386`: a sample at default scale, all programs at `ENRANG_SCALE=10`. Every alias in SPEC 10.1 gets one hello build plus a golden of the note it prints; aliases add no matrix cells because they resolve to a rung.
+**Cross-cuts.** Every program runs three times on `lx64`, and later on `l32-i386`: with `--regalloc=linear` and `--opt=1`, with `none` and `--opt=0`, and with a `chaos` seed of its own and `--opt=1`. All three must do the same. Every alias in SPEC 10.1 gets one hello build plus a golden of the note it prints; aliases add no matrix cells because they resolve to a rung.
 
 This host supports every level on the list except AMD's 3DNow!, which we never emit, so floor-level and higher-level 32-bit binaries all run natively here [measured]. **That proves correctness of the code. The tags and audit of section 15 prove it stays within the level. Neither proves behaviour on the real chips.**
 
@@ -427,6 +426,7 @@ Every form, in every valid mode, runs through all registers, displacement sizes 
 
 - **Alternate encodings.** `{load}`, `{store}`, `{disp8}` and `{disp32}` at line start force the choice [measured: `{load} mov eax, ebx` is `8B C3`, `{store} mov eax, ebx` is `89 D8`, `{disp32} mov eax, [ebx+4]` is `8B 83 04 00 00 00`]. Where GAS has a default, the encoder uses the same one.
 - **Prefix order** must match GAS: segment, `67`, `66`, `rep` or `lock`, mandatory prefix, REX. In `.code16`, `addr32 rep movsd` is `67 66 F3 A5`, `mov byte ptr es:[ebx], 1` is `26 67 C6 03 01`, and `lock add dword ptr fs:[eax], 1` is `64 67 66 F0 83 00 01` [measured].
+- **What we print.** `--emit=asm` writes a program as text for `as`. Every 64-bit form, printed, assembles to the bytes the encoder made, and so does the listing of each corpus program.
 - **Second decoder.** `objdump -D -b binary -m i8086` confirms the 16-bit forms decode as intended [measured for `66 EA`, `66 0F 01 16`, `0F 20 C0`], and the test-only decoder in `enrang-testkit` checks round trips with no shared tables.
 
 ### 15.2 Level tags against the assembler
@@ -495,21 +495,23 @@ Our feature table is the source of truth. `tests/oracle_exceptions.txt` holds on
 | `nocona`, `core2` accept `cmpxchg16b` | Not in baseline | Early 64-bit parts lack it |
 | `core2` rejects long-mode `lahf` | Not in baseline | Real Core 2 has it; we never emit it |
 
+Four of these cells are where the two sides agree in the end, and have no row in the file: `athlon` and `fxsave`, `i686` and NOPL, `i386` and `fninit`, `core2` and `lahf`. They stay here for their reasons.
+
 ### 15.4 Enforcement tests
 
 1. **Refusal.** `Assembler::emit` refuses each form at each level below its tag. In generated code that is an internal error; in inline assembly, EN0901.
 2. **Inline diagnostics.** EN0901 per feature names the instruction, the feature, the level providing it and the current level. G15 is the byte-exact golden.
-3. **Output audit.** Tags could share the emitter's mistakes, so we disassemble emitted `.text` with `objdump -d`, keep numeric branch targets, reassemble at `-march=<level>`, and require every line accepted. This was tried: it flagged only `bswap` at `i386` [measured]. Dropping branch targets gives false failures. It runs on the corpus at every level, under these rules:
+3. **Output audit.** Tags could share the emitter's mistakes, so we disassemble emitted `.text` with `objdump -d`, keep numeric branch targets, reassemble at `-march=<level>`, and require every line accepted. This was tried: it flagged only `bswap` at `i386` [measured]. Dropping branch targets gives false failures. It runs on the corpus at every level, on a program's first way of the three (section 12), under these rules:
    - **Audit `--symbols` builds.** Default ELF output has `e_shnum = 0`, and `objdump -d` on an ELF32 with no section headers prints no instructions and exits 0 [measured], so auditing it would pass vacuously. The test asserts that every `PT_LOAD` byte of the `--symbols` build equals the default build.
    - **No vacuous pass.** Decoded instruction bytes not equal to the text size, or zero lines, is a harness failure.
    - **Flat and images** use `objdump -D -b binary -m i386` with start and stop addresses from `<out>.map`, excluding the BPB, the parameter block and `db` ranges.
    - **Negative control.** A fixture with `bswap` injected at level `i386` must fail the audit.
-4. **Independent scan.** The test-only decoder classifies every instruction in `.text` against a feature table written separately from the encoder's.
+4. **Independent scan.** The test-only decoder classifies every instruction in `.text`, of every executable the corpus makes, against a feature table written separately from the encoder's.
 5. **Dynamic classification.** A ptrace single-stepper classifies every executed opcode across a sample of the i386-linux corpus. Feasibility [measured]: a 64-bit tracer single-stepped a 32-bit ELF here through `PTRACE_SINGLESTEP`, with the i386 regset (68 bytes), in a 7-step run. About 300 lines in `enrang-testkit`, using raw syscalls.
 6. **Floor island.** Assembler records and the audit prove startup, level check and panic printing stay at the floor at every `--cpu`, with FPU probe forms audited at `i386+387`.
 7. **Failing cleanly.** `checkLevel(flags)` is table-driven and tested with fake flags for every family. The real freestanding branches cannot run on this CPU, so the bench runs them (section 19). The hosted path runs end to end under the ptrace stepper with a CPU personality: after `pushfd` it clears AC or ID in the pushed image, and at `cpuid` it skips the instruction and sets registers from the family table. The real ELF32 must then print the golden message and exit 126, for each rung and family, with no emulator.
 8. **Baseline.** The `x86-64` audit at `generic64` rejects CMPXCHG16B, LAHF, SAHF, POPCNT.
-9. **Errata.** Compiled floor output contains no `popa`, `popad`, `enter`, `ud2` or `loop`; the decoder asserts this directly, since `as` accepts most of them.
+9. **Errata, from M8.** Compiled floor output contains no `popa`, `popad`, `enter`, `ud2` or `loop`; the decoder asserts this directly, since `as` accepts most of them.
 
 ## 16. Soft-float against hardware
 
@@ -905,7 +907,7 @@ Interfaces, classes and layout:
 | `F7`: `introduce(rexRef)` with `introduce(s: &Speaker)` and `rexRef: &Animal` at a `Dog`; the same through `<T extends Speaker>` with `T := Animal`; `for (const s of &all) { introduce(s); }` over a `Box<Speaker>[]`, and `&*b` or `b.unbox()` on a `Box<Speaker>` | Prints `Rex barks` both ways: in a copy for a class that can be extended, interface and bound member calls go through the object's table. The loop and `introduce(&*b)` compile: an `&Speaker` taken from a box is two words, the object and its method table, and reaches the one extra copy of `introduce` whose member calls go through that table; `b.unbox()` is EN1006, because a `Speaker` by value outside a parameter has no known size (twin E0277; compiles with `?Sized`) |
 | `OQ17-introduce`: `const all: Box<Speaker>[] = [new Box(new Dog {}), new Box(new Robot {})]; for (const s of &all) { introduce(s); }` with `private function introduce(s: &Speaker): void { console.log(s.speak()); }`, then `introduce(&rex)` with `const rex = new Dog {};` | Prints `woof`, `beep`, then `woof`: the boxed values reach the copy of `introduce` for a two-word `&Speaker`, made only because such a value reaches it, and `&rex` reaches the copy for `Dog` (twin with `?Sized` prints `woof`, `beep`, `woof`) |
 | `F8`: `const pets: Box<Animal>[] = [new Box(new Animal("Generic")), new Box(new Dog("Fido"))];` with `console.log(p.speak())` over `&pets` | Compiles and prints `Generic makes a sound` then `Fido barks` (twin agrees): the expected type is only a hint, so where `new Dog("Fido")` cannot become an `Animal` the call is typed from its arguments, and its `Box<Dog>` result converts by C21. `Ok(x)` with `x: i64` at `Result<i64 \| null>` still takes `T` from the expected type and compiles |
-| `F9`: `private unsafe let stats: Stats;` with a `Stats` that is not `final`; the same under `@at(...)`; with `public final class Stats` | EN0802 each, with the help to write `public final class Stats` or give it a value, `= new Stats {}`; compiles |
+| `F9`: `private unsafe let stats: Stats;` with a `Stats` that is not `final`; the same under `@at(...)`; with `public final class Stats` | EN0802 each, with the help to write `public final class Stats` or, for the first, to give it a value, `= new Stats {}`, which an `@at` static can't have (EN0806); compiles |
 | `F11`: `public class A { public a: i64; public b: u8; }` and `public class D extends A { public c: u8; }` on `x86_64` | `offsetOf<D>("c")` is 24 and `sizeOf<D>()` is 32: a subclass never reuses its base's tail padding |
 | `F13`: `console.log({ name: "Ada", age: 36 });` and `const c = { age: 36, name: "Ada" }; console.log(c);` | Both print `{ age: 36, name: 'Ada' }` on every cell: fields print in name byte order, through `Display`, and the string inside prints in single quotes (`EP-09`) |
 | `OQ19-header`: `console.log(h)`, ``console.log(`header: ${h}`)`` and `console.log(h.toString())` with `const h = new Header { len: 3, flags: 0 };`, `public class Header { public len: u16; public flags: u8; }` and no `fmt`; the same with `flags` private and set by a constructor; `console.log(hs.join(", "))` with `const hs = [new Header { len: 3, flags: 0 }, new Header { len: 4, flags: 1 }];`; the first three with a `fmt` on `Header` | Prints `Header { len: 3, flags: 0 }`, `header: Header { len: 3, flags: 0 }` and `Header { len: 3, flags: 0 }`, and the same three with the private field: every class satisfies `Display`, and one with no `fmt` prints field by field, in declaration order; prints `Header { len: 3, flags: 0 }, Header { len: 4, flags: 1 }`; prints what its `fmt` writes, three times |
@@ -1180,7 +1182,7 @@ Reload scenarios from the third review, each declaring `covers` for its `DEV_RUN
 
 **Hermeticity:**
 - `Cargo.lock` lists only workspace crates.
-- `enrang build` succeeds with an empty `PATH`, so it cannot invoke `cc`, `as` or `ld`.
+- `enrang build` succeeds with no environment at all, so it cannot invoke `cc`, `as` or `ld`.
 - Output has no `PT_INTERP` or `DT_NEEDED`.
 - PE imports only `kernel32.dll`.
 - Two builds are byte-identical.
@@ -1197,7 +1199,7 @@ Reload scenarios from the third review, each declaring `covers` for its `DEV_RUN
 
 **Windows.** The real `.exe` runs from WSL through interop, written to the Linux filesystem. A hand-built PE32+ ran this way, and a spawn of `cmd.exe` through interop took 178 ms [measured], on Windows 10.0.26300. No Wine. Parallel interop throughput is measured at M7, and the cell's parallelism is set from that. PE structure is also checked by the own parser and `objdump -p`. Three extra tests cover what pipes and Linux cannot show:
 
-- A 1 MiB local on the `win64` cell, plus an LIR golden of the descending probe order. Linux would hide a wrong order.
+- A 1 MiB local on the `win64` cell, plus a golden of the machine code with the descending probe order (`corpus`, `placed/large frames`). Linux would hide a wrong order.
 - The smallest possible program, with no statics and no fixups, runs through interop, because an empty `.data` section is refused by the loader [measured].
 - Interop gives pipes, so `WriteConsoleW` never runs in the cell. A smoke test runs `cmd.exe /c start /wait /min x.exe` and asserts an exit code that encodes `WriteConsoleW`'s success.
 
@@ -1291,7 +1293,7 @@ SKIP as not found: 2400 oracle tests not run
 
 ## 21. Evidence ledger and what cannot be verified here
 
-**Ledger.** From M5, with the first native cell, `enrang targets --evidence` prints `evidence/ledger.json`, which the matrix driver generates from test results, plus owner-entered `evidence/hardware.txt`. Four columns per CPU family: C1 level-proven, C2 run at that level on the dev host, C3 emulated naming the model, C4 real hardware. A class is printed only if reached, and the output says which commit proved it. Today C1, C2 and C3 read `planned`, and C4 reads `no hardware` for every family except the Q8400 and `Newer` rows, which read `planned`.
+**Ledger.** From M5, with the first native cell, `enrang targets --evidence` prints `evidence/ledger.json`, which is part of the binary, plus owner-entered `evidence/hardware.txt` from M9. The meta suite writes the ledger, and only when it is asked to, on a tree with no change since its commit: `ENRANG_LEDGER=1 cargo test -p enrang-suite --test meta ledger/` runs the whole corpus, and records the commit, the chip and the number of cases. So the file changes in a commit of its own, after the one it speaks of. Four columns per CPU family: C1 level-proven, C2 run at that level on the dev host, C3 emulated naming the model, C4 real hardware. A class is printed only if reached, and the output says which commit proved it. C1 waits for the single-stepper of M8 (section 15.4) and C3 for the emulators of M9, and a meta-test refuses either before then. Each other cell reads `planned`, and C4 reads `no hardware` for every family except the Q8400 and `Newer` rows.
 
 **Cannot be verified on this machine, today or by any test in this repository:**
 

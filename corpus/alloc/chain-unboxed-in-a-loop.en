@@ -1,0 +1,18 @@
+//! stdout: 340
+//! allocs: 20
+let total: i64 = 0;
+for (const round of 0..4) {
+  let head: Box<Node> | null = null;
+  for (const i of 0..5) { head = new Box(new Node { value: (round * 10 + i) as i64, next: head }); }
+  while (head != null) {
+    const node = head.unbox();
+    total += node.value;
+    head = node.next;
+  }
+}
+console.log(total);
+
+private class Node {
+  public value: i64;
+  public next: Box<Node> | null;
+}

@@ -2,6 +2,7 @@
 
 use enrang_diag::Milestone;
 
+use crate::build::BUILD;
 use crate::run::RUN;
 use crate::test::TEST;
 
@@ -54,7 +55,7 @@ pub(crate) const TARGETS: Working = Working {
 
 /// Every command that works, in the order of the table in ARCHITECTURE 11, which
 /// is the order `--help` shows them in.
-pub const WORKING: &[Working] = &[RUN, TEST, CHECK, FMT, EXPLAIN, INIT, TARGETS];
+pub const WORKING: &[Working] = &[BUILD, RUN, TEST, CHECK, FMT, EXPLAIN, INIT, TARGETS];
 
 /// A command a later milestone delivers.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -69,20 +70,12 @@ pub struct LaterCommand {
 }
 
 /// Every such command, in the order of the table in ARCHITECTURE 11.
-pub const LATER: &[LaterCommand] = &[
-    LaterCommand {
-        name: "build",
-        usage: "build [file]",
-        since: Milestone::M5,
-        delivers: "M5 builds native output",
-    },
-    LaterCommand {
-        name: "dev",
-        usage: "dev <file>",
-        since: Milestone::M6,
-        delivers: "M6 delivers the dev session with hot reload",
-    },
-];
+pub const LATER: &[LaterCommand] = &[LaterCommand {
+    name: "dev",
+    usage: "dev <file>",
+    since: Milestone::M6,
+    delivers: "M6 delivers the dev session with hot reload",
+}];
 
 /// The commands outside the prototype, in the order SPEC 13.2 lists them. EN1301.
 pub const DEFERRED: &[&str] = &[

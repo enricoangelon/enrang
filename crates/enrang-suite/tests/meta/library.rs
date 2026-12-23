@@ -1,32 +1,55 @@
 //! The library's own tests, `lib/tests/` (TESTING 9 and 18): each passes on both
-//! layouts of the VM, and with the corpus they enter every function of `core`,
-//! `alloc` and `os/vm` that has a body.
+//! layouts of the VM and as machine code, and with the corpus they enter every function
+//! that has a body, in the VM or as machine code. The same native runs enter a block
+//! with every statement kind and intrinsic.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
+use std::time::Duration;
 
-use enrang_diag::RenderOpts;
+use enrang_diag::{DiagCtx, RenderOpts};
+use enrang_driver::native::{AllocMode, CodegenOptions, NativeOptions, executable, probe_at};
 use enrang_driver::vm::{
     Capabilities, Grant, Io, Limits, RunUntil, Scope, StartAt, Vm, VmAllocator, VmConfig, prepare,
 };
 use enrang_driver::{Checked, Root, Session, build, check};
 use enrang_hir as hir;
-use enrang_mir::BodyOwner;
+use enrang_mir::{BodyOwner, StatementKind};
 use enrang_mono::{MonoProgram, frame};
 use enrang_target::{TargetOpts, resolve};
-use enrang_testkit::{Harness, TempDir, corpus_programs, in_parallel, workspace_root};
-use enrang_testrun::{Reporter, TestConfig};
+use enrang_testkit::{
+    Harness, TempDir, corpus_programs, in_parallel, program_header, workspace_root,
+};
+use enrang_testrun::process::{Executable, hits};
+use enrang_testrun::{Cell, Reporter, TestConfig};
 
-/// Library functions that no program on the VM can enter: the compiler writes the code
-/// of the first ones, so their bodies say `unreachable()`, and the VM has no ports.
-const NEVER: [&str; 5] = [
-    "core/cpu::levelOf",
-    "core/cpu::vendor",
-    "core/fmt::fmtNested",
-    "core/mem::__rt_start",
-    "core/port::",
+/// Library functions that no program can enter: the compiler writes the code of the
+/// first, whose body says `unreachable()`, and a system gives no program ports.
+const NEVER: [&str; 2] = ["core/mem::__rt_start", "core/port::"];
+
+/// What no run of these reaches as machine code: mono folds or replaces the first
+/// eleven, `Nop` is left out, only `Built` MIR has `Drop`, and only the VM has a host to
+/// call. The last two are how the library divides on a target of 32 bits; the corpus
+/// suite runs them from MIR written by hand.
+const NEVER_NATIVE: [&str; 16] = [
+    "SizeOf",
+    "AlignOf",
+    "OffsetOf",
+    "IntAdd",
+    "IntSub",
+    "IntMul",
+    "IntShl",
+    "IntShr",
+    "IntLess",
+    "FloatCast",
+    "FieldInit",
+    "Nop",
+    "Drop",
+    "HostCall",
+    "MulWideU32",
+    "DivWideU32",
 ];
 
 /// What the compiler calls where a program writes no call: for an allocation, a `+` of
@@ -49,8 +72,8 @@ struct Made {
     program: MonoProgram,
 }
 
-fn make(path: &Path, root: impl Fn(&Checked) -> Root) -> Made {
-    let target = Arc::new(resolve("vm64", &TargetOpts::default()).expect("a row").0);
+fn make(row: &str, path: &Path, root: impl Fn(&Checked) -> Root) -> Made {
+    let target = Arc::new(resolve(row, &TargetOpts::default()).expect("a row").0);
     let mut session = Session::new();
     let dir = path.parent().expect("a directory");
     let name = Path::new(path.file_name().expect("a name"));
@@ -73,6 +96,7 @@ fn enter(
     start: StartAt,
     allocator: VmAllocator,
     own: &TempDir,
+    max_memory: u64,
     entered: &mut Entered,
 ) -> bool {
     let dir = own.path().to_string_lossy().into_owned();
@@ -98,6 +122,7 @@ fn enter(
         dir: own.path().to_owned(),
         limits: Limits {
             fuel: Some(200_000_000),
+            max_memory,
             ..Limits::default()
         },
         ..VmConfig::default()
@@ -126,6 +151,93 @@ fn functions(made: &Made) -> Entered {
     });
     let own = own.filter(|d| made.checked.tcx.module(d.module).library);
     own.map(|d| d.path.to_string()).collect()
+}
+
+/// What a program does as machine code.
+#[derive(Default)]
+struct Natively {
+    functions: Entered,
+    entered: Entered,
+    /// The names of the statement kinds and intrinsics of the blocks that ran.
+    forms: BTreeSet<&'static str>,
+}
+
+/// The corpus, the library's own tests and the failing ones, as machine code.
+static NATIVELY: LazyLock<Natively> = LazyLock::new(|| {
+    let mut programs = corpus_programs(&workspace_root());
+    programs.retain(|p| {
+        let text = fs::read_to_string(p).expect("a program");
+        program_header(&text).is_ok_and(|h| h.cells.has("lx64"))
+    });
+    programs.extend(files("lib/tests"));
+    programs.extend(files("tests/testrun/must-fail"));
+    let all: Vec<&PathBuf> = programs.iter().collect();
+    let mut found = Natively::default();
+    for one in in_parallel(&all, |path| natively(path)) {
+        found.functions.extend(one.functions);
+        found.entered.extend(one.entered);
+        found.forms.extend(one.forms);
+    }
+    found
+});
+
+fn natively(path: &Path) -> Natively {
+    let tests = path.to_string_lossy().ends_with(".test.en");
+    let made = make("x86_64-linux", path, |checked| match tests {
+        true => Root::Tests,
+        false => Root::Start(checked.program.entry),
+    });
+    let code = CodegenOptions {
+        probes: true,
+        alloc_stats: true,
+        ..CodegenOptions::default()
+    };
+    let symbols = false;
+    let (options, mut dcx) = (NativeOptions { code, symbols }, DiagCtx::default());
+    let bytes = executable(&made.program, &options, &mut dcx);
+    let bytes = bytes.unwrap_or_else(|e| panic!("{}: {e:?}", path.display()));
+    let program = Executable::new("program", &bytes).expect("a file");
+    let dir = TempDir::new("library");
+    let mut out = Natively {
+        functions: functions(&made),
+        ..Natively::default()
+    };
+    // Whether there is such a case, if it is one.
+    let mut run = |args: &[String]| {
+        let own = dir.path().to_string_lossy();
+        let env = [("TMPDIR", own.as_ref())];
+        // Some of the failing tests never end.
+        let time = Duration::from_secs(5);
+        let ended = program.run(dir.path(), args, Some(&env), &[], time);
+        let ended = ended.expect("it runs");
+        for number in hits(&ended.reports) {
+            let (inst, block) = probe_at(&made.program, number).expect("a block");
+            if let BodyOwner::Fn(def) = made.program.instances[inst].owner {
+                let path = made.checked.tcx.def(def).path.to_string();
+                out.entered.insert(path);
+            }
+            for s in &made.program.bodies[inst].body.blocks[block].stmts {
+                out.forms.insert(s.kind.name());
+                if let StatementKind::Intrinsic { kind, .. } = &s.kind {
+                    out.forms.insert(kind.name().name());
+                }
+            }
+        }
+        // The blocks that end the program tell their numbers after this frame.
+        let [a, b, c] = frame::MAGIC;
+        let mut frames = ended.reports.windows(9);
+        !frames.any(|w| w[..4] == [a, b, c, frame::ENDED] && w[8] == frame::NO_CASE)
+    };
+    if !tests {
+        run(&["one".to_owned()]);
+    }
+    for (index, test) in made.program.tests.iter().enumerate() {
+        let mut case = 0;
+        while run(&[index.to_string(), case.to_string()]) && test.each {
+            case += 1;
+        }
+    }
+    out
 }
 
 /// The functions behind a `@lang` name, the methods of such classes among them, that
@@ -184,35 +296,66 @@ fn files(dir: &str) -> Vec<PathBuf> {
     found
 }
 
+/// Runs the library's own tests for `row`.
+fn passes(row: &str, native: Option<NativeOptions>) {
+    let target = Arc::new(resolve(row, &TargetOpts::default()).expect("a row").0);
+    let cell = Cell {
+        target: target.clone(),
+        native,
+        flags: String::new(),
+    };
+    let cfg = TestConfig {
+        dir: workspace_root(),
+        paths: vec![PathBuf::from("lib/tests")],
+        filter: None,
+        only_failed: false,
+        bail: false,
+        cells: vec![cell],
+        snippets: target,
+        oracle: true,
+        fuel: Some(200_000_000),
+        time: Duration::from_secs(60),
+        strict: true,
+        reporter: Reporter::Pretty,
+        update: false,
+        ci: true,
+        allow_read: Scope::None,
+        allow_write: Scope::None,
+        jobs: 4,
+        shuffle: None,
+        color_blocks: false,
+        color: false,
+        json: false,
+        again: String::new(),
+    };
+    let report = enrang_testrun::run(&cfg).expect("a report");
+    assert!(!report.failed, "{}{}", report.stdout, report.stderr);
+}
+
 pub fn register(h: &mut Harness) {
     for row in ["vm64", "vm32"] {
         h.case(&format!("library/its tests pass on {row}"), move || {
-            let target = Arc::new(resolve(row, &TargetOpts::default()).expect("a row").0);
-            let cfg = TestConfig {
-                dir: workspace_root(),
-                paths: vec![PathBuf::from("lib/tests")],
-                filter: None,
-                only_failed: false,
-                bail: false,
-                target: target.clone(),
-                snippets: target,
-                oracle: true,
-                fuel: Some(200_000_000),
-                strict: true,
-                reporter: Reporter::Pretty,
-                update: false,
-                ci: true,
-                allow_read: Scope::None,
-                allow_write: Scope::None,
-                jobs: 4,
-                shuffle: None,
-                color_blocks: false,
-                color: false,
-                json: false,
-                again: String::new(),
+            passes(row, None);
+        });
+    }
+    // Without the optimizer and the allocator, with both, and with registers taken in
+    // another order.
+    let modes = [
+        ("none", false, AllocMode::None),
+        ("linear", true, AllocMode::Linear),
+        ("chaos", true, AllocMode::Chaos(5)),
+    ];
+    for (name, simplify, regalloc) in modes {
+        let name = format!("library/its tests pass on x86_64-linux, registers {name}");
+        h.case(&name, move || {
+            let code = CodegenOptions {
+                simplify,
+                regalloc,
+                alloc_stats: true,
+                ..CodegenOptions::default()
             };
-            let report = enrang_testrun::run(&cfg).expect("a report");
-            assert!(!report.failed, "{}{}", report.stdout, report.stderr);
+            let symbols = false;
+            passes("x86_64-linux", Some(NativeOptions { code, symbols }));
         });
     }
     h.case(
@@ -220,7 +363,7 @@ pub fn register(h: &mut Harness) {
         || {
             let programs = [files("lib/tests"), files("tests/testrun/must-fail")].concat();
             let all: Vec<&PathBuf> = programs.iter().collect();
-            let done = in_parallel(&all, |path| loops(&make(path, |_| Root::Tests)));
+            let done = in_parallel(&all, |path| loops(&make("vm64", path, |_| Root::Tests)));
             let (mut seen, mut found) = (Entered::new(), Entered::new());
             for (helpers, loops) in done {
                 seen.extend(helpers);
@@ -253,13 +396,16 @@ pub fn register(h: &mut Harness) {
                 let mut entered = Entered::new();
                 let dir = TempDir::new("library");
                 let own = path.to_string_lossy().ends_with(".test.en");
+                let text = fs::read_to_string(path).expect("a program");
+                let stated = program_header(&text).ok().and_then(|h| h.max_memory);
+                let memory = stated.unwrap_or(Limits::default().max_memory);
                 let made = match own {
-                    true => make(path, |_| Root::Tests),
-                    false => make(path, |checked| Root::Start(checked.program.entry)),
+                    true => make("vm64", path, |_| Root::Tests),
+                    false => make("vm64", path, |checked| Root::Start(checked.program.entry)),
                 };
                 if !own {
                     for allocator in [VmAllocator::Host, VmAllocator::Enrang] {
-                        enter(&made, StartAt::Entry, allocator, &dir, &mut entered);
+                        enter(&made, StartAt::Entry, allocator, &dir, memory, &mut entered);
                     }
                 }
                 for (index, test) in made.program.tests.iter().enumerate() {
@@ -270,6 +416,7 @@ pub fn register(h: &mut Harness) {
                         StartAt::Test { index, case },
                         host,
                         &dir,
+                        memory,
                         &mut entered,
                     ) && test.each
                     {
@@ -278,7 +425,10 @@ pub fn register(h: &mut Harness) {
                 }
                 (functions(&made), entered)
             });
-            let mut missing: Entered = done.iter().flat_map(|d| d.0.iter().cloned()).collect();
+            let natively = &*NATIVELY;
+            let mut missing = natively.functions.clone();
+            missing.extend(done.iter().flat_map(|d| d.0.iter().cloned()));
+            missing.retain(|f| !natively.entered.contains(f));
             for (_, entered) in &done {
                 missing.retain(|f| !entered.contains(f));
             }
@@ -292,6 +442,17 @@ pub fn register(h: &mut Harness) {
                 "{} are not entered:\n{missing:#?}",
                 missing.len()
             );
+        },
+    );
+    h.case(
+        "library/every statement kind and intrinsic runs as machine code",
+        || {
+            let hit = &NATIVELY.forms;
+            let intrinsics = hir::IntrinsicName::ALL.iter().map(|n| n.name());
+            let all = StatementKind::ALL_NAMES.iter().copied().chain(intrinsics);
+            let wrong = all.filter(|n| hit.contains(n) == NEVER_NATIVE.contains(n));
+            let wrong: Vec<&str> = wrong.collect();
+            assert!(wrong.is_empty(), "never run, or listed and run: {wrong:?}");
         },
     );
 }

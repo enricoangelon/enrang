@@ -590,11 +590,12 @@ impl Builder<'_> {
             ConstValue::Int(0, tcx.common().int(s_ty)),
             tcx.common().int(s_ty),
         );
-        self.assign(
-            neg.into(),
-            Rvalue::Binary(BinOp::Lt, signed.clone(), zero),
-            e.span,
-        );
+        // The comparison itself reads it again.
+        let read = match signed {
+            Operand::Move(p) => Operand::Copy(*p),
+            other => other.clone(),
+        };
+        self.assign(neg.into(), Rvalue::Binary(BinOp::Lt, read, zero), e.span);
         let d = self.new_temp(bool_ty, e.span);
         let (yes, no, join) = (self.new_block(), self.new_block(), self.new_block());
         self.switch_bool(Operand::Move(neg.into()), yes, no, e.span);
@@ -783,12 +784,12 @@ impl Builder<'_> {
 
     /// An `asm` statement in an `Asm` region nested in the current one (c.5).
     fn asm(&mut self, a: &hir::HirAsm) {
-        let ins: Vec<(enrang_base::Symbol, Operand)> = a
+        let ins: Vec<(hir::AsmText, Operand)> = a
             .ins
             .iter()
             .map(|(n, e)| (*n, self.operand_of(e)))
             .collect();
-        let outs: Vec<(enrang_base::Symbol, Option<Place>)> = a
+        let outs: Vec<(hir::AsmText, Option<Place>)> = a
             .outs
             .iter()
             .map(|(n, e)| (*n, e.as_ref().map(|e| self.adjusted_place(e))))

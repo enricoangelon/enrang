@@ -276,6 +276,7 @@ pub fn elaborated(source: &str) -> String {
         name: "main.en".to_owned(),
         text: crate::no_panic::Text::Memory(source.to_owned()),
         target: None,
+        cpu: None,
         library: false,
         broken: None,
     };

@@ -1,0 +1,6 @@
+//! stdout: 32767
+//! panic: "conversion out of range: 32768 as i16" at 6:47
+console.log(narrow(32767));
+console.log(narrow(32768));
+
+private function narrow(x: u16): i16 { return x as i16; }

@@ -1,0 +1,15 @@
+//! stdout: 0\n30\n60\n90\n120\n150\n180\n210\n240
+//! panic: "integer overflow: 240 + 30" at 13:5
+let s = new Stats();
+for (let i = 0; i < 9; i++) { s.add(30); }
+console.log(s);
+
+private class Stats {
+  private total: u8 = 0;
+  private count: i64 = 0;
+  public add(n: u8): void {
+    this.count += 1;
+    console.log(this.total);
+    this.total += n;
+  }
+}

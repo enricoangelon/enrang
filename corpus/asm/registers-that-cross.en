@@ -1,0 +1,99 @@
+//! cells: lx64
+//! stdout: 87654321\n1 2 1 2\n1 2 2 1\n2 1 4 3 6 5 8 7\n4 3 2 1\n18 52 86 120
+// Each value goes where another one is, so none may be lost on the way.
+{
+  console.log(turned(1, 2, 3, 4, 5, 6, 7, 8));
+  exchanged(2, 1);
+  exchangedToo(2, 1);
+  pairs(1, 2, 3, 4, 5, 6, 7, 8);
+  integers(1, 2, 3, 4);
+  halves(0x12, 0x34, 0x56, 0x78);
+}
+
+// The last registers take values too: what moves the others may not go through them.
+private function turned(a: f64, b: f64, c: f64, d: f64, e: f64, f: f64, g: f64, h: f64): f64 {
+  let sum: f64;
+  const ten: f64 = 10;
+  unsafe {
+    asm(
+      `mulsd xmm0, xmm8; addsd xmm0, xmm1
+       mulsd xmm0, xmm8; addsd xmm0, xmm15
+       mulsd xmm0, xmm8; addsd xmm0, xmm14
+       mulsd xmm0, xmm8; addsd xmm0, xmm3
+       mulsd xmm0, xmm8; addsd xmm0, xmm2
+       mulsd xmm0, xmm8; addsd xmm0, xmm5
+       mulsd xmm0, xmm8; addsd xmm0, xmm4`,
+      {
+        in: { xmm0: h, xmm1: g, xmm15: f, xmm14: e, xmm3: d, xmm2: c, xmm5: b, xmm4: a, xmm8: ten },
+        out: { xmm0: sum },
+      },
+    );
+  }
+  return sum;
+}
+
+// Two that change places, one of which the last register is to hold too.
+private function exchanged(a: f64, b: f64): void {
+  let w: f64;
+  let x: f64;
+  let y: f64;
+  let z: f64;
+  unsafe {
+    asm(`nop`, {
+      in: { xmm1: a, xmm0: b, xmm14: b, xmm15: a },
+      out: { xmm0: w, xmm1: x, xmm14: y, xmm15: z },
+    });
+  }
+  console.log(w, x, y, z);
+}
+
+private function exchangedToo(a: f64, b: f64): void {
+  let w: f64;
+  let x: f64;
+  let y: f64;
+  let z: f64;
+  unsafe {
+    asm(`nop`, {
+      in: { xmm1: a, xmm0: b, xmm14: a, xmm15: b },
+      out: { xmm0: w, xmm1: x, xmm14: y, xmm15: z },
+    });
+  }
+  console.log(w, x, y, z);
+}
+
+private function pairs(a: f64, b: f64, c: f64, d: f64, e: f64, f: f64, g: f64, h: f64): void {
+  let [s, t, u, v]: [f64, f64, f64, f64] = [0, 0, 0, 0];
+  let [w, x, y, z]: [f64, f64, f64, f64] = [0, 0, 0, 0];
+  unsafe {
+    asm(`nop`, {
+      in: { xmm1: a, xmm0: b, xmm3: c, xmm2: d, xmm5: e, xmm4: f, xmm15: g, xmm14: h },
+      out: { xmm0: s, xmm1: t, xmm2: u, xmm3: v, xmm4: w, xmm5: x, xmm14: y, xmm15: z },
+    });
+  }
+  console.log(s, t, u, v, w, x, y, z);
+}
+
+private function integers(a: u64, b: u64, c: u64, d: u64): void {
+  let w: u64;
+  let x: u64;
+  let y: u64;
+  let z: u64;
+  unsafe {
+    asm(`nop`, { in: { rcx: a, rdx: b, rsi: c, rdi: d }, out: { rdi: w, rsi: x, rdx: y, rcx: z } });
+  }
+  console.log(w, x, y, z);
+}
+
+private function halves(a: u8, b: u8, c: u8, d: u8): void {
+  let w: u8;
+  let x: u8;
+  let y: u8;
+  let z: u8;
+  unsafe {
+    asm(`xchg ah, dh; xchg bh, ch; mov al, dh; mov cl, bh; mov dl, ch; mov bl, ah`, {
+      in: { ah: a, bh: b, ch: c, dh: d },
+      out: { al: w, dl: x, cl: y, bl: z },
+    });
+  }
+  console.log(w, x, y, z);
+}

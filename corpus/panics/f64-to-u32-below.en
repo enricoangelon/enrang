@@ -1,0 +1,6 @@
+//! stdout: 0
+//! panic: "conversion out of range: -1 as u32" at 6:46
+console.log(whole(-0.9999999999999999));
+console.log(whole(-1.0));
+
+private function whole(x: f64): u32 { return x as u32; }

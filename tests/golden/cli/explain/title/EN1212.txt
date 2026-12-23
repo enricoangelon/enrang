@@ -3,5 +3,5 @@ $ enrang explain EN1212
 [stdout]
 EN1212: stale migration hook
 
-No explain page yet: it arrives with milestone M6, and this is milestone M4.
+No explain page yet: it arrives with milestone M6, and this is milestone M5.
 [stderr]

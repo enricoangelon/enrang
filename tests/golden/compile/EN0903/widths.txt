@@ -1,0 +1,74 @@
+$ enrang check tests/compile/EN0903/widths.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0903]: `rax` can't hold a `u32`
+ --> tests/compile/EN0903/widths.fail.en:3:22
+  |
+3 |   asm(`nop`, { in: { rax: x } }); //~ EN0903 "`rax` can't hold a `u32`"
+  |                      ^^^ `rax` holds 64 bits, and `u32` is 32 bits wide
+  |
+help: name the register of that width
+  |
+3 |   asm(`nop`, { in: { eax: x } }); //~ EN0903 "`rax` can't hold a `u32`"
+  |                      ~~~
+  = explain: run `enrang explain EN0903`
+
+error[EN0903]: `ax` can't hold a `u32`
+ --> tests/compile/EN0903/widths.fail.en:4:22
+  |
+4 |   asm(`nop`, { in: { ax: x } }); //~ EN0903 "`ax` can't hold a `u32`"
+  |                      ^^ `ax` holds 16 bits, and `u32` is 32 bits wide
+  |
+help: name the register of that width
+  |
+4 |   asm(`nop`, { in: { eax: x } }); //~ EN0903 "`ax` can't hold a `u32`"
+  |                      ~~~
+  = explain: run `enrang explain EN0903`
+
+error[EN0903]: `eax` can't hold a `u64`
+ --> tests/compile/EN0903/widths.fail.en:5:23
+  |
+5 |   asm(`nop`, { out: { eax: wide } }); //~ EN0903 "`eax` can't hold a `u64`"
+  |                       ^^^ `eax` holds 32 bits, and `u64` is 64 bits wide
+  |
+help: name the register of that width
+  |
+5 |   asm(`nop`, { out: { rax: wide } }); //~ EN0903 "`eax` can't hold a `u64`"
+  |                       ~~~
+  = explain: run `enrang explain EN0903`
+
+error[EN0903]: `rax` can't hold a `f64`
+ --> tests/compile/EN0903/widths.fail.en:6:22
+  |
+6 |   asm(`nop`, { in: { rax: y } }); //~ EN0903 "`rax` can't hold a `f64`"
+  |                      ^^^ `rax` holds 64 bits, and `f64` is a float
+  |
+  = explain: run `enrang explain EN0903`
+
+error[EN0903]: `xmm0` can't hold a `u32`
+ --> tests/compile/EN0903/widths.fail.en:7:22
+  |
+7 |   asm(`nop`, { in: { xmm0: x } }); //~ EN0903 "`xmm0` can't hold a `u32`"
+  |                      ^^^^ `xmm0` holds an `f32` or an `f64`, and `u32` is 32 bits wide
+  |
+  = explain: run `enrang explain EN0903`
+
+error[EN0903]: a register can't hold a `&string`
+ --> tests/compile/EN0903/widths.fail.en:8:22
+  |
+8 |   asm(`nop`, { in: { rax: s } }); //~ EN0903 "a register can't hold a `&string`"
+  |                      ^^^ `rax` holds 64 bits
+  |
+help: bind a number, a `bool` or a raw pointer
+  = explain: run `enrang explain EN0903`
+
+error[EN0903]: `al` is bound already
+ --> tests/compile/EN0903/widths.fail.en:9:30
+  |
+9 |   asm(`nop`, { in: { eax: x, al: 1 } }); //~ EN0903 "`al` is bound already"
+  |                              ^^ it shares its bits with `eax`
+  |
+  = explain: run `enrang explain EN0903`
+
+error: aborting due to 7 previous errors

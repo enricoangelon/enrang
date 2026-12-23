@@ -105,6 +105,7 @@ impl Mono<'_> {
             relocs: Vec::new(),
             rodata: true,
             align,
+            fixed: None,
         };
         if let Some(value) = value {
             self.encode(&mut def, 0, ty, value)?;
@@ -129,7 +130,10 @@ impl Mono<'_> {
             return internal(format!("`{name}` has no value"));
         };
         let id = self.new_static(&name, ty, value.as_ref())?;
-        self.out.statics[id].rodata = constant;
+        let fixed = self.tcx.def(def).attrs.at;
+        let made = &mut self.out.statics[id];
+        made.rodata = constant;
+        made.fixed = fixed;
         self.statics.by_def.insert(def, id);
         Ok(id)
     }
@@ -145,6 +149,7 @@ impl Mono<'_> {
             relocs: Vec::new(),
             rodata: true,
             align: 1,
+            fixed: None,
         });
         self.out.strings.insert(id, s);
         s

@@ -8,10 +8,11 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
+use std::time::Duration;
 
 use enrang_target::{TargetOpts, TargetSpec, resolve};
 use enrang_testkit::{Harness, TempDir, workspace_root};
-use enrang_testrun::{Problem, Report, Reporter, TestConfig, run};
+use enrang_testrun::{Cell, Problem, Report, Reporter, TestConfig, run};
 use enrang_vm::Scope;
 
 fn row(name: &str) -> Arc<TargetSpec> {
@@ -26,10 +27,15 @@ fn config(dir: PathBuf) -> TestConfig {
         filter: None,
         only_failed: false,
         bail: false,
-        target: row("vm64"),
+        cells: vec![Cell {
+            target: row("vm64"),
+            native: None,
+            flags: String::new(),
+        }],
         snippets: row("x86_64-linux"),
         oracle: false,
         fuel: None,
+        time: Duration::from_secs(10),
         strict: false,
         reporter: Reporter::Pretty,
         update: false,

@@ -1,7 +1,7 @@
 $ enrang -h
 [exit 0]
 [stdout]
-The Enrang command line, milestone M4.
+The Enrang command line, milestone M5.
 
 Enrang is being built: it checks, formats, runs and tests programs, in its VM, and it
 cannot yet compile one to native code.
@@ -9,8 +9,9 @@ cannot yet compile one to native code.
 Usage: enrang <command> [arguments]
 
 Commands that work today:
-  run [file] [-- args]    Run a program in the VM, with `--vm`; M5 runs it natively
-  test [paths]            Run tests in the VM; M5 runs them natively too
+  build [file]            Compile a program to an executable file
+  run [file] [-- args]    Build a program and run it, or run it in the VM with `--vm`
+  test [paths]            Run tests in the VM, or natively for a `--target`
   check [file]            Check a file's syntax, types and borrows
   fmt [paths] [--check]   Format files in the canonical style, or report those that would change
   explain <code>          Print the page of a diagnostic code, or its title until the page arrives
@@ -18,8 +19,7 @@ Commands that work today:
   targets [--evidence]    List targets, CPU levels and aliases; --evidence prints the support table
 
 Commands that later milestones deliver, each saying which one today:
-  build [file]  M5 builds native output
-  dev <file>    M6 delivers the dev session with hot reload
+  dev <file>  M6 delivers the dev session with hot reload
 
 Outside the prototype, each reported as EN1301:
   install add publish doc lsp repl bench debug upgrade

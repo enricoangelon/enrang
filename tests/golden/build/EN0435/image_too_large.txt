@@ -1,0 +1,24 @@
+$ enrang build a.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0435]: the program is too large for `x86_64-linux`
+  = note: it can take 2147483647 bytes, and `far`, its largest part, takes 2147483647
+  = explain: run `enrang explain EN0435`
+
+error: aborting due to 1 previous error
+$ enrang run a.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0435]: the program is too large for `x86_64-linux`
+  = note: it can take 2147483647 bytes, and `far`, its largest part, takes 2147483647
+  = explain: run `enrang explain EN0435`
+
+error: aborting due to 1 previous error
+$ enrang check a.en
+[exit 0]
+[stdout]
+[stderr]
+$ ls .
+a.en

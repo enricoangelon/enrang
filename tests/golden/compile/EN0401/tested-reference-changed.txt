@@ -1,0 +1,16 @@
+$ enrang check tests/compile/EN0401/tested-reference-changed.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0401]: `n` may be `null` here
+ --> tests/compile/EN0401/tested-reference-changed.fail.en:4:14
+  |
+3 |   wipe(n);
+  |        - this may write through it
+4 |   return get(n); //~ EN0401 "`n` may be `null` here"
+  |              ^ the test before this may no longer hold
+  |
+  = note: a writing reference may have changed `n`
+  = explain: run `enrang explain EN0401`
+
+error: aborting due to 1 previous error

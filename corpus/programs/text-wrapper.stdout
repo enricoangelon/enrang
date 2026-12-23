@@ -1,0 +1,35 @@
+16 Align.Left
+|The compiler and|
+|the machine     |
+|agree on every  |
+|byte, or one of |
+|them is wrong. A|
+|word such as    |
+|incomprehensibil|
+|ities may be    |
+|longer than the |
+|line that holds |
+|it, and then it |
+|is cut. Short   |
+|words fit.      |
+30 Align.Right
+|  The compiler and the machine|
+|agree on every byte, or one of|
+| them is wrong. A word such as|
+|  incomprehensibilities may be|
+|     longer than the line that|
+| holds it, and then it is cut.|
+|              Short words fit.|
+41 Align.Centre
+|  The compiler and the machine agree on  |
+| every byte, or one of them is wrong. A  |
+|word such as incomprehensibilities may be|
+| longer than the line that holds it, and |
+|    then it is cut. Short words fit.     |
+36 Align.Full
+|The  compiler  and the machine agree|
+|on  every  byte,  or  one of them is|
+|wrong.     A     word     such    as|
+|incomprehensibilities  may be longer|
+|than  the  line  that  holds it, and|
+|then it is cut. Short words fit.    |

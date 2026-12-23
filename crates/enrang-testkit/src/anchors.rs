@@ -107,6 +107,9 @@ pub fn fixture_target(text: &str) -> Result<Option<String>, String> {
 pub struct FixtureHeader {
     /// `//! target: <name>`: checked with `--target=<name>`.
     pub target: Option<String>,
+    /// `//! target: <name>, cpu: <level>`: with `--cpu=<level>` too, for a rule of the
+    /// levels.
+    pub cpu: Option<String>,
     /// `//! library`: loaded as a library module, through `check`'s internal
     /// `--library` flag, for a rule only library code can meet (G50: `extend` on an
     /// object type or a tuple, EN0439).
@@ -115,7 +118,7 @@ pub struct FixtureHeader {
 
 impl FixtureHeader {
     /// The arguments of `enrang check` before the file: the internal `--library`
-    /// first, then `--target=`.
+    /// first, then `--target=` and `--cpu=`.
     pub fn check_flags(&self) -> Vec<String> {
         let mut flags = Vec::new();
         if self.library {
@@ -124,12 +127,15 @@ impl FixtureHeader {
         if let Some(target) = &self.target {
             flags.push(format!("--target={target}"));
         }
+        if let Some(cpu) = &self.cpu {
+            flags.push(format!("--cpu={cpu}"));
+        }
         flags
     }
 }
 
-/// A fixture's header: its leading lines that are `//! target: <name>` or
-/// `//! library`, in either order, each at most once (`//! covers:` lines may stand
+/// A fixture's header: its leading lines that are `//! target: <name>`, which may end in
+/// `, cpu: <level>`, or `//! library`, in either order, each at most once (`//! covers:` lines may stand
 /// anywhere and are read elsewhere). Either header on a line after a line that is
 /// neither is a broken fixture, and so is a target that names nothing: the error
 /// says why. The CLI fixture runner, the meta gate and the page runner read it
@@ -153,7 +159,17 @@ pub fn fixture_header(text: &str) -> Result<FixtureHeader, String> {
             if name.is_empty() {
                 return Err("names no target on its `//! target:` line".to_owned());
             }
+            let (name, cpu) = match name.split_once(", cpu: ") {
+                Some((name, cpu)) => (name, Some(cpu)),
+                None => (name, None),
+            };
+            if name.contains([' ', ',']) || cpu.is_some_and(|cpu| cpu.contains([' ', ','])) {
+                return Err("says more on its `//! target:` line than \
+                            `<name>` or `<name>, cpu: <level>`"
+                    .to_owned());
+            }
             header.target = Some(name.to_owned());
+            header.cpu = cpu.map(str::to_owned);
         } else if library(line) {
             if header.library {
                 return Err("says `//! library` twice".to_owned());

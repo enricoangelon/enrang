@@ -1,0 +1,3 @@
+console.log(done(3));
+
+private function done(tries: int): bool { return tries == 3; }

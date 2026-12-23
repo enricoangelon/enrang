@@ -1,0 +1,52 @@
+//! stdout: 0 wrong
+// A value on a 64-byte boundary begins somewhere in the room that a frame has for it.
+// Wherever that is, it shares no byte with what lies beside it nor with a call's frame.
+let wrong: usize = 0;
+for (const depth of 0..16) { wrong += below(depth, 0); }
+console.log(wrong, "wrong");
+
+private function below(depth: usize, pushed: usize): usize {
+  if (depth > 0) { return below(depth - 1, pushed + depth) + (pushed > 1000 ? 1 : 0); }
+  let before: u8[40] = [1; 40];
+  let first = new Line { bytes: [2; 64] };
+  let between: u8[24] = [3; 24];
+  let second = new Line { bytes: [4; 64] };
+  let after: u8[8] = [5; 8];
+  // Each is written once more, after all the others are.
+  for (const b of &before) { *b += 10; }
+  for (const b of &first.bytes) { *b += 10; }
+  for (const b of &between) { *b += 10; }
+  for (const b of &second.bytes) { *b += 10; }
+  for (const b of &after) { *b += 10; }
+  const used = fill(7);
+  return used -
+    7 * 512 +
+    (&before as *u8[40] as usize) % 8 +
+    others(&before, 11) +
+    others(&first.bytes, 12) +
+    others(&between, 13) +
+    others(&second.bytes, 14) +
+    others(&after, 15) +
+    (&first as *Line as usize) % 64 +
+    (&second as *Line as usize) % 64;
+}
+
+// Takes a frame of its own and writes all of it.
+private function fill(with: u8): usize {
+  const bytes: u8[512] = [with; 512];
+  let sum: usize = 0;
+  for (const b of &bytes) { sum += *b as usize; }
+  return sum;
+}
+
+private function others(bytes: &Slice<u8>, want: u8): usize {
+  let n: usize = 0;
+  for (const b of bytes) {
+    if (*b != want) { n += 1; }
+  }
+  return n;
+}
+
+@align(64) private final class Line {
+  public bytes: u8[64];
+}

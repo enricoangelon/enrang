@@ -954,7 +954,7 @@ pub enum SizeForm {
 /// `AsmExpr = "asm" "(" ( TemplateLit | StringLit ) [ "," AsmOptions ] [ "," ] ")"`.
 #[derive(Clone, Eq, PartialEq, Debug)]
 pub struct AsmExpr {
-    /// A `Template` or `Str` expression. A hole is EN0915 in phase 4, so it is kept.
+    /// A `Template` or `Str` expression. A hole is EN0915 in phase 2, so it is kept.
     pub template: Box<Expr>,
     /// `AsmOptions = "{" AsmOption % "," "}"`, in the order written; `None` when
     /// there is no options literal at all.

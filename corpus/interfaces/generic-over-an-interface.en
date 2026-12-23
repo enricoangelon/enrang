@@ -1,0 +1,73 @@
+//! stdout: Score { v: 9, tag: 2 }\nzebra 2.75 200\n95 67 50 54 42 26 11 13
+console.log(
+  top(
+    &[
+      new Score { v: 3, tag: 1 },
+      new Score { v: 9, tag: 2 },
+      new Score { v: 9, tag: 3 },
+    ],
+  ),
+);
+console.log(
+  top(&["pear", "fig", "zebra", "apple"]),
+  top(&[2.5, -1.0, 2.75]),
+  top(&[7 as u8, 200, 9]),
+);
+let q = new Heap<Score>();
+for (const [i, v] of pairs([5, 1, 4, 1, 5, 9, 2, 6])) { q.push(new Score { v, tag: i }); }
+let line = "";
+while (true) {
+  const s = q.pop();
+  if (s == null) { break; }
+  line += `${s.v}${s.tag} `;
+}
+console.log(line.trim());
+
+private final class Score implements Copy, Ord {
+  public v: i32;
+  public tag: i32;
+  public compare(other: &Score): i32 {
+    const c = this.v.compare(&other.v);
+    return c != 0 ? c : other.tag.compare(&this.tag);
+  }
+}
+
+private function pairs(xs: i32[]): [i32, i32][] {
+  let out: [i32, i32][] = [];
+  for (const x of xs) { out.push([out.length() as i32, x]); }
+  return out;
+}
+
+private function top<T extends Ord>(xs: &Slice<T>): &T {
+  let best = &xs[0];
+  for (const x of xs) {
+    if (x.compare(best) > 0) { best = x; }
+  }
+  return best;
+}
+
+private class Heap<T extends Ord> {
+  private items: T[] = [];
+  public push(x: T): void {
+    this.items.push(x);
+    let i = this.items.length() - 1;
+    while (i > 0 && this.items[i].compare(&this.items[(i - 1) / 2]) > 0) {
+      this.items.swap(i, (i - 1) / 2);
+      i = (i - 1) / 2;
+    }
+  }
+  public pop(): T | null {
+    if (this.items.isEmpty()) { return null; }
+    const out = this.items.swapRemove(0);
+    let i = 0;
+    while (true) {
+      let big = i;
+      for (const k of 2 * i + 1..2 * i + 3) {
+        if (k < this.items.length() && this.items[k].compare(&this.items[big]) > 0) { big = k; }
+      }
+      if (big == i) { return out; }
+      this.items.swap(i, big);
+      i = big;
+    }
+  }
+}

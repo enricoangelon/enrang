@@ -517,3 +517,39 @@ private function power(x: f64, y: f64): f64 {
   const c = expRest(w);
   return scaled(1.0 - (w * c / (c - 2.0) - (lost + w * lost) - w), n as i32);
 }
+
+private const MAGNITUDE: u64 = u64.MAX >> 1;
+
+private const INFINITE: u64 = 2047 << 52;
+
+/// The size of a float that is no zero, as `m * 2^(e - 1075)` with `m` of 53 bits.
+private function parts(bits: u64): [u64, i32] {
+  const e = (bits >> 52) as i32;
+  if (e != 0) { return [bits & FRACTION | IMPLICIT, e]; }
+  const up = bits.leadingZeros() - 11;
+  return [bits << up, 1 - up as i32];
+}
+
+/// `x % y` for machine code, which has no instruction for it: exact, with the sign of `x`.
+@lang("remf64") private function __remf64(x: f64, y: f64): f64 {
+  const [a, b] = [x.toBits() & MAGNITUDE, y.toBits() & MAGNITUDE];
+  if (a >= INFINITE || b > INFINITE || b == 0) { return f64.NAN; }
+  if (a < b) { return x; }
+  let [m, e] = parts(a);
+  const [n, d] = parts(b);
+  // One bit at a time of a quotient that nothing asks for.
+  while (e > d) {
+    if (m >= n) { m -= n; }
+    m <<= 1;
+    e--;
+  }
+  if (m >= n) { m -= n; }
+  if (m != 0) {
+    const up = m.leadingZeros() - 11;
+    m <<= up;
+    e -= up as i32;
+    // The leading one is implied, unless the number is below the least that has one.
+    m = e > 0 ? m & FRACTION | e as u64 << 52 : m >> (1 - e) as u32;
+  }
+  return f64.fromBits(x.toBits() & ~MAGNITUDE | m);
+}

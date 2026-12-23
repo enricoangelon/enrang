@@ -1,0 +1,20 @@
+; An address is read where it is used, with its index and its offset, but not with two
+; indices.
+fn addresses(v0, v1) {
+  regs gggggg
+  slot s0: 64, 8
+b0:
+  fill [s0], 0, 64
+  v2 = lea [s0 + 8]
+  v3 = lea [v2 + v1*8 + 4]
+  v4 = load.q [v3 + 4]
+  v5 = 3
+  store.q [v0 + v5*4], v4
+  v3 = lea [v0 + 16]
+  v0 = add.q v0, 8
+  v5 = load.q [v3]
+  v2 = lea [v0 + v1*4]
+  v4 = load.q [v2 + v1*2]
+  v5 = add.q v5, v4
+  ret v5
+}

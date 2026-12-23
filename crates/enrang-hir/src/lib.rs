@@ -60,10 +60,11 @@ pub use adt::{
     VariantDef, VariantValue,
 };
 pub use body::{
-    Adjust, Arm, ArmBody, ArmValue, ArrayPart, ArrowBody, ArrowBodyKind, BinOp, BindingMode, Block,
-    Body, BodyOwner, Callee, Capture, CastKind, ConvKind, ErrForm, ExpectArg, ExpectForm, Expr,
-    ExprKind, FieldInits, ForSource, FormKind, HirAsm, LocalDecl, LocalKind, LogOp, Matcher,
-    OptChain, OptMember, Pat, SpreadKind, Stmt, StmtKind, TplPart, TryKind, UnOp, is_path_place,
+    Adjust, Arm, ArmBody, ArmValue, ArrayPart, ArrowBody, ArrowBodyKind, AsmText, BinOp,
+    BindingMode, Block, Body, BodyOwner, Callee, Capture, CastKind, ConvKind, ErrForm, ExpectArg,
+    ExpectForm, Expr, ExprKind, FieldInits, ForSource, FormKind, HirAsm, LocalDecl, LocalKind,
+    LogOp, Matcher, OptChain, OptMember, Pat, SpreadKind, Stmt, StmtKind, TplPart, TryKind, UnOp,
+    is_path_place,
 };
 pub use consts::{ConstTree, ConstValue, FnRef, StringTable};
 pub use contract::{

@@ -1,0 +1,38 @@
+//! stdout: file
+//! allocs: 12
+// What a function takes by value it gives back at its end, whether it reads it, passes it on or never looks at it.
+console.log(longer("abc" + "def"));
+ignored("un" + "used");
+console.log(sometimes("x" + "y", false), sometimes("x" + "z", true));
+console.log(size(new Pair { a: "one" + "1", b: "two" + "2" }));
+console.log(told(Said.Text { text: "he" + "llo" }), told(Said.Nothing));
+console.log(count(["p" + "q", "r"]));
+const add = (s: string) => s + "!";
+console.log(add("no" + "w"));
+
+private class Pair {
+  public a: string;
+  public b: string;
+}
+
+private enum Said {
+  Text { text: string },
+  Nothing,
+}
+
+private function longer(s: string): string { return s + "x"; }
+
+private function ignored(s: string): void {}
+
+private function sometimes(s: string, given: bool): string { return given ? s : "no"; }
+
+private function size(p: Pair): isize { return p.a.length() + p.b.length(); }
+
+private function told(said: Said): isize {
+  return match (said) {
+    Said.Text => said.text.length(),
+    Said.Nothing => 0,
+  };
+}
+
+private function count(xs: string[]): isize { return xs.length(); }

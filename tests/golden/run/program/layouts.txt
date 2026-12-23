@@ -14,4 +14,4 @@ $ enrang run --vm --layout=vm16 a.en
 [stderr]
 error: `--layout=vm16` is not a value of `--layout`
 note: the values of `--layout` are `vm64` and `vm32`
-usage: enrang run --vm [file] [flags] [-- args]
+usage: enrang run [file] [flags] [-- args]

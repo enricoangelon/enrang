@@ -1,0 +1,7 @@
+private unsafe let count: u16 = 5;
+
+@at(0xB8000) private unsafe let cursor: u16;
+
+public unsafe function start(): void {
+  cursor = count;
+}

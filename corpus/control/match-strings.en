@@ -1,0 +1,15 @@
+//! stdout: 1\n4\n20\n3\n2\n30\n5\n30\n40
+for (const w of ["add", "added", "ad", "", "sub", "Add", "città", "mul", "add\0"]) {
+  console.log(code(&w));
+}
+
+private function code(w: &string): i32 {
+  return match (w) {
+    "add", "plus" => 1,
+    "sub" => 2,
+    "" => 3,
+    "added" => 4,
+    "città" => 5,
+    default => w.length() as i32 * 10,
+  };
+}

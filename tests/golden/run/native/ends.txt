@@ -1,0 +1,49 @@
+$ enrang run panic.en
+[exit 101]
+[stdout]
+before
+[stderr]
+panic: index 3 is out of bounds for length 3
+  --> panic.en:3:13
+stack:
+  <top level> (panic.en:3:13)
+$ enrang run error.en
+[exit 1]
+[stdout]
+[stderr]
+error: 3 is odd
+$ enrang run exit.en
+[exit 3]
+[stdout]
+leaving
+[stderr]
+$ enrang run wild.en
+[exit 139]
+[stdout]
+[stderr]
+error: the program was ended by signal 11, SIGSEGV
+$ enrang run deep.en
+[exit 139]
+[stdout]
+[stderr]
+error: the program was ended by signal 11, SIGSEGV
+$ enrang run --target=i386-linux exit.en
+[exit 2]
+[stdout]
+[stderr]
+error: `enrang run --target=i386-linux` arrives with milestone M8
+note: M8 builds 32-bit code, from the 80386 on
+note: this is milestone M5, so nothing was done
+$ enrang run --target=i386-none exit.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0305]: `os` is neither an item nor a module of `os`
+ --> exit.en:1:10
+  |
+1 | import { os } from "os";
+  |          ^^ not found
+  |
+  = explain: run `enrang explain EN0305`
+
+error: aborting due to 1 previous error

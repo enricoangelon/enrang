@@ -7,10 +7,10 @@ use std::sync::Arc;
 
 use enrang_base::{IdVec, Idx, SourceMap, Span};
 use enrang_diag::Code;
-use enrang_hir::{DefId, FieldIdx, Matcher, StringId, Ty, TyList};
+use enrang_hir::{DefId, FieldIdx, LangItem, Matcher, StringId, Ty, TyList};
 use enrang_layout::StrForm;
 use enrang_mir::{Body, BodyOwner, InstanceId, Local, StaticId};
-use enrang_target::TargetSpec;
+use enrang_target::{AsmAttrs, TargetSpec};
 
 /// A row of [`MonoProgram::shapes`].
 #[derive(Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Hash, Debug)]
@@ -56,6 +56,8 @@ pub struct StaticDef {
     pub relocs: Vec<(u32, Reloc)>,
     pub rodata: bool,
     pub align: u64,
+    /// Where an `@at` one is: outside the program, which holds none of its bytes.
+    pub fixed: Option<u64>,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -77,6 +79,8 @@ pub struct MonoBody {
     pub sig_hash: u64,
     /// Whether its first argument is a method's `this`.
     pub takes_this: bool,
+    /// How the `asm`s in it are read.
+    pub asm: AsmAttrs,
     /// The arguments the references of a writable result may come from, which the
     /// caller retags under `--oracle` (D:132).
     pub retag: Vec<u32>,
@@ -171,6 +175,9 @@ pub struct Field {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ClassInfo {
     pub table: StaticId,
+    /// The table of some object that a reference to the class may be to, its own or a
+    /// subclass's: a class that no object is exactly of has no code in its own.
+    pub used: Option<StaticId>,
     /// The word of each method a `Virtual` call can name, overrides included.
     pub slots: BTreeMap<DefId, u32>,
 }
@@ -279,6 +286,15 @@ pub mod frame {
     pub const MARGIN: u8 = 2;
     pub const SNAPSHOT: u8 = 3;
 
+    /// What a native program allocated, the last frame of all: after the start every
+    /// payload has, three `u64`s for the allocations, then the blocks and the bytes
+    /// that were never given back.
+    pub const COUNTS: u8 = 5;
+
+    /// The number of a block that ran for the first time, a `u32`, of a native program
+    /// with probes.
+    pub const HIT: u8 = 6;
+
     /// A number's record: its tag, twice its size plus 1 when signed, and its bytes.
     pub const BOOL: u8 = b'B';
     pub const INT: u8 = b'I';
@@ -324,6 +340,8 @@ pub struct MonoProgram {
     /// How each instance is named in a panic's stack: a user function's name, or
     /// `None` for library code and shims, which a stack leaves out ([D36]).
     pub names: IdVec<InstanceId, Option<String>>,
+    /// What listings and symbol tables call each instance.
+    pub labels: IdVec<InstanceId, String>,
     pub reach: IdVec<InstanceId, Reach>,
     /// The instances each one names: what it calls, drops with, and takes the address of.
     pub calls: IdVec<InstanceId, BTreeSet<InstanceId>>,
@@ -338,6 +356,8 @@ pub struct MonoProgram {
     pub shown: Vec<Shown>,
     /// `__rt_alloc`, which `AllocArray` calls.
     pub rt_alloc: Option<InstanceId>,
+    /// `LangItem::HELPERS`, in a program for a native target.
+    pub helpers: BTreeMap<LangItem, InstanceId>,
     pub host_names: Vec<String>,
     /// Whether any user body has an `unsafe` region (c.6).
     pub user_unsafe: bool,
@@ -352,6 +372,7 @@ impl MonoProgram {
             instances: IdVec::new(),
             bodies: IdVec::new(),
             names: IdVec::new(),
+            labels: IdVec::new(),
             reach: IdVec::new(),
             calls: IdVec::new(),
             shapes: IdVec::new(),
@@ -362,6 +383,7 @@ impl MonoProgram {
             sites: Vec::new(),
             shown: Vec::new(),
             rt_alloc: None,
+            helpers: BTreeMap::new(),
             host_names: Vec::new(),
             user_unsafe: false,
             map,

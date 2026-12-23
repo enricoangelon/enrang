@@ -39,6 +39,9 @@ pub(crate) struct Common {
     pub target: Option<String>,
     pub cpu: Option<String>,
     pub float: Option<String>,
+    /// `--format=` and `--trace=`, of the commands that write a program.
+    pub format: Option<String>,
+    pub trace: Option<String>,
     pub color: Color,
     pub json: bool,
     /// `--emit=`'s value as written; the command checks it (M3 plan D23).
@@ -107,6 +110,8 @@ pub(crate) fn parse<'a>(
         target: None,
         cpu: None,
         float: None,
+        format: None,
+        trace: None,
         color: Color::Auto,
         json: false,
         emit: None,
@@ -245,6 +250,7 @@ pub(crate) fn deferred_diagnostics(deferred: &[&str]) -> Vec<Diagnostic> {
 
 /// A flag of one command, as its help shows it: `--bail`, `--fuel=<n>`,
 /// `--allow-read[=<paths>]` or `-t <pattern>`.
+#[derive(Copy, Clone)]
 pub(crate) struct Flag(pub &'static str, pub &'static str);
 
 /// A flag that a later milestone delivers: its name, when, and what will do it.
@@ -267,8 +273,16 @@ impl Flag {
 pub(crate) fn rows(flags: &[Flag], common: &[(&str, &str)]) -> String {
     let own = flags.iter().map(|f| (f.0, f.1));
     let all = own.chain(common.iter().copied());
-    let all = all.chain([("-h, --help", "Print this help")]);
-    let rows: Vec<Vec<String>> = all
+    listed_rows(all.chain([("-h, --help", "Print this help")]))
+}
+
+/// `flags`, for a second list of them on a help page.
+pub(crate) fn more_rows(flags: &[Flag]) -> String {
+    listed_rows(flags.iter().map(|f| (f.0, f.1)))
+}
+
+fn listed_rows<'a>(rows: impl Iterator<Item = (&'a str, &'a str)>) -> String {
+    let rows: Vec<Vec<String>> = rows
         .map(|(form, what)| vec![format!("  {form}"), what.to_owned()])
         .collect();
     table(&rows)
@@ -420,12 +434,12 @@ impl Given {
         })
     }
 
-    fn read(
+    pub(crate) fn read<T>(
         &self,
         name: &str,
         what: &str,
-        read: impl Fn(&str) -> Option<u64>,
-    ) -> Result<Option<u64>, Outcome> {
+        read: impl Fn(&str) -> Option<T>,
+    ) -> Result<Option<T>, Outcome> {
         let Some(value) = self.value(name) else {
             return Ok(None);
         };

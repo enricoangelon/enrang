@@ -1,0 +1,22 @@
+//! stdout: file
+console.log(isEven(1000), isOdd(777), isEven(-3));
+let line = "";
+for (let i = 0; i < 20; i++) { line += `${female(i)}/${male(i)} `; }
+console.log(line.trim());
+console.log(ackermann(2, 9), ackermann(3, 4), hanoi(10, 1, 2, 3));
+
+private function isEven(n: i32): bool { return n == 0 ? true : isOdd(n.abs() - 1); }
+private function isOdd(n: i32): bool { return n == 0 ? false : isEven(n.abs() - 1); }
+private function female(n: i32): i32 { return n == 0 ? 1 : n - male(female(n - 1)); }
+private function male(n: i32): i32 { return n == 0 ? 0 : n - female(male(n - 1)); }
+
+private function ackermann(m: i64, n: i64): i64 {
+  if (m == 0) { return n + 1; }
+  if (n == 0) { return ackermann(m - 1, 1); }
+  return ackermann(m - 1, ackermann(m, n - 1));
+}
+
+private function hanoi(n: i32, from: i32, to: i32, other: i32): i64 {
+  if (n == 0) { return 0; }
+  return hanoi(n - 1, from, other, to) + (from * to) as i64 + hanoi(n - 1, other, to, from);
+}

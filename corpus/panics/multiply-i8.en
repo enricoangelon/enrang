@@ -1,0 +1,6 @@
+//! stdout: -64
+//! panic: "integer overflow: -64 * -2" at 6:50
+console.log(work(-64, 1));
+console.log(work(-64, -2));
+
+private function work(a: i8, b: i8): i8 { return a * b; }

@@ -1,0 +1,7 @@
+//! target: i386-linux
+public unsafe function f(x: u32): void {
+  asm(`mov rax, 1`); //~ EN0917 "`rax` is a register of 64-bit code"
+  asm(`mov sil, 1`); //~ EN0917 "`sil`"
+  asm(`nop`, { in: { r8d: x } }); //~ EN0917 "`r8d`"
+  asm(`nop`, { clobbers: ["xmm9"] }); //~ EN0917 "`xmm9`"
+}

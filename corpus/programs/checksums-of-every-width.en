@@ -1,0 +1,78 @@
+//! stdout: file
+// CRC-8, CRC-16/CCITT-FALSE, CRC-32, CRC-64/XZ and Adler-32: the published check values
+// of "123456789" are f4, 29b1, cbf43926, 995dc9bbdf1939fa and 91e01de.
+private function main(): void {
+  const table = crcTable();
+  for (const text of ["", "a", "123456789", "The quick brown fox jumps over the lazy dog"]) {
+    const data = bytesOf(&text);
+    console.log(
+      crc8(&data).hex(),
+      crc16(&data).hex(),
+      crc32(&data, &table).hex(),
+      crc64(&data).hex(),
+      adler(&data).hex(),
+    );
+  }
+}
+
+private function bytesOf(s: &string): u8[] {
+  let out = u8[].withCapacity(s.length());
+  for (let i = 0; i < s.length(); i++) { out.push(s.byteAt(i)); }
+  return out;
+}
+
+private function crcTable(): u32[256] {
+  let table: u32[256] = [0; 256];
+  for (let i = 0; i < 256; i++) {
+    let c = i as u32;
+    for (const _ of 0..8) { c = (c & 1) != 0 ? c >> 1 ^ 0xEDB88320 : c >> 1; }
+    table[i] = c;
+  }
+  return table;
+}
+
+private function crc32(data: &Slice<u8>, table: &u32[256]): u32 {
+  let c: u32 = 0xFFFFFFFF;
+  for (const b of data) { c = c >> 8 ^ table[(c ^ *b as u32) & 0xFF]; }
+  return ~c;
+}
+
+private function crc8(data: &Slice<u8>): u8 {
+  let c: u8 = 0;
+  for (const b of data) {
+    c ^= *b;
+    for (const _ of 0..8) { c = c >= 0x80 ? c.wrappingShl(1) ^ 7 : c << 1; }
+  }
+  return c;
+}
+
+private function crc16(data: &Slice<u8>): u16 {
+  let c: u16 = 0xFFFF;
+  for (const b of data) {
+    c ^= (*b as u16) << 8;
+    for (const _ of 0..8) { c = (c & 0x8000) != 0 ? c << 1 ^ 0x1021 : c << 1; }
+  }
+  return c;
+}
+
+private function crc64(data: &Slice<u8>): u64 {
+  let c = u64.MAX;
+  for (const b of data) {
+    c ^= *b as u64;
+    for (const _ of 0..8) {
+      const low = c & 1;
+      c >>= 1;
+      if (low == 1) { c ^= 0xC96C5795D7870F42; }
+    }
+  }
+  return ~c;
+}
+
+private function adler(data: &Slice<u8>): u32 {
+  let [a, b]: [u32, u32] = [1, 0];
+  for (const x of data) {
+    a = (a + *x as u32) % 65521;
+    b = (b + a) % 65521;
+  }
+  return b << 16 | a;
+}

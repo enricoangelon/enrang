@@ -15,7 +15,7 @@ pub fn register(h: &mut Harness) {
         assert_eq!((h.allocs, h.max_memory), (Some(3), Some(16 << 20)));
         assert_eq!(h.rows, ["F13", "F8"]);
         assert_eq!(h.status(), 101, "`exit` after the header is code's");
-        assert!(h.cells.on_vm("vm32") && !h.cells.on_vm("vm64"));
+        assert!(h.cells.has("vm32") && !h.cells.has("vm64"));
         assert!(h.states_a_run());
     });
     h.case("program/no header states nothing", || {

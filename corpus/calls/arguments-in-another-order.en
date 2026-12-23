@@ -1,0 +1,25 @@
+//! stdout: [81726354][21436587][23456111]\n231564\n312256.5 213175.5
+// Passing its own parameters on in another order makes a function shuffle registers.
+console.log(first(1, 2, 3, 4, 5, 6, 7, 8));
+console.log(turn(1, 2, 3, 4, 5, 6, 40));
+console.log(cross(0.5, 1, 1.5, 2, 2.5, 3));
+
+private function first(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64): string {
+  return show(h, a, g, b, f, c, e, d) + show(b, a, d, c, f, e, h, g) + show(b, c, d, e, f, a, a, a);
+}
+
+private function show(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64): string {
+  return `[${a}${b}${c}${d}${e}${f}${g}${h}]`;
+}
+
+private function turn(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, left: i32): string {
+  return left == 0 ? `${a}${b}${c}${d}${e}${f}` : turn(b, c, a, e, f, d, left - 1);
+}
+
+private function cross(x: f64, a: i64, y: f64, b: i64, z: f64, c: i64): string {
+  return `${swap(z, c, x, a, y, b)} ${swap(y, b, z, a, x, c)}`;
+}
+
+private function swap(x: f64, a: i64, y: f64, b: i64, z: f64, c: i64): f64 {
+  return x * 100.0 + y * 10.0 + z + (a * 100 + b * 10 + c) as f64 * 1000.0;
+}

@@ -18,6 +18,8 @@ pub enum LangLayer {
     Alloc,
     OsNone,
     OsHosted,
+    /// Hosted with no VM below it.
+    OsNative,
 }
 
 impl LangLayer {
@@ -28,6 +30,7 @@ impl LangLayer {
             LangLayer::Alloc => "alloc",
             LangLayer::OsNone => "os/none",
             LangLayer::OsHosted => "os/vm",
+            LangLayer::OsNative => "os/linux_x64",
         }
     }
 }
@@ -123,6 +126,20 @@ define_lang_items! {
     OsArgs "os_args" OsHosted M4,
     OsTestFrame "os_test_frame" OsHosted M4,
     OsExit "os_exit" OsHosted M4,
+    PanicBounds "panic_bounds" Core M5,
+    PanicOverflow "panic_overflow" Core M5,
+    PanicNeg "panic_neg" Core M5,
+    PanicZero "panic_zero" Core M5,
+    PanicShift "panic_shift" Core M5,
+    PanicCast "panic_cast" Core M5,
+    PanicCastF64 "panic_cast_f64" Core M5,
+    PanicCastF32 "panic_cast_f32" Core M5,
+    PanicNull "panic_null" Core M5,
+    PanicClass "panic_class" Core M5,
+    Remf64 "remf64" Core M5,
+    CpuHas "cpu_has" Core M5,
+    OsStart "os_start" OsNative M5,
+    OsTestPick "os_test_pick" OsNative M5,
 }
 
 impl LangItem {
@@ -142,6 +159,24 @@ impl LangItem {
             LangItem::FmtNested | LangItem::TestEq | LangItem::TestShow
         )
     }
+
+    /// The functions that only machine code calls: what a failed check goes to, and
+    /// what takes more than an instruction.
+    pub const HELPERS: &'static [LangItem] = &[
+        LangItem::PanicBounds,
+        LangItem::PanicOverflow,
+        LangItem::PanicNeg,
+        LangItem::PanicZero,
+        LangItem::PanicShift,
+        LangItem::PanicCast,
+        LangItem::PanicCastF64,
+        LangItem::PanicCastF32,
+        LangItem::PanicNull,
+        LangItem::PanicClass,
+        LangItem::Remf64,
+        LangItem::CpuHas,
+        LangItem::OsStart,
+    ];
 
     /// The sealed interfaces, whose implementers are the compiler's table
     /// (SPEC 4.4 "Sealed bounds"): `__Int`, `__Float`, `VolatileValue`,

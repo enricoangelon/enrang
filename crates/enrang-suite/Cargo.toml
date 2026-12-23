@@ -21,6 +21,7 @@ test = false
 enrang-cli = { path = "../enrang-cli" }
 
 [dev-dependencies]
+enrang-base = { path = "../enrang-base" }
 enrang-diag = { path = "../enrang-diag" }
 enrang-target = { path = "../enrang-target" }
 enrang-testkit = { path = "../enrang-testkit" }

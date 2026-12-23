@@ -1,0 +1,103 @@
+$ enrang check tests/compile/EN0903/operands.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0903]: `mov` does not take these operands
+ --> tests/compile/EN0903/operands.fail.en:2:8
+  |
+2 |   asm(`mov eax, cl`, { in: { ecx: x }, clobbers: ["eax"] }); //~ EN0903 "`mov` does not take these operands"
+  |        ^^^^^^^^^^^ no form of the instruction has them
+  |
+  = explain: run `enrang explain EN0903`
+
+error[EN0903]: `add` does not take these operands
+ --> tests/compile/EN0903/operands.fail.en:3:8
+  |
+3 |   asm(`add eax`, { clobbers: ["eax"] }); //~ EN0903
+  |        ^^^^^^^ no form of the instruction has them
+  |
+  = explain: run `enrang explain EN0903`
+
+error[EN0903]: this instruction can't be read
+ --> tests/compile/EN0903/operands.fail.en:4:15
+  |
+4 |   asm(`mov eax,`, { clobbers: ["eax"] }); //~ EN0903 "can't be read"
+  |               ^ an operand is missing after the comma
+  |
+  = explain: run `enrang explain EN0903`
+
+error[EN0903]: `add` needs the size of what it changes in memory
+ --> tests/compile/EN0903/operands.fail.en:5:8
+  |
+5 |   asm(`add [rcx], 1`, { in: { rcx: p } }); //~ EN0903 "needs the size"
+  |        ^^^^^^^^^^^^ the address alone does not say it
+  |
+help: write the size before the address: `dword ptr [eax]`
+  = explain: run `enrang explain EN0903`
+
+error[EN0903]: `mov` can't have this prefix
+ --> tests/compile/EN0903/operands.fail.en:6:8
+  |
+6 |   asm(`rep mov eax, ecx`, { in: { ecx: x }, clobbers: ["eax"] }); //~ EN0903 "can't have this prefix"
+  |        ^^^^^^^^^^^^^^^^ `lock` is for a change of memory, `rep` for a string instruction
+  |
+  = explain: run `enrang explain EN0903`
+
+error[EN0903]: `mov` can't have this prefix
+ --> tests/compile/EN0903/operands.fail.en:7:8
+  |
+7 |   asm(`lock mov [rcx], eax`, { in: { rcx: p, eax: x } }); //~ EN0903 "can't have this prefix"
+  |        ^^^^^^^^^^^^^^^^^^^ `lock` is for a change of memory, `rep` for a string instruction
+  |
+  = explain: run `enrang explain EN0903`
+
+error[EN0903]: `popa` does not exist in 64-bit code
+ --> tests/compile/EN0903/operands.fail.en:8:8
+  |
+8 |   asm(`popa`); //~ EN0903 "does not exist in 64-bit code"
+  |        ^^^^ not an instruction of this mode
+  |
+  = explain: run `enrang explain EN0903`
+
+error[EN0903]: `cmpxchg8b` takes memory, never a register
+ --> tests/compile/EN0903/operands.fail.en:9:8
+  |
+9 |   asm(`lock cmpxchg8b rax`); //~ EN0903 "`cmpxchg8b` takes memory"
+  |        ^^^^^^^^^^^^^^^^^^ with `lock` before it, this stops a Pentium
+  |
+  = explain: run `enrang explain EN0903`
+
+error[EN0903]: `fldpi` is for the compiler's own code
+  --> tests/compile/EN0903/operands.fail.en:10:8
+   |
+10 |   asm(`fldpi`); //~ EN0903
+   |        ^^^^^ an `asm` can only ask whether there is an x87
+   |
+   = explain: run `enrang explain EN0903`
+
+error[EN0903]: `db` needs a `@naked` function
+  --> tests/compile/EN0903/operands.fail.en:11:8
+   |
+11 |   asm(`db 0x90`); //~ EN0903 "needs a `@naked` function"
+   |        ^^^^^^^ only a body that is all `asm` may hold data
+   |
+   = explain: run `enrang explain EN0903`
+
+error[EN0903]: `f` is no register, and no label of this `asm`
+  --> tests/compile/EN0903/operands.fail.en:12:12
+   |
+12 |   asm(`jmp f`); //~ EN0903 "no label of this `asm`"
+   |            ^ an `asm` can't name anything outside it
+   |
+help: give it the address in a register: `{ in: { rax: p } }`
+   = explain: run `enrang explain EN0903`
+
+error[EN0903]: the label `a` is there twice
+  --> tests/compile/EN0903/operands.fail.en:13:11
+   |
+13 |   asm(`a: a: jmp a`); //~ EN0903 "there twice"
+   |           ^ an `asm` has one label of a name
+   |
+   = explain: run `enrang explain EN0903`
+
+error: aborting due to 12 previous errors

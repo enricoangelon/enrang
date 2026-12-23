@@ -1,0 +1,4 @@
+unsafe { console.log(two(), first(9)); }
+
+@naked private unsafe function two(): u32 { asm(`mov eax, 2; ret`); }
+@naked private unsafe function first(x: u64): u64 { asm("mov rax, rdi\nret"); }

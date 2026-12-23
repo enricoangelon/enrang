@@ -1,0 +1,15 @@
+//! stdout: 2765221888 1014772096 3001151488
+// Each result is mixed in whole, so a register's dirty upper bits would show.
+let sums: u32 = 0;
+let products: u32 = 0;
+let differences: u32 = 0;
+for (let i: i32 = -128; i <= 127; i++) {
+  const a = i as i8;
+  for (let j: i32 = -128; j <= 127; j += 3) {
+    const b = j as i8;
+    sums = sums.wrappingMul(31).wrappingAdd(a.wrappingAdd(b).wrap<u32>());
+    products = products.wrappingMul(31).wrappingAdd(a.wrappingMul(b).wrap<u32>());
+    differences = differences.wrappingMul(31).wrappingAdd(a.wrappingSub(b).wrap<u32>());
+  }
+}
+console.log(sums, products, differences);

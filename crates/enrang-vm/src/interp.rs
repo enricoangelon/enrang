@@ -581,12 +581,12 @@ impl Machine {
                         false => self.cells[base + l].set = false,
                     }
                 }
-                Op::CheckBounds { index, len } => {
+                Op::CheckBounds { index, of, len } => {
                     let num = Num::Int {
                         bits: self.p() as u8 * 8,
                         signed: true,
                     };
-                    let i = arith::wide(self.scalar(base, index, num)?.bits, num);
+                    let i = arith::wide(self.scalar(base, index, *of)?.bits, *of);
                     let n = arith::wide(self.scalar(base, len, num)?.bits, num);
                     if !(0..n).contains(&i) {
                         let text = format!("index {i} is out of bounds for length {n}");

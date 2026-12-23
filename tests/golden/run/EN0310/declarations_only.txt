@@ -8,7 +8,7 @@ error[EN0310]: `shapes.en` has no top-level statements and no `main`
 1 | public function area(w: f64, h: f64): f64 {
   | ^ nothing in this file runs
   |
-help: write what the program does at the top level, or in `function main(): void`
+help: write what the program does at the top level, or in `private function main(): void`
   = explain: run `enrang explain EN0310`
 
 error: aborting due to 1 previous error

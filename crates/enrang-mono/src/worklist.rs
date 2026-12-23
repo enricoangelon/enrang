@@ -2,6 +2,7 @@
 //! function at each set of type arguments, once, until nothing new is reached and
 //! the method tables name nothing new either.
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -12,11 +13,12 @@ use enrang_hir::{
     self as hir, CheckedProgram, Contract, DefId, DefKind, Entry, FnRef, LangItem, Perm, Receiver,
     ResultPerm, RetSources, Tcx, TestItemKind, TestMode, Ty, TyKind, TyList, perm_slots,
 };
-use enrang_layout::{LayoutError, StrForm, str_forms, str_slots};
+use enrang_layout::{FRAME_MAX, Frame, LayoutError, StrForm, str_forms, str_slots};
 use enrang_mir::{
-    Body, BodyOwner, Callee, ForeignRef, InstanceId, Local, Operand, Rule, ShimKind, StatementKind,
-    UnsafeKind, UnsafeRegion, VerifyError, verify,
+    Body, BodyOwner, Callee, ForeignRef, InstanceId, Local, LocalKind, Operand, Rule, ShimKind,
+    StatementKind, UnsafeKind, UnsafeRegion, VerifyError, verify,
 };
+use enrang_target::{AsmAttrs, OsLayer};
 
 use crate::emit::Emit;
 use crate::program::{Forms, Instance, MonoBody, MonoProgram, Reach, ShapeId, SigForms, TestEntry};
@@ -143,6 +145,9 @@ pub fn monomorphise(
         span: Span::DUMMY,
     };
     m.roots(root)?;
+    if tcx.target().os != OsLayer::Vm && root != Root::All {
+        m.helpers()?;
+    }
     loop {
         while let Some(id) = m.queue.pop_front() {
             m.process(id).map_err(|e| match e {
@@ -235,6 +240,7 @@ impl Mono<'_> {
         let sig = Rc::new(self.sig_of(&inst)?);
         let id = self.out.instances.push(inst.clone());
         self.out.names.push(self.frame_name(inst.owner));
+        self.out.labels.push(self.label(&inst));
         self.out.reach.push(Reach {
             span: self.span,
             parent: self.cur,
@@ -277,8 +283,24 @@ impl Mono<'_> {
         self.cur.map(|id| self.out.instances[id].owner)
     }
 
+    /// What machine code calls and no body does; the code generator leaves out what
+    /// is not called after all.
+    fn helpers(&mut self) -> Res<()> {
+        for &item in LangItem::HELPERS {
+            // A program for no system starts elsewhere.
+            if let Some(def) = self.tcx.lang_opt(item) {
+                let id = self.func(def, self.tcx.empty_list())?;
+                self.out.helpers.insert(item, id);
+            }
+        }
+        Ok(())
+    }
+
     /// The instance of a function at concrete type arguments.
     pub fn func(&mut self, def: DefId, args: TyList) -> Res<InstanceId> {
+        if self.tcx.lang_opt(LangItem::Start) == Some(def) {
+            return self.shim(ShimKind::Start);
+        }
         self.instance(Instance {
             args,
             ..plain(self.tcx, BodyOwner::Fn(def))
@@ -557,7 +579,15 @@ impl Mono<'_> {
             BodyOwner::Shim(kind) => return self.shim_body(inst, sig, kind),
             owner => {
                 let body = self.generic(owner)?;
-                self.subst_of(inst).body(tcx, &body)
+                let mut body = self.subst_of(inst).body(tcx, &body);
+                if matches!(owner, BodyOwner::Statements(_)) && !reads_args(&body) {
+                    body.arg_count = 0;
+                    body.locals[ARGS].kind = LocalKind::Temp;
+                    for block in body.blocks.iter_mut() {
+                        block.stmts.retain(|st| !drops_args(&st.kind));
+                    }
+                }
+                body
             }
         };
         self.lower(inst, body)
@@ -602,6 +632,7 @@ impl Mono<'_> {
         for (l, decl) in typed.body.locals.iter_enumerated() {
             locals.push(self.shape(decl.ty, &typed.forms[l.0 as usize])?);
         }
+        self.frame(inst.owner, &typed.body, &locals)?;
         let mut tys = BTreeMap::new();
         for t in typed.named_tys(tcx) {
             let shape = self.shape(t, &str_forms(tcx, t, StrForm::Part))?;
@@ -647,9 +678,55 @@ impl Mono<'_> {
             tys,
             sig_hash: hash,
             takes_this: sig.takes_this,
+            asm: (inst.owner.def(tcx)).map_or_else(AsmAttrs::default, |d| tcx.def(d).attrs.asm()),
             retag: self.retag(inst.owner, &sig),
             body: typed.body,
         })
+    }
+
+    /// EN0435 for a frame past the limit, which a value with no name or one of a type
+    /// parameter's type can bring it to: sema counts the others.
+    fn frame(&mut self, owner: BodyOwner, body: &Body, locals: &IdVec<Local, ShapeId>) -> Res<()> {
+        let size = |l: Local| self.shapes.shapes[locals[l]].size;
+        let mut frame = Frame::new();
+        let own = (1 + body.arg_count..body.locals.len() as u32).map(Local);
+        let fits = own.clone().all(|l| {
+            let align = self.shapes.shapes[locals[l]].align as u32;
+            frame.place(size(l), align).is_some()
+        });
+        let largest = own.max_by_key(|&l| (size(l), Reverse(l)));
+        let Some(largest) = largest.filter(|_| !fits) else {
+            return Ok(());
+        };
+        let owner = match owner {
+            BodyOwner::Statements(_) => "the top-level statements".to_owned(),
+            BodyOwner::Fn(def) => format!("`{}`", self.def_name(def)),
+            BodyOwner::Test(_) => "this test".to_owned(),
+            BodyOwner::Arrow(..) => "an arrow".to_owned(),
+            BodyOwner::Shim(_) => "a function the compiler makes".to_owned(),
+        };
+        let target = self.tcx.target().name;
+        let decl = &body.locals[largest];
+        let what = match decl.name {
+            Some(name) => format!("`{name}`"),
+            None => format!(
+                "the `{}` made here",
+                self.shapes.shapes[locals[largest]].name
+            ),
+        };
+        let text = format!("the stack frame of {owner} is too large for `{target}`");
+        let label = format!(
+            "{what} takes {} of at most {FRAME_MAX} bytes",
+            size(largest)
+        );
+        let span = if decl.span.is_dummy() {
+            self.span
+        } else {
+            decl.span
+        };
+        self.dcx
+            .emit(Diagnostic::new(Code::EN0435, text, span, label));
+        Err(MonoError::Aborted)
     }
 
     /// The arguments the references of a writable result may come from (D:132).
@@ -758,6 +835,42 @@ impl Mono<'_> {
         }
     }
 
+    fn label(&self, inst: &Instance) -> String {
+        let of = |what: &str, ty: Ty| format!("{what} of {}", self.tcx.ty_string(ty));
+        let by = |what: &str, f: FnRef| format!("{what} of {}", self.def_name(f.def));
+        let args: Vec<String> = (self.tcx.list(inst.args).iter())
+            .map(|&t| self.tcx.ty_string(t))
+            .collect();
+        let args = match args.is_empty() {
+            true => String::new(),
+            false => format!("<{}>", args.join(", ")),
+        };
+        match inst.owner {
+            BodyOwner::Fn(d) | BodyOwner::Test(d) => format!("{}{args}", self.def_name(d)),
+            BodyOwner::Statements(m) => format!("statements of {}", self.tcx.module(m).path),
+            BodyOwner::Arrow(..) => {
+                let of = Self::owner_def(inst.owner).map(|d| self.def_name(d));
+                format!("arrow of {}{args}", of.as_deref().unwrap_or("a module"))
+            }
+            BodyOwner::Shim(kind) => match kind {
+                ShimKind::DropGlue(t) => of("drop", t),
+                ShimKind::CloneGlue(t) => of("clone", t),
+                ShimKind::EqGlue(t) => of("equality", t),
+                ShimKind::DisplayGlue(t) => of("printing", t),
+                ShimKind::NamedFill(t) => of("fields", t),
+                ShimKind::ImplicitCtor { class } => of("constructor", class),
+                ShimKind::FnAsClosure(f) => by("closure", f),
+                ShimKind::StringForm(f) => by("string form", f),
+                ShimKind::AbstractStub(f) => by("stub", f),
+                ShimKind::StringFormEnv { to, .. } => of("string form", to),
+                ShimKind::FnValueAsClosure(t) => of("closure", t),
+                ShimKind::ArrowAsFn(..) => "arrow as fn".to_owned(),
+                ShimKind::Test(d) => format!("run of {}", self.def_name(d)),
+                ShimKind::Start => "start".to_owned(),
+            },
+        }
+    }
+
     pub fn owner_text(&self, owner: BodyOwner) -> String {
         match owner {
             BodyOwner::Shim(kind) => format!("{kind:?}"),
@@ -816,4 +929,27 @@ fn forms_of(
         (TyKind::Ref(_), TyKind::Ref(t)) if tcx.kind(t) == TyKind::Str => each(Some(path)),
         _ => (0..str_slots(tcx, ty)).for_each(|_| each(None)),
     }
+}
+
+/// Whether the statements of a module read what they see as `args`. Most programs do
+/// not, and those that do not neither make the list nor hold the code that would.
+pub fn reads_args(body: &Body) -> bool {
+    let read = |k: &StatementKind| {
+        !drops_args(k)
+            && enrang_mir::statement_places(k)
+                .iter()
+                .any(|p| p.local == ARGS)
+    };
+    let ends = |k| {
+        enrang_mir::terminator_places(k)
+            .iter()
+            .any(|p| p.local == ARGS)
+    };
+    (body.blocks.iter()).any(|b| b.stmts.iter().any(|st| read(&st.kind)) || ends(&b.term.kind))
+}
+
+const ARGS: Local = Local(1);
+
+fn drops_args(kind: &StatementKind) -> bool {
+    matches!(kind, StatementKind::DropGlue(p) if *p == ARGS.into())
 }

@@ -11,7 +11,7 @@ use std::thread;
 use crate::discover::Found;
 use crate::file::{Picks, TestFile};
 use crate::snapshots::{self, Store};
-use crate::{FileOutcome, Outcome, Problem, Status, TestConfig, Trouble, exec, file};
+use crate::{Cell, FileOutcome, Outcome, Problem, Status, TestConfig, Trouble, exec, file};
 
 /// Room for the compiler's recursion, of which only what is used is ever taken.
 const STACK: usize = 256 << 20;
@@ -56,9 +56,10 @@ enum Stopped {
     Panic(Box<dyn Any + Send>),
 }
 
-/// Runs `files`; `failed` are the tests `--only-failed` runs.
+/// Runs `files` in `cell`; `failed` are the tests `--only-failed` runs.
 pub fn run(
     cfg: &TestConfig,
+    cell: &Cell,
     files: &[Found],
     failed: Option<&[(String, String)]>,
 ) -> Result<Vec<FileOutcome>, Problem> {
@@ -71,6 +72,7 @@ pub fn run(
     });
     let pool = Pool {
         cfg,
+        cell,
         files,
         failed,
         shared,
@@ -97,11 +99,12 @@ pub fn run(
         .iter()
         .zip(shared.files)
         .filter(|(_, state)| state.begun);
-    Ok(done.map(|(f, state)| finish(cfg, f, state)).collect())
+    Ok(done.map(|(f, state)| finish(cfg, cell, f, state)).collect())
 }
 
 struct Pool<'a> {
     cfg: &'a TestConfig,
+    cell: &'a Cell,
     files: &'a [Found],
     failed: Option<&'a [(String, String)]>,
     shared: Mutex<Shared>,
@@ -146,7 +149,7 @@ impl Pool<'_> {
                     filter: self.cfg.filter.clone(),
                     failed: self.failed.and_then(|all| of_file(all, &found.path)),
                 };
-                let made = file::compile(self.cfg, found, &picks)?;
+                let made = file::compile(self.cfg, self.cell, found, &picks)?;
                 Ok(Done::Compiled(at, made))
             }
             Job::Run(at, file, test) => {
@@ -204,9 +207,10 @@ fn of_file(all: &[(String, String)], path: &str) -> Option<Vec<String>> {
     (!ids.iter().any(String::is_empty)).then_some(ids)
 }
 
-fn finish(cfg: &TestConfig, found: &Found, state: State) -> FileOutcome {
+fn finish(cfg: &TestConfig, cell: &Cell, found: &Found, state: State) -> FileOutcome {
     let mut out = FileOutcome {
         path: found.path.clone(),
+        cell: cell.target.name,
         stderr: state.stderr,
         trouble: state.ready.is_none().then_some(Trouble::NotRun),
         empty: state.ready.as_ref().is_some_and(|r| r.ids.is_empty()),

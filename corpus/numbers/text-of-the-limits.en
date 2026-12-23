@@ -1,0 +1,10 @@
+//! stdout: file
+// Printing, `hex`, `parseInt` and `toString` of the values with the longest texts.
+const deep: i64 = -9223372036854775808;
+const top: u64 = 18446744073709551615;
+console.log(deep.toString().length(), top.toString().length(), top.hex(), (255 as u8).hex());
+console.log("-9223372036854775808".parseInt(), "9223372036854775807".parseInt());
+console.log("9223372036854775808".parseInt(), "-9223372036854775809".parseInt());
+for (const n of [0, 9, 10, 99, 100, 999999999, 1000000000, -1000000000, -2147483648]) {
+  console.log(`[${n}]`, n.toString().length());
+}

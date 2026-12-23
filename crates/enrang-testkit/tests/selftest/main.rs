@@ -9,8 +9,12 @@
 #![forbid(unsafe_code)]
 
 mod anchors;
+mod assembler;
+mod audit;
 mod children;
+mod decoder;
 mod doc_cases;
+mod elf;
 mod gating;
 mod goldens;
 mod harness;
@@ -42,5 +46,9 @@ fn main() -> ExitCode {
     gating::register(&mut h);
     anchors::register(&mut h);
     program::register(&mut h);
+    decoder::register(&mut h);
+    assembler::register(&mut h);
+    elf::register(&mut h);
+    audit::register(&mut h);
     h.run()
 }

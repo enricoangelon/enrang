@@ -1,0 +1,7 @@
+//! stdout: 32766\n32767
+//! panic: "integer overflow: neg -32768" at 5:15
+let x: i16 = -32766;
+while (true) {
+  console.log(-x);
+  x -= 1;
+}

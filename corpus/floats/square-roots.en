@@ -1,0 +1,22 @@
+//! stdout: file
+const xs: f64[] = [
+  2.0,
+  1e+308,
+  5e-324,
+  0.0,
+  2.2250738585072014e-308,
+  1.0000000000000002,
+  1e-300,
+  144.0,
+];
+for (const x of &xs) { console.log(x.sqrt(), (x.sqrt() * x.sqrt()).toBits().hex()); }
+const small: f32[] = [2.0, 3.4028235e38, 1e-45, 0.1, 16777215.0];
+for (const x of &small) { console.log(x.sqrt()); }
+const zero = 0.0;
+console.log(
+  (1.0 / zero).sqrt(),
+  (-1.0 / zero).sqrt(),
+  (-zero).sqrt(),
+  (-1e-300).sqrt(),
+  (zero / zero).sqrt(),
+);

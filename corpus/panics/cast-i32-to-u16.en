@@ -1,0 +1,6 @@
+//! stdout: 65535
+//! panic: "conversion out of range: 65536 as u16" at 6:47
+console.log(narrow(65535));
+console.log(narrow(65536));
+
+private function narrow(x: i32): u16 { return x as u16; }

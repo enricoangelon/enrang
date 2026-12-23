@@ -1,0 +1,50 @@
+$ enrang check tests/compile/EN0916/vectors.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0916]: `paddb` is an MMX, 3DNow! or packed SSE instruction
+ --> tests/compile/EN0916/vectors.fail.en:2:8
+  |
+2 |   asm(`paddb mm0, mm1`); //~ EN0916
+  |        ^^^^^ an `asm` can have the scalar SSE ones alone
+  |
+  = note: no compiled code changes a vector register, so nothing would save one
+  = explain: run `enrang explain EN0916`
+
+error[EN0916]: `addps` is an MMX, 3DNow! or packed SSE instruction
+ --> tests/compile/EN0916/vectors.fail.en:3:8
+  |
+3 |   asm(`addps xmm0, xmm1`, { clobbers: ["xmm0"] }); //~ EN0916 "`addps`"
+  |        ^^^^^ an `asm` can have the scalar SSE ones alone
+  |
+  = note: no compiled code changes a vector register, so nothing would save one
+  = explain: run `enrang explain EN0916`
+
+error[EN0916]: `pxor` is an MMX, 3DNow! or packed SSE instruction
+ --> tests/compile/EN0916/vectors.fail.en:4:8
+  |
+4 |   asm(`pxor xmm0, xmm0`, { clobbers: ["xmm0"] }); //~ EN0916 "`pxor`"
+  |        ^^^^ an `asm` can have the scalar SSE ones alone
+  |
+  = note: no compiled code changes a vector register, so nothing would save one
+  = explain: run `enrang explain EN0916`
+
+error[EN0916]: `emms` is an MMX, 3DNow! or packed SSE instruction
+ --> tests/compile/EN0916/vectors.fail.en:5:8
+  |
+5 |   asm(`emms`); //~ EN0916 "`emms`"
+  |        ^^^^ an `asm` can have the scalar SSE ones alone
+  |
+  = note: no compiled code changes a vector register, so nothing would save one
+  = explain: run `enrang explain EN0916`
+
+error[EN0916]: `femms` is an MMX, 3DNow! or packed SSE instruction
+ --> tests/compile/EN0916/vectors.fail.en:6:8
+  |
+6 |   asm(`femms`); //~ EN0916 "`femms`"
+  |        ^^^^^ an `asm` can have the scalar SSE ones alone
+  |
+  = note: no compiled code changes a vector register, so nothing would save one
+  = explain: run `enrang explain EN0916`
+
+error: aborting due to 5 previous errors

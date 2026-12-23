@@ -1,0 +1,209 @@
+//! stdout: file
+// A tokenizer, a precedence climbing parser into a boxed tree, a simplifier and an evaluator.
+private enum Token {
+  Num { value: f64 },
+  Name { text: string },
+  Op { sign: u8 },
+  End,
+}
+
+private enum Expr {
+  Num { value: f64 },
+  Var { name: string },
+  Neg { of: Box<Expr> },
+  Bin { sign: u8, left: Box<Expr>, right: Box<Expr> },
+  Call { name: string, args: Expr[] },
+}
+
+private class Parser {
+  private tokens: Token[];
+  private at: isize = 0;
+  public constructor(tokens: Token[]) { this.tokens = tokens; }
+
+  private op(): u8 {
+    const t = &this.tokens[this.at];
+    return match (t) {
+      Token.Op => t.sign,
+      default => 0,
+    };
+  }
+
+  private take(sign: u8): Result<void> {
+    if (this.op() != sign) { return Err(`expected byte ${sign} at token ${this.at}`); }
+    this.at += 1;
+  }
+
+  public whole(): Result<Expr> {
+    const e = this.binary(1)?;
+    const t = &this.tokens[this.at];
+    return match (t) {
+      Token.End => Ok(e),
+      default => Err(`extra input at token ${this.at}`),
+    };
+  }
+
+  private binary(least: i32): Result<Expr> {
+    let left = this.unary()?;
+    while (true) {
+      const sign = this.op();
+      const level = power(sign);
+      if (level < least) { return left; }
+      this.at += 1;
+      const right = this.binary(sign == 94 ? level : level + 1)?;
+      left = Expr.Bin { sign, left: new Box(left), right: new Box(right) };
+    }
+  }
+
+  private unary(): Result<Expr> {
+    if (this.op() == 45) {
+      this.at += 1;
+      return Expr.Neg { of: new Box(this.binary(3)?) };
+    }
+    if (this.op() == 40) {
+      this.at += 1;
+      const e = this.binary(1)?;
+      this.take(41)?;
+      return e;
+    }
+    const at = this.at;
+    this.at += 1;
+    const t = mem.replace(&this.tokens[at], Token.End);
+    return match (t) {
+      Token.Num => Ok(Expr.Num { value: t.value }),
+      Token.Name => {
+        if (this.op() != 40) { return Expr.Var { name: t.text }; }
+        return this.call(t.text)?;
+      },
+      Token.Op => Err(`unexpected byte ${t.sign} at token ${at}`),
+      Token.End => Err("unexpected end"),
+    };
+  }
+
+  private call(name: string): Result<Expr> {
+    this.take(40)?;
+    let args: Expr[] = [];
+    while (this.op() != 41) {
+      if (!args.isEmpty()) { this.take(44)?; }
+      args.push(this.binary(1)?);
+    }
+    this.at += 1;
+    return Expr.Call { name, args };
+  }
+}
+
+private function power(sign: u8): i32 {
+  return match (sign) {
+    43, 45 => 1,
+    42, 47, 37 => 2,
+    94 => 4,
+    default => 0,
+  };
+}
+
+private function tokens(s: &string): Result<Token[]> {
+  let out: Token[] = [];
+  let i = 0;
+  while (i < s.length()) {
+    const c = s.byteAt(i);
+    const from = i;
+    i += 1;
+    if (c == 32) { continue; }
+    if (digit(c)) {
+      while (i < s.length() && (digit(s.byteAt(i)) || s.byteAt(i) == 46)) { i += 1; }
+      const n = s.slice(from, i).parseFloat();
+      if (n == null) { return Err(`bad number ${s.slice(from, i)}`); }
+      out.push(Token.Num { value: n });
+    } else if (c >= 97 && c <= 122) {
+      while (i < s.length() && s.byteAt(i) >= 97 && s.byteAt(i) <= 122) { i += 1; }
+      out.push(Token.Name { text: s.slice(from, i).toString() });
+    } else if ("+-*/%^(),".includes(s.slice(from, i))) {
+      out.push(Token.Op { sign: c });
+    } else {
+      return Err(`unknown byte ${c}`);
+    }
+  }
+  out.push(Token.End);
+  return out;
+}
+
+private function digit(c: u8): bool { return c >= 48 && c <= 57; }
+
+private function show(e: &Expr): string {
+  return match (e) {
+    Expr.Num => `${e.value}`,
+    Expr.Var => e.name.clone(),
+    Expr.Neg => `(- ${show(&e.of)})`,
+    Expr.Bin => {
+      let sign = "";
+      sign.pushByte(e.sign);
+      return `(${sign} ${show(&e.left)} ${show(&e.right)})`;
+    },
+    Expr.Call => `${e.name}[${e.args.map(a => show(a)).join("; ")}]`,
+  };
+}
+
+private function evaluate(e: &Expr, x: f64): Result<f64> {
+  return match (e) {
+    Expr.Num => Ok(e.value),
+    Expr.Var => e.name == "x" ? Ok(x) : Err(`unknown name ${e.name}`),
+    Expr.Neg => Ok(-(evaluate(&e.of, x)?)),
+    Expr.Bin => {
+      const a = evaluate(&e.left, x)?;
+      const b = evaluate(&e.right, x)?;
+      return match (e.sign) {
+        43 => a + b,
+        45 => a - b,
+        42 => a * b,
+        47 => a / b,
+        37 => a % b,
+        default => raise(a, b),
+      };
+    },
+    Expr.Call => {
+      let args: f64[] = [];
+      for (const a of &e.args) { args.push(evaluate(a, x)?); }
+      if (e.name == "sqrt" && args.length() == 1) { return args[0].sqrt(); }
+      if (e.name == "max" && args.length() > 0) {
+        return args.reduce(args[0], (m: f64, a) => m.max(*a));
+      }
+      return Err(`unknown function ${e.name}/${args.length()}`);
+    },
+  };
+}
+
+private function raise(a: f64, b: f64): f64 {
+  let r = 1.0;
+  for (const _ of 0..b.abs() as i32) { r *= a; }
+  return b < 0.0 ? 1.0 / r : r;
+}
+
+private function run(text: &string): Result<string> {
+  const e = new Parser(tokens(text)?).whole()?;
+  return Ok(`${show(&e)} = ${evaluate(&e, 2.5)?}`);
+}
+
+private function main(): void {
+  const lines = [
+    "1 + 2 * 3",
+    "(1 + 2) * 3 - -4",
+    "2 ^ 3 ^ 2 / 4",
+    "-x ^ 2 + 10 % 4",
+    "max(1, x * 3, sqrt(16)) / 0.5",
+    "100 / 7 / x",
+    "1 +",
+    "2 * (3 + 4",
+    "3 $ 4",
+    "1 2",
+    "y + 1",
+    "min(1)",
+    "1.2.3",
+    ") + 1",
+  ];
+  for (const line of &lines) {
+    const r = run(line);
+    match (r) {
+      Ok => console.log(r.value),
+      Err => console.log(`${line}: ${r.error}`),
+    }
+  }
+}

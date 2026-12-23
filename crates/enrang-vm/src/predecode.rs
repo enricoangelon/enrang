@@ -460,10 +460,10 @@ impl<'m> Cx<'m> {
                 self.share_fields(*field, false, &mut ops)?;
                 Ok(ops)
             }
-            StatementKind::CheckBounds { index, len } => one(Op::CheckBounds {
-                index: self.num(index)?.0,
-                len: self.num(len)?.0,
-            }),
+            StatementKind::CheckBounds { index, len } => {
+                let ((index, of), (len, _)) = (self.num(index)?, self.num(len)?);
+                one(Op::CheckBounds { index, of, len })
+            }
             StatementKind::CheckTag { place, variant } => {
                 let code = self.place(*place)?;
                 let ShapeKind::Sum { tag, cases } = &self.shape(code.shape).kind else {

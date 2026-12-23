@@ -19,17 +19,15 @@ error[EN0802]: an `unsafe let` can't hold a `Stats`
   |                                        ^^^^^ `Stats` can be extended, so it carries a hidden pointer that zero would leave null
   |
 help: write `public final class Stats`
-help: or give it a value: `= new Stats {}`
   = explain: run `enrang explain EN0802`
 
-error[EN0802]: an `unsafe let` can't hold a `Stats`
- --> tests/compile/EN0802/f9.fail.en:5:40
+error[EN0806]: an `@at` static can't have a first value
+ --> tests/compile/EN0802/f9.fail.en:5:47
   |
-5 | @at(0x2000) private unsafe let filled: Stats = new Stats {}; //~ EN0802 "an `unsafe let` can't hold a `Stats`"
-  |                                        ^^^^^ `Stats` can be extended, so it carries a hidden pointer that zero would leave null
+5 | @at(0x1000) private unsafe let given: Stats = new Stats { hits: 1 }; //~ EN0806 "an `@at` static can't have a first value"
+  |                                               ^^^^^^^^^^^^^^^^^^^^^ nothing would write it: that address is outside the program
   |
-help: write `public final class Stats`
-help: or give it a value: `= new Stats {}`
-  = explain: run `enrang explain EN0802`
+help: write it in the code that runs first
+  = explain: run `enrang explain EN0806`
 
 error: aborting due to 3 previous errors

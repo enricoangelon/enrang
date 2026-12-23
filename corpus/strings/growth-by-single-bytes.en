@@ -1,0 +1,12 @@
+//! stdout: 1000 1354037807 abcde hijkl 1000\n700 300 😀éx😀 éx😀
+// Capacity starts at the first append and doubles; the text must survive each move.
+let s = "";
+let hash: u32 = 7;
+for (let i = 0; i < 1000; i++) { s.pushByte((97 + i % 26) as u8); }
+for (let i = 0; i < s.length(); i++) {
+  hash = hash.wrappingMul(33).wrappingAdd(s.byteAt(i) as u32);
+}
+console.log(s.length(), hash, s.slice(0, 5), s.slice(-5), s.charCount());
+let t = "";
+for (let i = 0; i < 300; i++) { t += i % 3 == 0 ? "é" : i % 3 == 1 ? "x" : "😀"; }
+console.log(t.length(), t.charCount(), t.slice(-9), t.slice(0, 8));

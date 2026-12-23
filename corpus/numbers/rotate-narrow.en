@@ -1,0 +1,17 @@
+//! stdout: file
+const i8Values: i8[] = [-123, 100];
+for (const x of &i8Values) {
+  console.log(x.rotateLeft(1), x.rotateRight(1), x.rotateLeft(5), x.rotateRight(7), x.swapBytes());
+}
+const u8Values: u8[] = [249, 100];
+for (const x of &u8Values) {
+  console.log(x.rotateLeft(1), x.rotateRight(1), x.rotateLeft(5), x.rotateRight(7), x.swapBytes());
+}
+const i16Values: i16[] = [-32763, 100];
+for (const x of &i16Values) {
+  console.log(x.rotateLeft(1), x.rotateRight(1), x.rotateLeft(9), x.rotateRight(15), x.swapBytes());
+}
+const u16Values: u16[] = [65529, 100];
+for (const x of &u16Values) {
+  console.log(x.rotateLeft(1), x.rotateRight(1), x.rotateLeft(9), x.rotateRight(15), x.swapBytes());
+}

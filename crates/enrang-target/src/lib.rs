@@ -26,9 +26,9 @@ mod regs;
 mod resolve;
 mod spec;
 
-pub use features::{Feature, FeatureSet};
+pub use features::{AsmAttrs, Feature, FeatureSet};
 pub use level::{CPU_ALIASES, CpuAlias, CpuLevel, LongMode};
-pub use regs::{Reg, Xmm};
+pub use regs::{Cond, Phys, Reg, Width, Xmm};
 pub use resolve::{TargetOpts, all_targets, host_target, resolve};
 pub use spec::{
     Addressing, Arch, CallConv, CodeMode, DataLayout, FloatStrategy, ForeignAbi, ForeignKind,

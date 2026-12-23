@@ -1,0 +1,5 @@
+//! stdout: 98 241
+//! panic: "index 4 is out of bounds for length 4" at 5:13
+const s = "añb";
+console.log(s.byteAt(3), s.codePointAt(1));
+console.log(s.byteAt(4));
