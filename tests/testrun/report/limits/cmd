@@ -1,0 +1,4 @@
+enrang test --ci --fuel=1000 a.test.en => 1
+enrang test --ci --layout=vm32 a.test.en => 1
+enrang test --ci --oracle a.test.en => 1
+enrang test --ci '--allow-read=notes,my files' --strict b.test.en => 1

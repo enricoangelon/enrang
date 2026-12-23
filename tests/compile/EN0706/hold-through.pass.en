@@ -1,3 +1,4 @@
+//! stdout: 6\n2
 let b = new Bag(); b.tally(); console.log(b.count);
 let s = new S(); let r = &s; for (const x of &r.items) { r.count += 1; } console.log(s.count);
 

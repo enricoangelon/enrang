@@ -7,20 +7,24 @@
 //! the bind is unconditional, `x = &S[_i] [for-of-element]` (no array holds a
 //! reference, EN0701), then the wrapping `_i + 1`. The binding and its parts are
 //! entries of the turn's scope, so every exit ends them once; `continue` and the
-//! fall-through land on a latch block, `goto head`. An owned `T[]` moves into `_iter`, dropped with the statement, and each
-//! element moves out of it (X2); an owned `T[N]` is copied element by element; a
-//! range counts `_cur` up to `_end`. None of these three has a `for-of-element`
-//! borrow, so none is recorded.
+//! fall-through land on a latch block, `goto head`. An owned `T[]` becomes an
+//! `ArrayIntoIter<T>`, dropped with the statement, whose `next` gives each element
+//! (X2); an owned `T[N]` is copied element by element; a range counts `_cur` up to
+//! `_end`. None of these three has a `for-of-element` borrow, so none is recorded.
 
 use enrang_base::Span;
-use enrang_hir::{self as hir, BindingMode, ExprKind, ForSource, LoopId, TyKind};
+use enrang_hir::{
+    self as hir, BindingMode, ExprKind, ForSource, LangItem, LoopId, TyKind, VariantIdx,
+};
 use enrang_mir::{
-    BinOp, BorrowOrigin, ForOfLoop, LocalKind, LoopRole, LoopSource, Operand, Place, Point, Proj,
-    Rvalue, StatementKind,
+    BinOp, BorrowOrigin, Callee, ForOfLoop, LocalKind, LoopRole, LoopSource, Operand, Place, Point,
+    Proj, Rvalue, StatementKind,
 };
 
 use crate::builder::Builder;
-use crate::matches::{Subject, borrow, branch, is_place, op_ty, read, temp};
+use crate::matches::{
+    Subject, borrow, branch, call, discr, is_place, op_ty, payload, read, switch, temp, to_temp,
+};
 use crate::pattern::{bind_parts, binds};
 use crate::scope::ScopeKind;
 
@@ -92,6 +96,45 @@ pub fn lower_for_of(
             add_one(b, cur, sp);
             x
         }
+        ForSource::Once {
+            value: e,
+            mode: BindingMode::Owned,
+            ..
+        } if let TyKind::Array(elem) = tcx.kind(e.ty) => {
+            let sp = e.span;
+            let class = tcx.lang_adt(LangItem::ArrayIntoIter);
+            let class = class.expect("the library's `ArrayIntoIter`");
+            let args = tcx.intern_list(&[elem]);
+            let member = |name: &str| {
+                let methods = &tcx.adt(class).as_class().expect("a class").methods;
+                let is = |&&d: &&hir::DefId| tcx.def(d).name().is_some_and(|n| n.as_str() == name);
+                let def = *methods
+                    .iter()
+                    .find(is)
+                    .expect("a member of `ArrayIntoIter`");
+                Callee::Fn(hir::FnRef { def, args })
+            };
+            let source = hidden(b, e.ty, LoopRole::IntoIter, sp);
+            b.expr_into(e, source);
+            let ty = tcx.mk_adt(class, &[elem]);
+            let iter = temp(b, ty, sp);
+            call(b, member("from"), vec![Operand::Move(source)], iter, sp);
+            let next = temp(b, tcx.mk_nullable(elem), sp);
+            b.goto(head, sp);
+            b.switch_to(head);
+            let this = borrow(iter, BorrowOrigin::AutoBorrow);
+            let this = to_temp(b, this, tcx.mk_ref(ty), sp);
+            call(b, member("next"), vec![Operand::Move(this)], next, sp);
+            let tag = discr(b, next, sp);
+            switch(b, tag, vec![(0, exit)], bind, sp);
+            b.switch_to(bind);
+            let x = binding(b, elem);
+            b.push(StatementKind::StorageLive(x.local), span);
+            let taken = payload(b, next, VariantIdx::PRESENT, sp);
+            let taken = read(b, taken);
+            b.assign(x, Rvalue::Use(taken), sp);
+            x
+        }
         ForSource::Path { place: e } | ForSource::Once { value: e, .. } => {
             let sp = e.span;
             let mode = match src {
@@ -118,11 +161,7 @@ pub fn lower_for_of(
                     Some(s)
                 }
                 Some(BindingMode::Owned) => {
-                    let role = match tcx.kind(e.ty) {
-                        TyKind::Array(_) => LoopRole::IntoIter,
-                        _ => LoopRole::Source,
-                    };
-                    let s = hidden(b, e.ty, role, sp);
+                    let s = hidden(b, e.ty, LoopRole::Source, sp);
                     b.expr_into(e, s);
                     Some(s)
                 }

@@ -1,0 +1,17 @@
+let bytes: u8[] = [1, 2, 3, 4];
+let lexer = new ByteLexer(&bytes);
+const a = lexer.next();
+const b = lexer.next(); //~ EN0707
+console.log(a, b);
+
+private class ByteLexer {
+  private src: &Slice<u8>;
+  private pos: isize = 0;
+  public constructor(src: &Slice<u8>) { this.src = src; }
+  public next(): &Slice<u8> | null {
+    const start = this.pos;
+    if (start >= this.src.length()) { return null; }
+    this.pos += 2;
+    return this.src.slice(start, this.pos);
+  }
+}

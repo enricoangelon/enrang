@@ -15,6 +15,7 @@ mod gating;
 mod goldens;
 mod harness;
 mod prng;
+mod program;
 mod rows;
 mod shrinking;
 mod skips;
@@ -40,5 +41,6 @@ fn main() -> ExitCode {
     rows::register(&mut h);
     gating::register(&mut h);
     anchors::register(&mut h);
+    program::register(&mut h);
     h.run()
 }

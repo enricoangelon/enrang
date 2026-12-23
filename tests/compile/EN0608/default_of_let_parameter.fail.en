@@ -1,0 +1,8 @@
+console.log(reached());
+
+private const LIMITS: i64[3] = [1, 2, 3];
+
+private function reached(let limits: &i64[3] = &LIMITS): i64 {
+  limits[0] += 1; //~ EN0608 "cannot change `limits[0]`, because `LIMITS` is a top-level `const`"
+  return limits[0];
+}

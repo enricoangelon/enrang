@@ -1,0 +1,86 @@
+$ enrang test --ci toBeOk.test.en
+[exit 1]
+[stdout]
+FAIL toBeOk.test.en
+  toBeOk  FAILED
+  with a value  FAILED
+  with a value, of an error  FAILED
+  not  FAILED
+  not with a value  FAILED
+
+fail[T0001]: `toBeOk` does not hold
+ --> toBeOk.test.en:6:31
+  |
+6 | test("toBeOk", () => { expect(half(3)).toBeOk(); });
+  |                               ^^^^^^^ actual
+  |
+  = note: expected: `Ok`
+  = note: actual: Err { error: '3 is odd' }
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test toBeOk.test.en -t "toBeOk"
+  = explain: run `enrang explain T0001`
+
+fail[T0001]: `toBeOk` found different values
+ --> toBeOk.test.en:8:37
+  |
+8 | test("with a value", () => { expect(half(4)).toBeOk(3); });
+  |                                     ^^^^^^^ actual
+  |                                                     - expected
+  |
+  = note: difference:
+          - 3   expected
+          + 2   actual
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test toBeOk.test.en -t "with a value"
+  = explain: run `enrang explain T0001`
+
+fail[T0001]: `toBeOk` does not hold
+  --> toBeOk.test.en:10:50
+   |
+10 | test("with a value, of an error", () => { expect(half(5)).toBeOk(3); });
+   |                                                  ^^^^^^^ actual
+   |                                                                  - expected
+   |
+   = note: expected: `Ok` with 3
+   = note: actual: Err { error: '5 is odd' }
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test toBeOk.test.en -t "with a value, of an error"
+   = explain: run `enrang explain T0001`
+
+fail[T0001]: `not.toBeOk` does not hold
+  --> toBeOk.test.en:12:28
+   |
+12 | test("not", () => { expect(half(4)).not.toBeOk(); });
+   |                            ^^^^^^^ actual
+   |
+   = note: expected: not `Ok`
+   = note: actual: Ok { value: 2 }
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test toBeOk.test.en -t "not"
+   = explain: run `enrang explain T0001`
+
+fail[T0001]: `not.toBeOk` does not hold
+  --> toBeOk.test.en:14:41
+   |
+14 | test("not with a value", () => { expect(half(4)).not.toBeOk(2); });
+   |                                         ^^^^^^^ actual
+   |                                                             - expected
+   |
+   = note: expected: not `Ok` with 2
+   = note: actual: Ok { value: 2 }
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test toBeOk.test.en -t "not with a value"
+   = explain: run `enrang explain T0001`
+
+Tests  5 failed, 0 passed, 5 total
+[stderr]

@@ -1,3 +1,4 @@
+//! stdout: Rex barks\nRex barks\nFido barks\nbeep\nRex barks
 const rex = new Dog { name: "Rex" };
 const rexRef: &Animal = &rex;
 introduce(rexRef);

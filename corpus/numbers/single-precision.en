@@ -1,0 +1,11 @@
+//! stdout: file
+const a: f32 = 0.1;
+const b: f32 = 0.2;
+console.log(a + b, a * b);
+const one: f32 = 1;
+const three: f32 = 3;
+console.log(one / three);
+const top: f32 = 16777216;
+console.log(top + one, top + three);
+console.log(3.4028235e38 as f32, 1e-45 as f32);
+console.log((a + b) as f64);

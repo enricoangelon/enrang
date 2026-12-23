@@ -1,0 +1,15 @@
+//! panic: "assignment expected an `Animal`, but the reference points at a `Dog`" at 6:3
+let d = new Dog("Rex");
+rename(&d);
+
+private function rename(a: &Animal): void {
+  *a = new Animal("x");
+}
+
+private class Animal {
+  public constructor(public name: string) {}
+}
+
+private class Dog extends Animal {
+  public constructor(name: string) { super(name); }
+}

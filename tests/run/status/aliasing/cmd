@@ -1,0 +1,4 @@
+enrang run --vm a.en => 0
+enrang run --vm --oracle a.en => 101
+enrang run --vm --color=always wrong.en => 1
+enrang run --vm --error-format=json wrong.en => 1

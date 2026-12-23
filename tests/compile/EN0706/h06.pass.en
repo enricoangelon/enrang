@@ -1,3 +1,4 @@
+//! stdout: bbb
 const words = ["a", "bbb", "cc"];
 let longest = &words[0];
 for (const w of &words) {

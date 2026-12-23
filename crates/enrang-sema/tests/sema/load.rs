@@ -8,7 +8,8 @@ use std::sync::Arc;
 use enrang_base::{FileOrigin, SourceMap};
 use enrang_diag::DiagCtx;
 use enrang_sema::{ImportTarget, LibSource, LoadError, LoadedProgram, ProgramInput, load};
-use enrang_syntax::{NodeIdGen, ParseMode};
+use enrang_syntax::ast::{File, Stmt, StmtKind};
+use enrang_syntax::{MutVisitor, NodeIdGen, ParseMode, Walk};
 use enrang_target::{TargetOpts, resolve};
 use enrang_testkit::Harness;
 
@@ -42,6 +43,7 @@ fn loaded(
         dir: PathBuf::from("/nonexistent/enrang-sema-suite"),
         lib,
         library_entry: false,
+        interfaces: None,
     };
     let mut map = SourceMap::new();
     let mut dcx = DiagCtx::new();
@@ -51,6 +53,19 @@ fn loaded(
 
 fn paths(program: &LoadedProgram) -> Vec<String> {
     program.modules.iter().map(|m| m.path.to_string()).collect()
+}
+
+/// How many `expect` statements `file` has.
+fn expects(file: &File) -> usize {
+    struct Count(usize);
+    impl MutVisitor for Count {
+        fn visit_stmt(&mut self, stmt: &mut Stmt) {
+            self.0 += usize::from(matches!(stmt.kind, StmtKind::Expect(_)));
+        }
+    }
+    let mut count = Count(0);
+    file.clone().walk(&mut count);
+    count.0
 }
 
 pub fn register(h: &mut Harness) {
@@ -164,7 +179,7 @@ pub fn register(h: &mut Harness) {
             &sources,
             fake_lib(MINI_LIB),
             "x86_64-linux",
-            ParseMode::Test,
+            ParseMode::Check,
         );
         let part = program.modules[0].test_part.as_ref().expect("a test part");
         assert_eq!(part.imports[0].target, Some(ImportTarget::Module(1)));
@@ -183,6 +198,72 @@ pub fn register(h: &mut Harness) {
                 .all(|m| m.path.as_str() != "src/helper")
         );
     });
+    // SPEC 3.6: whether the module's `expect` statement and its test part's are calls.
+    let own = "private function expect(n: int): C { return new C {}; }\n";
+    let rows = [
+        ("no expect of its own", "", "", false, false),
+        ("an item of the module", own, "", true, true),
+        ("an item of the test part", "", own, false, true),
+        (
+            "an import of the module",
+            "import { claim as expect } from \"./helper\";\n",
+            "",
+            true,
+            false,
+        ),
+        (
+            "an import of the test part",
+            "",
+            "import { expect } from \"./helper\";\n",
+            false,
+            true,
+        ),
+        (
+            "an import under another name",
+            "import { expect as claim } from \"./helper\";\n",
+            "",
+            false,
+            false,
+        ),
+        (
+            "a namespace",
+            "import * as expect from \"./helper\";\n",
+            "",
+            true,
+            false,
+        ),
+        (
+            "a local function",
+            "function expect(n: int): void {}\n",
+            "",
+            true,
+            false,
+        ),
+    ];
+    for (name, main, part, in_main, in_part) in rows {
+        h.case(format!("load/expect: {name}"), move || {
+            // Imports come first, then statements, then declarations.
+            let main = match main.starts_with("private") {
+                true => format!("expect(1).toBe(1);\n{main}"),
+                false => format!("{main}expect(1).toBe(1);\n"),
+            };
+            let part = format!("{part}test(\"t\", () => {{ expect(1).toBe(1); }});\n");
+            let sources = [
+                ("src/main.en", main.as_str()),
+                ("src/main.test.en", part.as_str()),
+                (
+                    "src/helper.en",
+                    "public function expect(n: int): void {}\npublic function claim(n: int): void {}\n",
+                ),
+            ];
+            let mode = ParseMode::Check;
+            let (program, _) = loaded(&sources, fake_lib(MINI_LIB), "x86_64-linux", mode);
+            let module = &program.modules[0];
+            let part = module.test_part.as_ref().expect("a test part");
+            assert_eq!(expects(&module.ast), usize::from(!in_main));
+            assert_eq!(expects(&part.ast), usize::from(!in_part));
+        });
+    }
     h.case("load/library paths: core, alloc, os and folders", || {
         let (program, _) = loaded(
             &[("main.en", "import { string } from \"core/prelude\";\nimport * as os from \"os\";\nimport { x } from \"os/prelude\";\n")],
@@ -214,6 +295,7 @@ pub fn register(h: &mut Harness) {
             dir: PathBuf::from("/nonexistent/enrang-sema-suite"),
             lib: fake_lib(MINI_LIB),
             library_entry: false,
+            interfaces: None,
         };
         let result = load(
             &input,
@@ -523,6 +605,63 @@ error: aborting due to 1 previous error
         },
     );
     h.case(
+        "load/a folder's modules come before a module that imports it as a namespace",
+        || {
+            let r = run(&[
+                ("src/main.en", "import { twice } from \"./a\";\n"),
+                (
+                    "src/a.en",
+                    "import * as drivers from \"./drivers\";\npublic function twice(): i64 { return drivers.serial.one() + 1; }\n",
+                ),
+                ("src/drivers/serial.en", "public function one(): i64 { return 1; }\n"),
+                ("src/drivers/net/ip.en", ""),
+            ]);
+            r.clean();
+            let order: Vec<String> = order(&r).into_iter().filter(|m| m.starts_with("src")).collect();
+            assert_eq!(
+                order,
+                [
+                    "src/drivers/net/ip",
+                    "src/drivers/net",
+                    "src/drivers/serial",
+                    "src/drivers",
+                    "src/a",
+                    "src/main"
+                ]
+            );
+        },
+    );
+    h.case("load/EN0304: a cycle through a folder's namespace", || {
+        let r = run(&[
+            (
+                "src/main.en",
+                "import * as lib from \"./lib\";\npublic class M { }\n",
+            ),
+            (
+                "src/lib/util.en",
+                "import { M } from \"../main\";\npublic class U { }\n",
+            ),
+        ]);
+        assert_eq!(r.codes(), ["EN0304"]);
+        assert_eq!(
+            r.messages(),
+            ["import cycle: `util.en` imports `main.en`, which imports `lib`, which holds `util.en`"]
+        );
+    });
+    h.case(
+        "load/a module that imports its own folder as a namespace is no cycle",
+        || {
+            run(&[
+                (
+                    "src/main.en",
+                    "import * as all from \"../src\";\npublic function f(): i64 { return all.b.one(); }\n",
+                ),
+                ("src/b.en", "public function one(): i64 { return 1; }\n"),
+            ])
+            .clean();
+        },
+    );
+    h.case(
         "load/a test part's imports are not counted for EN0304",
         || {
             let r = run(&[
@@ -636,6 +775,7 @@ error: aborting due to 1 previous error
             dir: dir.path().to_path_buf(),
             lib: fake_lib(MINI_LIB),
             library_entry: false,
+            interfaces: None,
         };
         let mut map = SourceMap::new();
         let mut dcx = DiagCtx::new();

@@ -1,0 +1,40 @@
+$ enrang test -u
+[exit 0]
+[stdout]
+PASS a.test.en
+  windows\nlines
+
+Tests  1 passed, 1 total
+Time  N ms
+[stderr]
+$ enrang test --ci
+[exit 0]
+[stdout]
+PASS a.test.en
+  windows\nlines
+
+Tests  1 passed, 1 total
+[stderr]
+$ cat a.test.en
+private class Page implements Display {
+  public title: string;
+
+  public fmt(let f: &Formatter): void { f.write(&`${this.title}\r\n--\rend`); }
+}
+
+test("windows\nlines", () => {
+  expect(new Page { title: "a" }).toMatchSnapshot();
+  expect(new Page { title: "b" }).toMatchInlineSnapshot(raw`
+    b
+    --
+    end
+  `);
+});
+$ cat __snapshots__/a.test.en.snap
+// enrang snapshots 1
+
+=== windows\nlines #1
+a
+--
+end
+===

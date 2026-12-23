@@ -1,0 +1,19 @@
+private function filled(): Bag {
+  let bag = new Bag();
+  for (let i = 0; i < 3; i++) { bag.put(i); }
+  return bag;
+}
+
+private function check(bag: &Bag, i: isize, want: i32): void { expect(bag.at(i)).toBe(want); }
+
+test("a panic in another module", () => {
+  const bag = filled();
+  bag.at(3);
+});
+
+test("an expect in a helper", () => { check(&filled(), 1, 2); });
+
+test("a panic in an arrow", () => {
+  const pick = (i: isize): i32 => filled().at(i);
+  pick(-1);
+});

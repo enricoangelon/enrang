@@ -1,3 +1,4 @@
+//! fault: write to read-only data
 const primes: &Slice<i64> = &[2, 3, 5, 7];
 unsafe {
   const w = Slice<i64>.fromRaw(primes.asPtr(), 4);

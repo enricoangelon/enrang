@@ -1,0 +1,5 @@
+const pet = new Pet();
+const named: &{ name: string } = &pet;
+console.log(named.name);
+
+private class Pet { public name: string = "Rex"; public age: int = 3; }

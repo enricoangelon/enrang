@@ -1,0 +1,7 @@
+//! stdout: 255 10 15 1000000\n240 18446744073709551615\n3 1000 2.5
+console.log(0xFF, 0b1010, 0o17, 1_000_000);
+const a: u8 = 0b1111_0000;
+const b: u64 = 0xFFFF_FFFF_FFFF_FFFF;
+console.log(a, b);
+const c: f64 = 3;
+console.log(c, 1e3, 2.50);

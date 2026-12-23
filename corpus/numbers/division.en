@@ -1,0 +1,10 @@
+//! stdout: file
+// `/` truncates toward zero, and `%` has the sign of the dividend.
+const a: i64 = -7;
+const b: i64 = 2;
+console.log(a / b, a % b);
+console.log(-a / b, -a % b);
+console.log(-a / -b, -a % -b);
+console.log(a / -b, a % -b);
+const c: u8 = 200;
+console.log(c / 7, c % 7);

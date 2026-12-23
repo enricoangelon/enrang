@@ -1,0 +1,7 @@
+$ enrang run --vm a.en
+[exit 0]
+[stdout]
+out 1
+out again
+[stderr]
+err 2

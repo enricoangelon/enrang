@@ -1,0 +1,5 @@
+//! stdout: 9223372036854775807
+//! panic: "integer overflow: neg -9223372036854775808" at 5:13
+const low = i64.MIN;
+console.log((low + 1).abs());
+console.log(low.abs());

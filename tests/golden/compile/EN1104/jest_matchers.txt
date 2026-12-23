@@ -1,0 +1,248 @@
+$ enrang check tests/compile/EN1104/jest_matchers.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN1101]: `expect` outside a test
+ --> tests/compile/EN1104/jest_matchers.fail.en:1:1
+  |
+1 | expect(1).toEqual(1); //~ EN1101 //~ EN1104 "`toEqual` is a matcher of Jest's"
+  | ^^^^^^^^^^^^^^^^^^^^ only a `*.test.en` file has tests
+  |
+help: move it into a `test("name", () => { ... });` of the module's `*.test.en` file
+  = explain: run `enrang explain EN1101`
+
+error[EN1104]: `toEqual` is a matcher of Jest's
+ --> tests/compile/EN1104/jest_matchers.fail.en:1:11
+  |
+1 | expect(1).toEqual(1); //~ EN1101 //~ EN1104 "`toEqual` is a matcher of Jest's"
+  |           ^^^^^^^ not a matcher here
+  |
+help: use `toBe`
+  |
+1 | expect(1).toBe(1); //~ EN1101 //~ EN1104 "`toEqual` is a matcher of Jest's"
+  |           ~~~~
+  = explain: run `enrang explain EN1104`
+
+error[EN1101]: `expect` outside a test
+ --> tests/compile/EN1104/jest_matchers.fail.en:2:1
+  |
+2 | expect(1).toStrictEqual(1); //~ EN1101 //~ EN1104
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^ only a `*.test.en` file has tests
+  |
+help: move it into a `test("name", () => { ... });` of the module's `*.test.en` file
+  = explain: run `enrang explain EN1101`
+
+error[EN1104]: `toStrictEqual` is a matcher of Jest's
+ --> tests/compile/EN1104/jest_matchers.fail.en:2:11
+  |
+2 | expect(1).toStrictEqual(1); //~ EN1101 //~ EN1104
+  |           ^^^^^^^^^^^^^ not a matcher here
+  |
+help: use `toBe`
+  |
+2 | expect(1).toBe(1); //~ EN1101 //~ EN1104
+  |           ~~~~
+  = explain: run `enrang explain EN1104`
+
+error[EN1101]: `expect` outside a test
+ --> tests/compile/EN1104/jest_matchers.fail.en:3:1
+  |
+3 | expect(true).toBeTruthy(); //~ EN1101 //~ EN1104
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^ only a `*.test.en` file has tests
+  |
+help: move it into a `test("name", () => { ... });` of the module's `*.test.en` file
+  = explain: run `enrang explain EN1101`
+
+error[EN1104]: `toBeTruthy` is a matcher of Jest's
+ --> tests/compile/EN1104/jest_matchers.fail.en:3:14
+  |
+3 | expect(true).toBeTruthy(); //~ EN1101 //~ EN1104
+  |              ^^^^^^^^^^ not a matcher here
+  |
+help: a value is never true or false by itself: use `toBeTrue`, `toBeFalse` or `toBeNull`
+  = explain: run `enrang explain EN1104`
+
+error[EN1101]: `expect` outside a test
+ --> tests/compile/EN1104/jest_matchers.fail.en:4:1
+  |
+4 | expect(true).toBeFalsy(); //~ EN1101 //~ EN1104
+  | ^^^^^^^^^^^^^^^^^^^^^^^^ only a `*.test.en` file has tests
+  |
+help: move it into a `test("name", () => { ... });` of the module's `*.test.en` file
+  = explain: run `enrang explain EN1101`
+
+error[EN1104]: `toBeFalsy` is a matcher of Jest's
+ --> tests/compile/EN1104/jest_matchers.fail.en:4:14
+  |
+4 | expect(true).toBeFalsy(); //~ EN1101 //~ EN1104
+  |              ^^^^^^^^^ not a matcher here
+  |
+help: a value is never true or false by itself: use `toBeTrue`, `toBeFalse` or `toBeNull`
+  = explain: run `enrang explain EN1104`
+
+error[EN1101]: `expect` outside a test
+ --> tests/compile/EN1104/jest_matchers.fail.en:5:1
+  |
+5 | expect(1).toBeUndefined(); //~ EN1101 //~ EN1104
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^ only a `*.test.en` file has tests
+  |
+help: move it into a `test("name", () => { ... });` of the module's `*.test.en` file
+  = explain: run `enrang explain EN1101`
+
+error[EN1104]: `toBeUndefined` is a matcher of Jest's
+ --> tests/compile/EN1104/jest_matchers.fail.en:5:11
+  |
+5 | expect(1).toBeUndefined(); //~ EN1101 //~ EN1104
+  |           ^^^^^^^^^^^^^ not a matcher here
+  |
+help: use `toBeNull`
+  |
+5 | expect(1).toBeNull(); //~ EN1101 //~ EN1104
+  |           ~~~~~~~~
+  = explain: run `enrang explain EN1104`
+
+error[EN1101]: `expect` outside a test
+ --> tests/compile/EN1104/jest_matchers.fail.en:6:1
+  |
+6 | expect(1).toBeDefined(); //~ EN1101 //~ EN1104
+  | ^^^^^^^^^^^^^^^^^^^^^^^ only a `*.test.en` file has tests
+  |
+help: move it into a `test("name", () => { ... });` of the module's `*.test.en` file
+  = explain: run `enrang explain EN1101`
+
+error[EN1104]: `toBeDefined` is a matcher of Jest's
+ --> tests/compile/EN1104/jest_matchers.fail.en:6:11
+  |
+6 | expect(1).toBeDefined(); //~ EN1101 //~ EN1104
+  |           ^^^^^^^^^^^ not a matcher here
+  |
+help: there is no `undefined`: write `.not.toBeNull()`
+  = explain: run `enrang explain EN1104`
+
+error[EN1101]: `expect` outside a test
+ --> tests/compile/EN1104/jest_matchers.fail.en:7:1
+  |
+7 | expect(1).toThrow(); //~ EN1101 //~ EN1104
+  | ^^^^^^^^^^^^^^^^^^^ only a `*.test.en` file has tests
+  |
+help: move it into a `test("name", () => { ... });` of the module's `*.test.en` file
+  = explain: run `enrang explain EN1101`
+
+error[EN1104]: `toThrow` is a matcher of Jest's
+ --> tests/compile/EN1104/jest_matchers.fail.en:7:11
+  |
+7 | expect(1).toThrow(); //~ EN1101 //~ EN1104
+  |           ^^^^^^^ not a matcher here
+  |
+help: nothing catches a panic: write `test.panics("name", "part of the message", () => { ... });`
+  = explain: run `enrang explain EN1104`
+
+error[EN1101]: `expect` outside a test
+ --> tests/compile/EN1104/jest_matchers.fail.en:8:1
+  |
+8 | expect(1).toThrowError("no"); //~ EN1101 //~ EN1104
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ only a `*.test.en` file has tests
+  |
+help: move it into a `test("name", () => { ... });` of the module's `*.test.en` file
+  = explain: run `enrang explain EN1101`
+
+error[EN1104]: `toThrowError` is a matcher of Jest's
+ --> tests/compile/EN1104/jest_matchers.fail.en:8:11
+  |
+8 | expect(1).toThrowError("no"); //~ EN1101 //~ EN1104
+  |           ^^^^^^^^^^^^ not a matcher here
+  |
+help: nothing catches a panic: write `test.panics("name", "part of the message", () => { ... });`
+  = explain: run `enrang explain EN1104`
+
+error[EN1101]: `expect` outside a test
+ --> tests/compile/EN1104/jest_matchers.fail.en:9:1
+  |
+9 | expect(1).toHaveBeenCalled(); //~ EN1101 //~ EN1104
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ only a `*.test.en` file has tests
+  |
+help: move it into a `test("name", () => { ... });` of the module's `*.test.en` file
+  = explain: run `enrang explain EN1101`
+
+error[EN1104]: `toHaveBeenCalled` is a matcher of Jest's
+ --> tests/compile/EN1104/jest_matchers.fail.en:9:11
+  |
+9 | expect(1).toHaveBeenCalled(); //~ EN1101 //~ EN1104
+  |           ^^^^^^^^^^^^^^^^ not a matcher here
+  |
+help: there are no mocks: pass the code a class of the test's own, through a type parameter such as `T extends Clock`
+  = explain: run `enrang explain EN1104`
+
+error[EN1101]: `expect` outside a test
+  --> tests/compile/EN1104/jest_matchers.fail.en:10:1
+   |
+10 | expect(1).toHaveBeenCalledOnce(); //~ EN1101 //~ EN1104
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ only a `*.test.en` file has tests
+   |
+help: move it into a `test("name", () => { ... });` of the module's `*.test.en` file
+   = explain: run `enrang explain EN1101`
+
+error[EN1104]: `toHaveBeenCalledOnce` is a matcher of Jest's
+  --> tests/compile/EN1104/jest_matchers.fail.en:10:11
+   |
+10 | expect(1).toHaveBeenCalledOnce(); //~ EN1101 //~ EN1104
+   |           ^^^^^^^^^^^^^^^^^^^^ not a matcher here
+   |
+help: there are no mocks: pass the code a class of the test's own, through a type parameter such as `T extends Clock`
+   = explain: run `enrang explain EN1104`
+
+error[EN1101]: `expect` outside a test
+  --> tests/compile/EN1104/jest_matchers.fail.en:11:1
+   |
+11 | expect(1).toHaveBeenCalledTimes(2); //~ EN1101 //~ EN1104
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ only a `*.test.en` file has tests
+   |
+help: move it into a `test("name", () => { ... });` of the module's `*.test.en` file
+   = explain: run `enrang explain EN1101`
+
+error[EN1104]: `toHaveBeenCalledTimes` is a matcher of Jest's
+  --> tests/compile/EN1104/jest_matchers.fail.en:11:11
+   |
+11 | expect(1).toHaveBeenCalledTimes(2); //~ EN1101 //~ EN1104
+   |           ^^^^^^^^^^^^^^^^^^^^^ not a matcher here
+   |
+help: there are no mocks: pass the code a class of the test's own, through a type parameter such as `T extends Clock`
+   = explain: run `enrang explain EN1104`
+
+error[EN1101]: `expect` outside a test
+  --> tests/compile/EN1104/jest_matchers.fail.en:12:1
+   |
+12 | expect(1).toHaveBeenCalledWith(2); //~ EN1101 //~ EN1104
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ only a `*.test.en` file has tests
+   |
+help: move it into a `test("name", () => { ... });` of the module's `*.test.en` file
+   = explain: run `enrang explain EN1101`
+
+error[EN1104]: `toHaveBeenCalledWith` is a matcher of Jest's
+  --> tests/compile/EN1104/jest_matchers.fail.en:12:11
+   |
+12 | expect(1).toHaveBeenCalledWith(2); //~ EN1101 //~ EN1104
+   |           ^^^^^^^^^^^^^^^^^^^^ not a matcher here
+   |
+help: there are no mocks: pass the code a class of the test's own, through a type parameter such as `T extends Clock`
+   = explain: run `enrang explain EN1104`
+
+error[EN1101]: `expect` outside a test
+  --> tests/compile/EN1104/jest_matchers.fail.en:13:1
+   |
+13 | expect(1).toHaveBeenLastCalledWith(2); //~ EN1101 //~ EN1104
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ only a `*.test.en` file has tests
+   |
+help: move it into a `test("name", () => { ... });` of the module's `*.test.en` file
+   = explain: run `enrang explain EN1101`
+
+error[EN1104]: `toHaveBeenLastCalledWith` is a matcher of Jest's
+  --> tests/compile/EN1104/jest_matchers.fail.en:13:11
+   |
+13 | expect(1).toHaveBeenLastCalledWith(2); //~ EN1101 //~ EN1104
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^ not a matcher here
+   |
+help: there are no mocks: pass the code a class of the test's own, through a type parameter such as `T extends Clock`
+   = explain: run `enrang explain EN1104`
+
+error: aborting due to 26 previous errors

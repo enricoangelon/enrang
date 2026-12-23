@@ -1,0 +1,13 @@
+//! stdout: none!? Dune
+let lib = new Library();
+lib.book(1).title = "Dune";
+const b = lib.book(0);
+b.title += "!";
+b.title += "?";
+console.log(lib.books[0].title, lib.books[1].title);
+
+private class Book { public title: string = "none"; }
+private class Library {
+  public books: Book[] = [new Book(), new Book()];
+  public book(i: isize): &Book { return &this.books[i]; }
+}

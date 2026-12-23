@@ -6,7 +6,7 @@ error[EN0708]: `x` can't be read while a borrow of it may write into it
   --> tests/compile/EN0708/inf-02-2.fail.en:12:12
    |
 11 |     this.r = x;
-   |     ---------- borrowed for writing here
+   |              - borrowed for writing here
 12 |     return x; //~ EN0708
    |            ^ read here
    |

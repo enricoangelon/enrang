@@ -1,0 +1,38 @@
+//! stdout: square of 9\nrectangle of 10
+const shapes: Box<Shape>[] = [new Box(new Square(3)), new Box(new Rectangle(2, 5))];
+for (const s of &shapes) {
+  console.log(s.describe());
+}
+
+public abstract class Shape {
+  public abstract area(): i64;
+  public abstract name(): string;
+
+  public describe(): string {
+    return `${this.name()} of ${this.area()}`;
+  }
+}
+
+public class Rectangle extends Shape {
+  public constructor(protected w: i64, protected h: i64) {
+    super();
+  }
+
+  public override area(): i64 {
+    return this.w * this.h;
+  }
+
+  public override name(): string {
+    return "rectangle";
+  }
+}
+
+public class Square extends Rectangle {
+  public constructor(side: i64) {
+    super(side, side);
+  }
+
+  public override name(): string {
+    return "square";
+  }
+}

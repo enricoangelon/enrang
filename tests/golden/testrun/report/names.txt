@@ -1,0 +1,168 @@
+$ enrang test --ci
+[exit 1]
+[stdout]
+FAIL my tests/a.test.en
+  two\nlines and a \u{1b}[31mcolour  FAILED
+  not a character: ￾
+  costs $5 `now`  FAILED
+FAIL z.test.en  NOT RUN
+
+fail[T0001]: `toBe` found different values
+ --> my tests/a.test.en:1:58
+  |
+1 | test("two\nlines and a \u{1b}[31mcolour", () => { expect(1).toBe(2); });
+  |                                                          ^ actual
+  |                                                                  - expected
+  |
+  = note: difference:
+          - 2   expected
+          + 1   actual
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test "my tests/a.test.en" -t "two\\nlines and a \\u{1b}[31mcolour"
+  = explain: run `enrang explain T0001`
+
+fail[T0006]: there is no snapshot of this value, and `--ci` writes none
+ --> my tests/a.test.en:5:39
+  |
+5 | test("costs $5 `now`", () => { expect("a").toMatchSnapshot(); });
+  |                                       ^^^ actual
+  |
+  = note: actual: 'a'
+  = note: ran on vm64, used N of 200000000 fuel
+help: accept the new value
+  |
+  | enrang test "my tests/a.test.en" -u
+help: rerun this test
+  |
+  | enrang test "my tests/a.test.en" -t "costs \$5 \`now\`"
+  = explain: run `enrang explain T0006`
+
+Tests  3 failed, 1 passed, 4 total
+[stderr]
+error[EN1109]: this test has no name
+ --> z.test.en:1:6
+  |
+1 | test("", () => { expect(1).toBe(1); });
+  |      ^^ it is empty
+  |
+  = note: a test's name, after those of its `describe`s, is how `-t`, snapshots and reports find it
+  = explain: run `enrang explain EN1109`
+
+error: aborting due to 1 previous error
+$ enrang test --ci 'my tests/a.test.en' -t colour
+[exit 1]
+[stdout]
+FAIL my tests/a.test.en
+  two\nlines and a \u{1b}[31mcolour  FAILED
+
+fail[T0001]: `toBe` found different values
+ --> my tests/a.test.en:1:58
+  |
+1 | test("two\nlines and a \u{1b}[31mcolour", () => { expect(1).toBe(2); });
+  |                                                          ^ actual
+  |                                                                  - expected
+  |
+  = note: difference:
+          - 2   expected
+          + 1   actual
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test "my tests/a.test.en" -t "two\\nlines and a \\u{1b}[31mcolour"
+  = explain: run `enrang explain T0001`
+
+Tests  1 failed, 0 passed, 1 total
+[stderr]
+$ enrang test --ci --reporter=junit
+[exit 1]
+[stdout]
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites tests="4" failures="3" skipped="0">
+  <testsuite name="my tests/a.test.en" tests="3" failures="2">
+    <testcase name="two\nlines and a \u{1b}[31mcolour" classname="my tests/a.test.en">
+      <failure type="T0001">fail[T0001]: `toBe` found different values
+ --&gt; my tests/a.test.en:1:58
+  |
+1 | test(&quot;two\nlines and a \u{1b}[31mcolour&quot;, () =&gt; { expect(1).toBe(2); });
+  |                                                          ^ actual
+  |                                                                  - expected
+  |
+  = note: difference:
+          - 2   expected
+          + 1   actual
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test &quot;my tests/a.test.en&quot; -t &quot;two\\nlines and a \\u{1b}[31mcolour&quot;
+  = explain: run `enrang explain T0001`
+</failure>
+    </testcase>
+    <testcase name="not a character: �" classname="my tests/a.test.en"/>
+    <testcase name="costs $5 `now`" classname="my tests/a.test.en">
+      <failure type="T0006">fail[T0006]: there is no snapshot of this value, and `--ci` writes none
+ --&gt; my tests/a.test.en:5:39
+  |
+5 | test(&quot;costs $5 `now`&quot;, () =&gt; { expect(&quot;a&quot;).toMatchSnapshot(); });
+  |                                       ^^^ actual
+  |
+  = note: actual: 'a'
+  = note: ran on vm64, used N of 200000000 fuel
+help: accept the new value
+  |
+  | enrang test &quot;my tests/a.test.en&quot; -u
+help: rerun this test
+  |
+  | enrang test &quot;my tests/a.test.en&quot; -t &quot;costs \$5 \`now\`&quot;
+  = explain: run `enrang explain T0006`
+</failure>
+    </testcase>
+  </testsuite>
+  <testsuite name="z.test.en" tests="1" failures="1">
+    <testcase name="z.test.en" classname="z.test.en">
+      <failure>error[EN1109]: this test has no name
+ --&gt; z.test.en:1:6
+  |
+1 | test(&quot;&quot;, () =&gt; { expect(1).toBe(1); });
+  |      ^^ it is empty
+  |
+  = note: a test's name, after those of its `describe`s, is how `-t`, snapshots and reports find it
+  = explain: run `enrang explain EN1109`
+
+error: aborting due to 1 previous error
+</failure>
+    </testcase>
+  </testsuite>
+</testsuites>
+[stderr]
+error[EN1109]: this test has no name
+ --> z.test.en:1:6
+  |
+1 | test("", () => { expect(1).toBe(1); });
+  |      ^^ it is empty
+  |
+  = note: a test's name, after those of its `describe`s, is how `-t`, snapshots and reports find it
+  = explain: run `enrang explain EN1109`
+
+error: aborting due to 1 previous error
+$ enrang test --ci --reporter=json
+[exit 1]
+[stdout]
+{"v":1,"event":"run_start","target":"vm64","files":2}
+{"v":1,"event":"test","id":"two\\nlines and a \\u{1b}[31mcolour","file":"my tests/a.test.en","status":"fail","code":"T0001","fuel":N,"cell":"vm64"}
+{"v":1,"event":"test","id":"not a character: ￾","file":"my tests/a.test.en","status":"pass","fuel":N,"cell":"vm64"}
+{"v":1,"event":"test","id":"costs $5 `now`","file":"my tests/a.test.en","status":"fail","code":"T0006","fuel":N,"cell":"vm64"}
+{"v":1,"event":"test","id":"","file":"z.test.en","status":"fail","cell":"vm64"}
+{"v":1,"event":"run_end","passed":1,"failed":3,"skipped":0,"native_only":0,"total":4}
+[stderr]
+error[EN1109]: this test has no name
+ --> z.test.en:1:6
+  |
+1 | test("", () => { expect(1).toBe(1); });
+  |      ^^ it is empty
+  |
+  = note: a test's name, after those of its `describe`s, is how `-t`, snapshots and reports find it
+  = explain: run `enrang explain EN1109`
+
+error: aborting due to 1 previous error

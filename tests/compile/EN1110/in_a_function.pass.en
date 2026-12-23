@@ -1,0 +1,10 @@
+// These are functions of the file's own.
+private function f(): void {
+  test("in", () => {});
+  describe("in", () => {});
+}
+private function test(name: &string, body: () => void): void { describe(name, body); }
+private function describe(name: &string, body: () => void): void {
+  console.log(name);
+  body();
+}

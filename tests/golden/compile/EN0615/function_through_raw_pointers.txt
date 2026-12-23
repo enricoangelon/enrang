@@ -1,0 +1,59 @@
+$ enrang check tests/compile/EN0615/function_through_raw_pointers.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0615]: `from` holds a `fn(let &i64) => void` where a `fn(&i64) => void` is expected
+ --> tests/compile/EN0615/function_through_raw_pointers.fail.en:8:16
+  |
+8 |   mem.copy(at, from, 1); //~ EN0615 "`from` holds a `fn(let &i64) => void` where a `fn(&i64) => void` is expected"
+  |                ^^^^ converted here
+  |
+  = note: type checking ignores `let` marks, but below the top of a type a function type's row must be equal, since code holding the outer value may store into it or call through it with either row
+  = explain: run `enrang explain EN0615`
+
+error[EN0615]: `from` holds a `fn(let &i64) => void` where a `fn(&i64) => void` is expected
+ --> tests/compile/EN0615/function_through_raw_pointers.fail.en:9:27
+  |
+9 |   mem.copyOverlapping(at, from, 1); //~ EN0615
+  |                           ^^^^ converted here
+  |
+  = note: type checking ignores `let` marks, but below the top of a type a function type's row must be equal, since code holding the outer value may store into it or call through it with either row
+  = explain: run `enrang explain EN0615`
+
+error[EN0615]: `from.add(0)` holds a `fn(let &i64) => void` where a `fn(&i64) => void` is expected
+  --> tests/compile/EN0615/function_through_raw_pointers.fail.en:10:40
+   |
+10 |   const next: *(fn(n: &i64) => void) = from.add(0); //~ EN0615 "`from.add(0)` holds a `fn(let &i64) => void`"
+   |                                        ^^^^^^^^^^^ converted here
+   |
+   = note: type checking ignores `let` marks, but below the top of a type a function type's row must be equal, since code holding the outer value may store into it or call through it with either row
+   = explain: run `enrang explain EN0615`
+
+error[EN0615]: `from` holds a `fn(let &i64) => void` where a `fn(&i64) => void` is expected
+  --> tests/compile/EN0615/function_through_raw_pointers.fail.en:11:59
+   |
+11 |   const part: &Slice<fn(n: &i64) => void> = Slice.fromRaw(from, 1); //~ EN0615
+   |                                                           ^^^^ converted here
+   |
+   = note: type checking ignores `let` marks, but below the top of a type a function type's row must be equal, since code holding the outer value may store into it or call through it with either row
+   = explain: run `enrang explain EN0615`
+
+error[EN0615]: `Slice<fn(let n: &i64) => void>.fromRaw(from, 1)` holds a `fn(let &i64) => void` where a `fn(&i64) => void` is expected
+  --> tests/compile/EN0615/function_through_raw_pointers.fail.en:12:46
+   |
+12 |   const whole: &Slice<fn(n: &i64) => void> = Slice<fn(let n: &i64) => void>.fromRaw(from, 1); //~ EN0615
+   |                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ converted here
+   |
+   = note: type checking ignores `let` marks, but below the top of a type a function type's row must be equal, since code holding the outer value may store into it or call through it with either row
+   = explain: run `enrang explain EN0615`
+
+error[EN0615]: `from` holds a `fn(let &i64) => void` where a `fn(&i64) => void` is expected
+  --> tests/compile/EN0615/function_through_raw_pointers.fail.en:13:40
+   |
+13 |   const same: *(fn(n: &i64) => void) = from; //~ EN0615
+   |                                        ^^^^ converted here
+   |
+   = note: type checking ignores `let` marks, but below the top of a type a function type's row must be equal, since code holding the outer value may store into it or call through it with either row
+   = explain: run `enrang explain EN0615`
+
+error: aborting due to 6 previous errors

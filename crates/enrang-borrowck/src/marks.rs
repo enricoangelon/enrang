@@ -8,22 +8,24 @@
 //! marks of its source arguments; repointing replaces, joins union, a store into
 //! a borrowing value carries none. Each mark records how it came: made here,
 //! through loop l's bind (the pre-header makes it plain), or from a call's marked
-//! source argument. A write through a marked slot, or passing one to a Write
+//! source argument. A slot has marks at two levels: those of what its reference
+//! points at, and those of what references kept there point at, as `r[0]` does of
+//! `r = &t` with `t: [&T, i64]`. A write through a marked slot, or passing one to a Write
 //! parameter or into a class that writes through its fields, reports the first
 //! origin once: at the write, at loop l's source, or at the call.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use enrang_base::{BitSet, Span};
+use enrang_base::{BitSet, Span, Symbol};
 use enrang_diag::Code;
 use enrang_hir::{
     AdtId, ConstValue, DefId, DefKind, FieldIdx, LoopId, Mark, Reason, ResultPerm, RetSources, Tcx,
     TyKind,
 };
 use enrang_mir::{
-    AggregateKind, BlockId, Body, BorrowOrigin, Callee, ConstKind, DataflowAnalysis, Local,
-    LocalKind, Operand, Place, PlaceTy, Point, Proj, Rvalue, Statement, StatementKind, Terminator,
-    TerminatorKind, solve,
+    AggregateKind, BlockId, Body, BodyOwner, BorrowOrigin, Callee, ClosureFn, ConstKind,
+    DataflowAnalysis, Local, LocalKind, Operand, Place, PlaceTy, Point, Proj, Rvalue, Statement,
+    StatementKind, Terminator, TerminatorKind, solve,
 };
 
 use crate::cx::{BodyCx, call_info};
@@ -38,6 +40,9 @@ use crate::slots::SlotId;
 pub enum MarkOrigin {
     ConstRoot(Local),
     ByValueParam(Local),
+    /// A variable that one of those freezes in the body that declares it, written
+    /// where it is captured.
+    Captured(Frozen),
     TopConst(DefId),
     StringLiteral,
     ConstLiteral(Span),
@@ -49,12 +54,22 @@ pub enum MarkOrigin {
     StringPart(DefId),
 }
 
+/// A captured variable frozen where it is declared.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Ord, PartialOrd, Hash)]
+pub struct Frozen {
+    pub name: Symbol,
+    pub decl: Span,
+    /// A by-value parameter not marked `let`, rather than a `const`.
+    pub param: bool,
+}
+
 impl MarkOrigin {
     /// The code a write through it reports (A:1009).
     pub fn code(self) -> Code {
         match self {
             MarkOrigin::ConstRoot(_)
             | MarkOrigin::ByValueParam(_)
+            | MarkOrigin::Captured(_)
             | MarkOrigin::TopConst(_)
             | MarkOrigin::ConstLiteral(_) => Code::EN0608,
             MarkOrigin::ReadonlyField(..) => Code::EN0609,
@@ -73,6 +88,46 @@ pub struct MarkError {
     /// For a marked argument of the call at `at` passed to a Write parameter:
     /// its index among the call's arguments.
     pub arg: Option<usize>,
+    /// For a reference that a closure, or a local function, captures and writes
+    /// through.
+    pub capture: Option<Capture>,
+    /// The reference is stored where others may write through it, not written
+    /// through here.
+    pub stored: bool,
+}
+
+/// A captured reference that is written through: the variable that holds it, and the
+/// local function that writes, when no arrow does.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct Capture {
+    pub var: Local,
+    pub by: Option<DefId>,
+}
+
+/// A write through a slot, which `marks` are of.
+struct Write {
+    at: Point,
+    marks: Marks,
+    /// Whether the slot is the `this` of a method that writes.
+    receiver: bool,
+    span: Span,
+    arg: Option<usize>,
+    capture: Option<Capture>,
+    stored: bool,
+}
+
+impl Write {
+    fn new(at: Point, marks: Marks, span: Span) -> Write {
+        Write {
+            at,
+            marks,
+            receiver: false,
+            span,
+            arg: None,
+            capture: None,
+            stored: false,
+        }
+    }
 }
 
 /// How a mark reached a slot.
@@ -85,7 +140,51 @@ enum Via {
 }
 
 type Marks = BTreeMap<MarkOrigin, Via>;
-type State = BTreeMap<Local, Marks>;
+type State = BTreeMap<Local, Held>;
+
+/// The marks of a slot.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Held {
+    /// Of what its reference points at, or each of a tuple's.
+    direct: Marks,
+    /// Of what the references kept there point at.
+    inner: Marks,
+}
+
+impl Held {
+    fn direct(direct: Marks) -> Held {
+        let inner = Marks::new();
+        Held { direct, inner }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.direct.is_empty() && self.inner.is_empty()
+    }
+
+    fn values_mut(&mut self) -> impl Iterator<Item = &mut Via> {
+        self.direct.values_mut().chain(self.inner.values_mut())
+    }
+
+    fn merge(&mut self, from: Held) -> bool {
+        let mut changed = false;
+        for (into, from) in [
+            (&mut self.direct, from.direct),
+            (&mut self.inner, from.inner),
+        ] {
+            for (o, v) in from {
+                changed |= merge(into, o, v);
+            }
+        }
+        changed
+    }
+
+    /// The marks of both levels, for one who may write at either.
+    fn all(self) -> Marks {
+        let mut held = Held::direct(self.direct);
+        held.merge(Held::direct(self.inner));
+        held.direct
+    }
+}
 
 /// The solved marks of one body: the state before each point.
 #[derive(Clone, Debug, Default)]
@@ -105,7 +204,7 @@ pub(crate) fn frozen(tcx: &Tcx, b: &Body, l: Local) -> Option<MarkOrigin> {
         LocalKind::User if !d.mutable => Some(MarkOrigin::ConstRoot(l)),
         // An arrow's parameter is a by-value parameter too, frozen unless written
         // `let` (S:444, S:774), which its local keeps; `_1` is the environment.
-        LocalKind::Arg if matches!(b.owner, enrang_mir::BodyOwner::Arrow(..)) => {
+        LocalKind::Arg if matches!(b.owner, BodyOwner::Arrow(..)) => {
             (!d.mutable && !by_ref(d.ty)).then_some(MarkOrigin::ByValueParam(l))
         }
         LocalKind::Arg => {
@@ -142,13 +241,10 @@ enum Mode {
 
 struct Flow<'a, 'c> {
     cx: &'a BodyCx<'c>,
-    /// A local function's hidden parameters whose captured variable is a
-    /// `const`: marked at entry, so a write through one is EN0608 at the write
-    /// (S:981, T:820).
-    const_hidden: BTreeSet<Local>,
-    /// An arrow body's env fields that capture a `const` path: a write of
-    /// `*(*_1).i` is a write of that `const` (EN0608, EN0614 at the write).
-    const_captures: BTreeSet<u32>,
+    /// The frozen variables this body captures: by hidden parameter of a local
+    /// function, by environment field of an arrow. A write of `*_k`, or of
+    /// `*(*_1).i`, is a write of that variable (S:981, T:820).
+    captured: BTreeMap<u32, Frozen>,
     /// The body is a constructor: its writes of `this`'s `readonly` fields are no
     /// writes through anything.
     ctor: bool,
@@ -160,26 +256,17 @@ impl<'a, 'c> Flow<'a, 'c> {
     fn new(cx: &'a BodyCx<'c>) -> Self {
         let ctor = owner_def(cx.body).is_some_and(|d| cx.tcx.def(d).kind == DefKind::Ctor);
         let md = &cx.moves;
-        let const_hidden = match cx.body.owner {
-            enrang_mir::BodyOwner::Fn(d) => {
-                let hidden = crate::r3::hidden(cx.tcx, d, cx.body);
-                (hidden.into_iter())
-                    .filter(|&i| captures_const(cx, d, i, &mut BTreeSet::new()))
-                    .map(|i| Local(i + 1))
-                    .collect()
-            }
-            _ => BTreeSet::new(),
+        let owner = cx.body.owner;
+        let captures = match owner {
+            BodyOwner::Fn(d) => crate::r3::hidden(cx.tcx, d, cx.body),
+            BodyOwner::Arrow(..) => (0..cx.body.captures.len() as u32).collect(),
+            _ => Vec::new(),
         };
-        let const_captures = match cx.body.owner {
-            enrang_mir::BodyOwner::Arrow(top, a) => (0..cx.body.captures.len() as u32)
-                .filter(|&i| arrow_captures_const(cx, top, a, i, &mut BTreeSet::new()))
-                .collect(),
-            _ => BTreeSet::new(),
-        };
+        let frozen = |i| Some((i, captured_frozen(cx, owner, i, &mut BTreeSet::new())?));
+        let captured = captures.into_iter().filter_map(frozen).collect();
         Flow {
             cx,
-            const_hidden,
-            const_captures,
+            captured,
             ctor,
             md,
         }
@@ -191,9 +278,10 @@ impl Flow<'_, '_> {
     /// the slot's own when the place reaches through the reference the local
     /// holds (or, for a copy, is part of the local), then `readonly &` parts, then,
     /// for a `Ref` or a write of an owned place, its root and `readonly` fields.
-    fn place(&self, s: &State, pl: Place, mode: Mode, span: Span) -> Marks {
+    fn place(&self, s: &State, pl: Place, mode: Mode, span: Span) -> Held {
         let (tcx, b) = (self.cx.tcx, self.cx.body);
-        let slot = s.get(&pl.local).into_iter().flatten();
+        let none = Held::default();
+        let slot = s.get(&pl.local).unwrap_or(&none);
         let mut m = Marks::new();
         let mut owner = frozen(tcx, b, pl.local).filter(|_| mode != Mode::Write(true));
         let (mut ro_field, mut crossed) = (None, false);
@@ -211,23 +299,28 @@ impl Flow<'_, '_> {
                     (owner, ro_field, parts, crossed) = (None, None, None, true);
                 }
                 (Proj::Deref, TyKind::Ref(_)) => {
-                    if !crossed {
-                        m.extend(slot.clone());
-                    }
+                    m.extend(match crossed {
+                        true => &slot.inner,
+                        false => &slot.direct,
+                    });
                     if let Some((adt, f, refs, path)) = &parts
                         && refs.contains(path)
                     {
                         m.insert(MarkOrigin::ReadonlyRef(*adt, *f), Via::Plain);
                     }
                     (owner, ro_field, parts, crossed) = (None, None, None, true);
-                    // `*(*_1).i` of an arrow: the captured path itself, a `const`
-                    // one as frozen as the variable (its root's mark).
-                    if let (2, [Proj::Deref, Proj::Field(i), ..]) = (k, b.projs(pl))
-                        && pl.local == Local(1)
-                        && self.const_captures.contains(&i.0)
-                        && mode != Mode::Write(true)
+                    // A captured variable itself, as frozen as where it is declared.
+                    let i = match (b.owner, &b.projs(pl)[..=k]) {
+                        (BodyOwner::Fn(_), [_]) => pl.local.0.checked_sub(1),
+                        (BodyOwner::Arrow(..), [_, Proj::Field(i), _]) => {
+                            (pl.local == Local(1)).then_some(i.0)
+                        }
+                        _ => None,
+                    };
+                    if mode != Mode::Write(true)
+                        && let Some(v) = i.and_then(|i| self.captured.get(&i))
                     {
-                        owner = Some(MarkOrigin::ConstRoot(Local(1)));
+                        owner = Some(MarkOrigin::Captured(*v));
                     }
                 }
                 (Proj::Field(f), TyKind::Adt(adt, _)) if ty.variant.is_none() => {
@@ -257,15 +350,57 @@ impl Flow<'_, '_> {
             Mode::Write(_) => false,
         });
         m.extend(ro.map(|(adt, f, ..)| (MarkOrigin::ReadonlyRef(adt, f), Via::Plain)));
-        match mode {
-            Mode::Copy if !crossed => m.extend(slot),
-            Mode::Copy => {}
-            _ => m.extend(owner.into_iter().chain(ro_field).map(|o| (o, Via::Plain))),
-        }
-        m
+        // What the references in the place itself point at.
+        let kept = || match crossed {
+            true => Held::direct(slot.inner.clone()),
+            false => slot.clone(),
+        };
+        let inner = match mode {
+            Mode::Copy => {
+                m.extend(kept().direct);
+                slot.inner.clone()
+            }
+            _ => {
+                m.extend(owner.into_iter().chain(ro_field).map(|o| (o, Via::Plain)));
+                match crate::slots::keeps_refs(tcx, ty.ty) {
+                    true => kept().all(),
+                    false => Marks::new(),
+                }
+            }
+        };
+        Held { direct: m, inner }
     }
 
-    fn operand(&self, s: &State, op: &Operand, span: Span) -> Marks {
+    /// The variable that `op`, a capture made before `at`, is of, borrowed or, when it
+    /// is a nullable reference, copied, and the marks of what is written through it, or
+    /// through a reference `kept` in it. A write of a variable's own
+    /// value is left out, since whoever writes a `const` one reports it there, and so
+    /// is a capture this body hands on, whose marks are known where it is declared.
+    fn captured(&self, s: &State, at: Point, op: &Operand, kept: bool) -> Option<(Local, Marks)> {
+        let b = self.cx.body;
+        let (place, through) = match def_of(b, at, op.place()?.local)?.1 {
+            Rvalue::Ref { place, .. } => (*place, b.has_deref(*place)),
+            Rvalue::Use(of) => (of.place()?, true),
+            _ => return None,
+        };
+        let handed_on = match b.owner {
+            BodyOwner::Arrow(..) => place.local == Local(1),
+            _ => (place.local.0.checked_sub(1)).is_some_and(|i| self.captured.contains_key(&i)),
+        };
+        if handed_on {
+            return None;
+        }
+        let held = self.operand(s, op, Span::DUMMY);
+        let marks = match (through, kept) {
+            (true, true) => held.all(),
+            (true, false) => held.direct,
+            (false, true) => held.inner,
+            (false, false) => return None,
+        };
+        Some((place.local, marks))
+    }
+
+    fn operand(&self, s: &State, op: &Operand, span: Span) -> Held {
         match op {
             Operand::Copy(p) | Operand::Move(p) => self.place(s, *p, Mode::Copy, span),
             Operand::Const(c) => {
@@ -275,20 +410,20 @@ impl Flow<'_, '_> {
                     ConstKind::Value(ConstValue::StaticAddr(d)) if by_ref => {
                         MarkOrigin::TopConst(d)
                     }
-                    _ => return Marks::new(),
+                    _ => return Held::default(),
                 };
-                Marks::from([(o, Via::Plain)])
+                Held::direct(Marks::from([(o, Via::Plain)]))
             }
         }
     }
 
-    fn rvalue(&self, s: &State, v: &Rvalue, at: Point, span: Span) -> Marks {
+    fn rvalue(&self, s: &State, v: &Rvalue, at: Point, span: Span) -> Held {
         let b = self.cx.body;
         match v {
             Rvalue::Ref {
                 origin: BorrowOrigin::LiteralView,
                 ..
-            } => Marks::from([(MarkOrigin::ConstLiteral(span), Via::Plain)]),
+            } => Held::direct(Marks::from([(MarkOrigin::ConstLiteral(span), Via::Plain)])),
             Rvalue::Ref { place, .. } => {
                 let mode = match self.md.exempt.contains(&at) {
                     true => Mode::Write(true),
@@ -301,20 +436,19 @@ impl Flow<'_, '_> {
                 m
             }
             Rvalue::Use(_) | Rvalue::Convert(..) | Rvalue::Aggregate(..) => {
-                let mut m = Marks::new();
+                let mut m = Held::default();
                 for op in crate::init::operands(v) {
-                    for (o, v) in self.operand(s, op, span) {
-                        merge(&mut m, o, v);
-                    }
+                    m.merge(self.operand(s, op, span));
                 }
                 m
             }
-            _ => Marks::new(),
+            _ => Held::default(),
         }
     }
 
-    /// The marks of a call's result (A:1009).
-    fn call(&self, s: &State, callee: &Callee, args: &[Operand], at: Point, span: Span) -> Marks {
+    /// The marks of a call's result (A:1009), the same at both levels, since
+    /// a reference reached through an argument may be one kept at any level of it.
+    fn call(&self, s: &State, callee: &Callee, args: &[Operand], at: Point, span: Span) -> Held {
         let info = call_info(self.cx, callee, args);
         let mut m = Marks::new();
         if let (ResultPerm::ReadOnly(r), Some(def)) = (&info.result, callee_def(callee)) {
@@ -332,7 +466,7 @@ impl Flow<'_, '_> {
                 let Some(op) = info.args_map.get(i as usize).and_then(|&a| args.get(a)) else {
                     continue;
                 };
-                for (o, v) in self.operand(s, op, span) {
+                for (o, v) in self.operand(s, op, span).all() {
                     let v = match v {
                         Via::Loop(l) => Via::Loop(l),
                         _ => Via::Call(at),
@@ -355,10 +489,13 @@ impl Flow<'_, '_> {
                 }
             }
         }
-        m
+        Held {
+            direct: m.clone(),
+            inner: m,
+        }
     }
 
-    fn set(&self, s: &mut State, dest: Place, m: Marks) {
+    fn set(&self, s: &mut State, dest: Place, m: Held) {
         let ty = self.cx.body.locals[dest.local].ty;
         if !dest.is_local() {
             // A store into a part of a borrowing tuple held directly, a nullable
@@ -367,10 +504,7 @@ impl Flow<'_, '_> {
             // the part reads it back. A store into a class's field takes no marks;
             // rule (e) checks its source at the store (A:1009).
             if !m.is_empty() && self.tuple_part(dest) {
-                let into = s.entry(dest.local).or_default();
-                for (o, v) in m {
-                    merge(into, o, v);
-                }
+                s.entry(dest.local).or_default().merge(m);
             }
             return;
         }
@@ -406,157 +540,103 @@ impl Flow<'_, '_> {
     }
 }
 
-/// Whether hidden parameter `i` (a contract index) of local function `f` captures
-/// a `const`: some call passes `&x [hidden-arg]` of a `const` `x`, or some
-/// `closure(fn f, env(..))` (C12, c.16) holds `&x [closure-capture]` in that
-/// argument's env field; or either passes `&*_j`, a hidden parameter of the
-/// calling local function that does.
-fn captures_const(cx: &BodyCx, f: DefId, i: u32, seen: &mut BTreeSet<(DefId, u32)>) -> bool {
-    if !seen.insert((f, i)) {
-        return false;
+/// The frozen variable that hidden parameter `i` (a contract index) of the local
+/// function `owner`, or field `i` of the arrow `owner`'s environment, captures: where
+/// the function is called, or a closure of either is made (C12, c.16), it is a borrow
+/// of one.
+fn captured_frozen(cx: &BodyCx, owner: BodyOwner, i: u32, seen: &mut Captures) -> Option<Frozen> {
+    if !seen.insert((owner, i)) {
+        return None;
     }
-    let tcx = cx.tcx;
-    // Where `b` passes hidden argument `i` of `f`: the borrow's place, by origin.
-    let passed = |b: &Body| -> Vec<Place> {
-        let mut out = Vec::new();
-        let borrowed = |op: Option<&Operand>, at: Point, want: BorrowOrigin| {
-            let arg = op.and_then(Operand::place).filter(|p| p.is_local())?;
-            match def_of(b, at, arg.local)? {
-                (_, Rvalue::Ref { place, origin }) if *origin == want => Some(*place),
-                _ => None,
-            }
-        };
-        for (bb, block) in b.blocks.iter_enumerated() {
-            if let TerminatorKind::Call {
-                callee: Callee::Fn(g),
-                args,
-                ..
-            } = &block.term.kind
-                && g.def == f
-            {
-                let at = b.terminator_point(bb);
-                out.extend(borrowed(args.get(i as usize), at, BorrowOrigin::HiddenArg));
-            }
-            for (idx, st) in block.stmts.iter().enumerate() {
-                let StatementKind::Assign {
-                    value:
-                        Rvalue::ClosureValue {
-                            func: enrang_mir::ClosureFn::Named(g),
-                            env,
-                        },
-                    ..
-                } = &st.kind
-                else {
-                    continue;
-                };
-                let at = Point::new(bb, idx);
-                let Some(fb) = cx.bodies.get(&enrang_mir::BodyOwner::Fn(f)) else {
-                    continue;
-                };
-                let k = crate::r3::hidden(tcx, f, fb).iter().position(|&h| h == i);
-                if g.def != f || !env.is_local() {
-                    continue;
-                }
-                if let (Some(k), Some((q, Rvalue::Aggregate(_, ops)))) =
-                    (k, def_of(b, at, env.local))
-                {
-                    out.extend(borrowed(ops.get(k), q, BorrowOrigin::ClosureCapture));
-                }
-            }
-        }
-        out
+    // An arrow is made in the body that writes it, or in another arrow of that body.
+    let may_make = |b: &&Body| match owner {
+        BodyOwner::Arrow(_, a) => crate::wlive::arrow_owner(cx.tcx, b.owner, a) == Some(owner),
+        _ => true,
     };
-    for b in cx.bodies.values() {
-        for place in passed(b) {
-            let captured = match (b.projs(place), b.owner) {
-                ([], _) => matches!(frozen(tcx, b, place.local), Some(MarkOrigin::ConstRoot(_))),
-                ([Proj::Deref], enrang_mir::BodyOwner::Fn(caller)) => {
-                    let j = place.local.0.wrapping_sub(1);
-                    crate::r3::hidden(tcx, caller, b).contains(&j)
-                        && captures_const(cx, caller, j, seen)
-                }
-                _ => false,
-            };
-            if captured {
-                return true;
-            }
-        }
-    }
-    false
+    cx.bodies.values().filter(may_make).find_map(|b| {
+        let places = captured_places(cx, b, owner, i);
+        places.into_iter().find_map(|p| frozen_path(cx, b, p, seen))
+    })
 }
 
-/// Whether env field `i` of arrow `a` of `top` captures a `const` path: the
-/// `env(..)` its closure value is built from holds `&x [closure-capture]` of a
-/// `const` local `x`, or of `*(*_1).j` of an enclosing arrow's field that does.
-fn arrow_captures_const(
-    cx: &BodyCx,
-    top: enrang_hir::BodyOwner,
-    a: enrang_hir::ArrowId,
-    i: u32,
-    seen: &mut BTreeSet<(enrang_hir::ArrowId, u32)>,
-) -> bool {
-    use enrang_mir::BodyOwner as O;
-    if !seen.insert((a, i)) {
-        return false;
+type Captures = BTreeSet<(BodyOwner, u32)>;
+
+/// The frozen variable that `place` of `b` is, its own or one it captures.
+fn frozen_path(cx: &BodyCx, b: &Body, place: Place, seen: &mut Captures) -> Option<Frozen> {
+    match (b.projs(place), b.owner) {
+        ([], _) => {
+            let param = matches!(frozen(cx.tcx, b, place.local)?, MarkOrigin::ByValueParam(_));
+            let l = &b.locals[place.local];
+            Some(Frozen {
+                name: l.name?,
+                decl: l.span,
+                param,
+            })
+        }
+        ([Proj::Deref], BodyOwner::Fn(_)) => {
+            captured_frozen(cx, b.owner, place.local.0.checked_sub(1)?, seen)
+        }
+        ([Proj::Deref, Proj::Field(i), Proj::Deref], BodyOwner::Arrow(..))
+            if place.local == Local(1) =>
+        {
+            captured_frozen(cx, b.owner, i.0, seen)
+        }
+        _ => None,
     }
-    let of_top = |o: &O| match (o, top) {
-        (O::Arrow(t, _), _) => *t == top,
-        (O::Fn(d), enrang_hir::BodyOwner::Fn(e)) => *d == e,
-        (O::Test(d), enrang_hir::BodyOwner::Test(e)) => *d == e,
-        (O::Statements(m), enrang_hir::BodyOwner::Statements(n)) => *m == n,
-        _ => false,
+}
+
+/// What `b` borrows as hidden parameter or environment field `i` of `owner`.
+fn captured_places(cx: &BodyCx, b: &Body, owner: BodyOwner, i: u32) -> Vec<Place> {
+    let borrowed = |op: Option<&Operand>, at: Point| match def_of(
+        b,
+        at,
+        op?.place().filter(|p| p.is_local())?.local,
+    )? {
+        (_, Rvalue::Ref { place, origin, .. }) => {
+            let capture = [BorrowOrigin::HiddenArg, BorrowOrigin::ClosureCapture];
+            capture.contains(origin).then_some(*place)
+        }
+        _ => None,
     };
-    for b in cx.bodies.values().filter(|b| of_top(&b.owner)) {
-        for (bb, block) in b.blocks.iter_enumerated() {
-            for (idx, st) in block.stmts.iter().enumerate() {
-                let StatementKind::Assign {
-                    value:
-                        Rvalue::ClosureValue {
-                            func: enrang_mir::ClosureFn::Arrow(x),
-                            env,
-                        },
-                    ..
-                } = &st.kind
-                else {
-                    continue;
-                };
-                let at = Point::new(bb, idx);
-                if *x != a || !env.is_local() {
-                    continue;
-                }
-                let Some((q, Rvalue::Aggregate(_, ops))) = def_of(b, at, env.local) else {
-                    continue;
-                };
-                let Some(t) = ops.get(i as usize).and_then(Operand::place) else {
-                    continue;
-                };
-                let Some((_, Rvalue::Ref { place, origin })) = def_of(b, q, t.local) else {
-                    continue;
-                };
-                if *origin != BorrowOrigin::ClosureCapture {
-                    continue;
-                }
-                let captured = match (b.projs(*place), b.owner) {
-                    ([], _) => {
-                        matches!(
-                            frozen(cx.tcx, b, place.local),
-                            Some(MarkOrigin::ConstRoot(_))
-                        )
-                    }
-                    ([Proj::Deref, Proj::Field(j), Proj::Deref], O::Arrow(t2, outer))
-                        if place.local == Local(1) =>
-                    {
-                        arrow_captures_const(cx, t2, outer, j.0, seen)
-                    }
-                    _ => false,
-                };
-                if captured {
-                    return true;
-                }
+    let made = |func: ClosureFn| match func {
+        ClosureFn::Named(f) => Some(BodyOwner::Fn(f.def)),
+        ClosureFn::Arrow(a) => crate::wlive::arrow_owner(cx.tcx, b.owner, a),
+        _ => None,
+    };
+    // A closure of a local function holds its hidden arguments alone.
+    let field = match (owner, cx.bodies.get(&owner)) {
+        (BodyOwner::Fn(f), Some(body)) => {
+            let hidden = crate::r3::hidden(cx.tcx, f, body);
+            hidden.iter().position(|&h| h == i)
+        }
+        _ => Some(i as usize),
+    };
+    let mut out = Vec::new();
+    for (bb, block) in b.blocks.iter_enumerated() {
+        if let TerminatorKind::Call {
+            callee: Callee::Fn(g),
+            args,
+            ..
+        } = &block.term.kind
+            && BodyOwner::Fn(g.def) == owner
+        {
+            out.extend(borrowed(args.get(i as usize), b.terminator_point(bb)));
+        }
+        for (idx, st) in block.stmts.iter().enumerate() {
+            if let StatementKind::Assign {
+                value: Rvalue::ClosureValue { func, env },
+                ..
+            } = &st.kind
+                && env.is_local()
+                && made(*func) == Some(owner)
+                && let Some((q, Rvalue::Aggregate(_, ops))) =
+                    def_of(b, Point::new(bb, idx), env.local)
+            {
+                out.extend(borrowed(field.and_then(|k| ops.get(k)), q));
             }
         }
     }
-    false
+    out
 }
 
 fn callee_def(c: &Callee) -> Option<DefId> {
@@ -575,19 +655,13 @@ impl DataflowAnalysis for Flow<'_, '_> {
     }
 
     fn entry(&self, _b: &Body) -> State {
-        let hidden = self.const_hidden.iter();
-        hidden
-            .map(|&l| (l, Marks::from([(MarkOrigin::ConstRoot(l), Via::Plain)])))
-            .collect()
+        State::new()
     }
 
     fn join(&self, into: &mut State, from: &State) -> bool {
         let mut changed = false;
         for (l, m) in from {
-            let e = into.entry(*l).or_default();
-            for (&o, &v) in m {
-                changed |= merge(e, o, v);
-            }
+            changed |= into.entry(*l).or_default().merge(m.clone());
         }
         changed
     }
@@ -602,7 +676,7 @@ impl DataflowAnalysis for Flow<'_, '_> {
                 s.remove(l);
             }
             StatementKind::Intrinsic { dest: Some(d), .. }
-            | StatementKind::HostCall { dest: Some(d), .. } => self.set(s, *d, Marks::new()),
+            | StatementKind::HostCall { dest: Some(d), .. } => self.set(s, *d, Held::default()),
             _ => {}
         }
     }
@@ -619,7 +693,7 @@ impl DataflowAnalysis for Flow<'_, '_> {
 
     fn edge(&self, s: &mut State, _from: BlockId, to: BlockId) {
         for l in self.cx.body.meta.loops.iter().filter(|l| l.preheader == to) {
-            for v in s.values_mut().flat_map(|m| m.values_mut()) {
+            for v in s.values_mut().flat_map(Held::values_mut) {
                 if *v == Via::Loop(l.id) {
                     *v = Via::Plain;
                 }
@@ -646,7 +720,7 @@ impl MarkResults {
         };
         let m = self.at.get(&p).and_then(|st| st.get(&l));
         m.into_iter()
-            .flatten()
+            .flat_map(|m| &m.direct)
             .map(|(&o, &v)| {
                 let l = match v {
                     Via::Loop(l) => Some(l),
@@ -700,7 +774,7 @@ pub fn marked_loans(cx: &BodyCx, errors: &[MarkError]) -> BTreeMap<crate::LoanId
 pub fn check(cx: &BodyCx, marks: &MarkResults) -> Vec<MarkError> {
     let b = cx.body;
     let mut out: BTreeMap<(Point, Option<usize>), MarkError> = BTreeMap::new();
-    writes(cx, marks, |p, m, receiver, span, arg| {
+    writes(cx, marks, |w| {
         // A loop's report first (it is the only one), then a mark made here, then
         // one from a call's source argument.
         let rank = |v: &Via| match v {
@@ -708,53 +782,52 @@ pub fn check(cx: &BodyCx, marks: &MarkResults) -> Vec<MarkError> {
             Via::Plain => 1,
             Via::Call(_) => 2,
         };
-        let Some((&o, &v)) = m
-            .iter()
+        let Some((&o, &v)) = (w.marks.iter())
             .filter(|(o, _)| !matches!(o, MarkOrigin::ConstLiteral(_)))
             .min_by_key(|(o, v)| (rank(v), **o))
         else {
             return;
         };
         let (at, span) = match v {
-            Via::Plain => (p, span),
+            Via::Plain => (w.at, w.span),
             Via::Call(q) => (q, span_at(b, q)),
             Via::Loop(l) => {
                 let l = b.meta.loops.iter().find(|x| x.id == l).expect("a loop");
                 (Point::new(l.preheader, 0), l.span)
             }
         };
-        let code = match receiver && v == Via::Plain {
+        let plain = v == Via::Plain;
+        let code = match w.receiver && plain {
             true => Code::EN0614,
             false => o.code(),
         };
-        let arg = arg.filter(|_| v == Via::Plain);
+        let arg = w.arg.filter(|_| plain);
         out.entry((at, arg)).or_insert(MarkError {
             code,
             origin: o,
             at,
             span,
             arg,
+            capture: w.capture.filter(|_| plain),
+            stored: w.stored && plain,
         });
     });
     out.into_values().collect()
 }
 
-/// Calls `f` with the marks of every write through a slot, every slot passed to
-/// a Write parameter (with whether it is a Write `this`) and every value a
-/// statement stores into a class that writes through its fields (rule (e)), its
-/// span, and for a call's argument its index among the call's arguments. A call
-/// that stores an argument into such a value is covered by its Write parameter
-/// (A:1359: rule (e) makes the callee's own parameter Write; `D20-core-4`).
-fn writes(
-    cx: &BodyCx,
-    marks: &MarkResults,
-    mut f: impl FnMut(Point, Marks, bool, Span, Option<usize>),
-) {
+/// Calls `f` with every write through a slot, every slot passed to a Write parameter,
+/// every value a statement stores into a class that writes through its fields (rule
+/// (e)), and every reference that a closure made here, or a local function called
+/// here, captures and writes through. A call that stores an argument into such a
+/// value is covered by its Write parameter (A:1359: rule (e) makes the callee's own
+/// parameter Write; `D20-core-4`).
+fn writes(cx: &BodyCx, marks: &MarkResults, mut f: impl FnMut(Write)) {
     let (tcx, b) = (cx.tcx, cx.body);
     let flow = Flow::new(cx);
     let md = flow.md;
     let init = crate::init::InitResults::compute(b, md);
     let empty = State::new();
+    let mut wlive = None;
     let mut uninit: BTreeMap<Point, BitSet<MovePathIdx>> = BTreeMap::new();
     init.replay(b, &md, |p, _, u| {
         uninit.insert(p, u.clone());
@@ -766,23 +839,31 @@ fn writes(
             let span = span_at(b, p);
             let stmt = b.stmt_at(p).map(|s| &s.kind);
             for d in point_dests(b, p) {
-                if d.is_local() || matches!(stmt, Some(StatementKind::FieldInit { .. })) {
+                if d.is_local() {
                     continue;
                 }
-                let initialising = unset(&md, &uninit[&p], md.lookup[&d].0, false).is_some();
-                f(
-                    p,
-                    flow.place(s, d, Mode::Write(initialising), span),
-                    false,
-                    span,
-                    None,
-                );
-                if let Some(StatementKind::Assign { value, .. }) = stmt
-                    && let Some(Proj::Field(field)) = b.projs(d).last()
+                if !matches!(stmt, Some(StatementKind::FieldInit { .. })) {
+                    let initialising = unset(&md, &uninit[&p], md.lookup[&d].0, false).is_some();
+                    let marks = flow.place(s, d, Mode::Write(initialising), span);
+                    f(Write::new(p, marks.direct, span));
+                }
+                let mut store = |marks: Held| {
+                    let write = Write::new(p, marks.all(), span);
+                    f(Write {
+                        stored: true,
+                        ..write
+                    });
+                };
+                let stored = match stmt {
+                    Some(StatementKind::Assign { value, .. }) => crate::init::operands(value),
+                    Some(StatementKind::FieldInit { value, .. }) => vec![value],
+                    _ => Vec::new(),
+                };
+                if let Some(Proj::Field(field)) = b.projs(d).last()
                     && base_ty(tcx, b, d).is_some_and(|t| writes_through(tcx, t, Some(*field)))
                 {
-                    for op in crate::init::operands(value) {
-                        f(p, flow.operand(s, op, span), false, span, None);
+                    for op in stored {
+                        store(flow.operand(s, op, span));
                     }
                 }
                 // A reference stored into a part of a tuple reached through a
@@ -793,7 +874,32 @@ fn writes(
                 if let Some(StatementKind::Assign { value, .. }) = stmt
                     && through_ref_tuple_part(tcx, b, d)
                 {
-                    f(p, flow.rvalue(s, value, p, span), false, span, None);
+                    store(flow.rvalue(s, value, p, span));
+                }
+            }
+            if let Some(StatementKind::Assign {
+                value: Rvalue::ClosureValue { func, env },
+                ..
+            }) = stmt
+                && let Some((q, Rvalue::Aggregate(_, parts))) = def_of(b, p, env.local)
+            {
+                let wlive = wlive.get_or_insert_with(|| {
+                    crate::wlive::WLive::compute(tcx, b, cx.bodies, cx.scc, None)
+                });
+                let by = match func {
+                    ClosureFn::Named(f) => Some(f.def),
+                    _ => None,
+                };
+                let state = marks.at.get(&q).unwrap_or(&empty);
+                for (w, at) in wlive.res.analysis.closure_writes(*func, p) {
+                    let op = &parts[w.field as usize];
+                    if let Some((var, marks)) = flow.captured(state, q, op, w.kept) {
+                        f(Write {
+                            arg: Some(w.field as usize),
+                            capture: Some(Capture { var, by }),
+                            ..Write::new(p, marks, at)
+                        });
+                    }
                 }
             }
             let TerminatorKind::Call { callee, args, .. } = &block.term.kind else {
@@ -823,6 +929,9 @@ fn writes(
                 })
                 .collect();
             let slots = crate::declared::perm_slots(tcx, &tys);
+            let hidden = callee_def(callee)
+                .and_then(|d| Some((d, cx.bodies.get(&BodyOwner::Fn(d))?)))
+                .map_or(Vec::new(), |(d, b)| crate::r3::hidden(tcx, d, b));
             for ((i, path), perm) in slots.iter().zip(info.perms.iter()) {
                 let i = *i as u32;
                 let Some(op) = arg(i).filter(|_| *perm == enrang_hir::Perm::Write) else {
@@ -837,25 +946,24 @@ fn writes(
                         .place()
                         .and_then(|pl| def_of(b, at, pl.local))
                         .map_or(span_at(b, at), |(q, _)| span_at(b, q));
-                    f(p, flow.operand(state, part, span), false, at_arg, index(i));
+                    f(Write {
+                        arg: index(i),
+                        ..Write::new(p, flow.operand(state, part, span).all(), at_arg)
+                    });
                     continue;
                 }
                 let receiver = i == 0 && this;
-                // A local function's hidden argument: the callee reports a
-                // `const` written through it at the write.
-                let hidden_arg = op
-                    .place()
-                    .and_then(|pl| def_of(b, p, pl.local))
-                    .is_some_and(|(_, v)| {
-                        matches!(
-                            v,
-                            Rvalue::Ref {
-                                origin: BorrowOrigin::HiddenArg,
-                                ..
-                            }
-                        )
-                    });
-                if hidden_arg {
+                // A local function's hidden argument: the callee reports a `const`
+                // variable written through it at the write, and the call a reference.
+                if hidden.contains(&i) {
+                    if let Some((var, marks)) = flow.captured(s, p, op, true) {
+                        let by = callee_def(callee);
+                        f(Write {
+                            arg: index(i),
+                            capture: Some(Capture { var, by }),
+                            ..Write::new(p, marks, span)
+                        });
+                    }
                     continue;
                 }
                 let at_arg = op
@@ -863,7 +971,11 @@ fn writes(
                     .and_then(|pl| def_of(b, p, pl.local))
                     .filter(|_| !receiver)
                     .map_or(span, |(q, _)| span_at(b, q));
-                f(p, flow.operand(s, op, span), receiver, at_arg, index(i));
+                f(Write {
+                    receiver,
+                    arg: index(i),
+                    ..Write::new(p, flow.operand(s, op, span).all(), at_arg)
+                });
             }
             // A class passed for an object type or a fields-only interface (C20)
             // to a parameter the callee may write: its body is checked once for
@@ -894,7 +1006,10 @@ fn writes(
                     .place()
                     .and_then(|pl| def_of(b, p, pl.local))
                     .map_or(span, |(q, _)| span_at(b, q));
-                f(p, Marks::from([(m, Via::Plain)]), false, at_arg, index(i));
+                f(Write {
+                    arg: index(i),
+                    ..Write::new(p, Marks::from([(m, Via::Plain)]), at_arg)
+                });
             }
         }
     }

@@ -1,3 +1,4 @@
+//! stdout: Rex barks\nRex barks beep\nbeep
 const c = true;
 relay(c ? new Dog {} : new Dog {});
 const rex = new Dog {};

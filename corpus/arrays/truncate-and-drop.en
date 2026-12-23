@@ -1,0 +1,25 @@
+//! stdout: file
+// Elements end by decreasing index (SPEC 5.7 D2).
+let xs = [new Loud("a"), new Loud("b"), new Loud("c"), new Loud("d")];
+xs.truncate(9);
+xs.truncate(2);
+console.log("two left");
+xs[0] = new Loud("e");
+console.log("replaced");
+{
+  const last = xs.pop();
+  console.log("popped");
+}
+xs.push(new Loud("f"));
+xs.clear();
+console.log(xs.length());
+xs.push(new Loud("g"));
+console.log("end");
+
+public class Loud {
+  public constructor(private name: string) {}
+
+  public destructor() {
+    console.log(`drop ${this.name}`);
+  }
+}

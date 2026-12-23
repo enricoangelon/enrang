@@ -1,0 +1,10 @@
+//! stdout: b\na 2
+const xs = [new Pin("a"), new Pin("b")];
+const first = &xs[0];
+console.log(xs[1].name);
+console.log(first.name, xs.length());
+
+private class Pin {
+  public name: string;
+  public constructor(name: string) { this.name = name; }
+}

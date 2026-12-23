@@ -27,11 +27,11 @@ pub fn register(h: &mut Harness) {
         || {
             let text = help();
             let cannot = text
-                .find("it cannot yet\ncompile or run a program")
+                .find("cannot yet compile one to native code")
                 .expect("it says so");
             let commands = text.find("Commands that work").expect("it lists them");
             assert!(cannot < commands);
-            assert!(text.contains("it checks syntax and formats code"));
+            assert!(text.contains("it checks, formats, runs and tests programs"));
         },
     );
     h.case(

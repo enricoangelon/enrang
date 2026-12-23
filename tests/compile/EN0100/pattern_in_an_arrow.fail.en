@@ -1,0 +1,4 @@
+const pairs: [int, int][] = [[1, 2], [3, 4]];
+console.log(pairs.map(([n, d]) => *n + *d)); //~ EN0100
+const points = [{ x: 1 }];
+console.log(points.map(({ x }) => *x)); //~ EN0100

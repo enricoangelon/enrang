@@ -1,0 +1,1 @@
+test("costs $5 in \"cash\"", () => { expect(1).toBe(2); });

@@ -1,0 +1,19 @@
+const xs: i64[] = [1, 2];
+const v = &xs;
+add(); //~ EN0608 "`add` can change `v`, but `xs` is `const`"
+more(); //~ EN0608 "`more` can change `v`, but `xs` is `const`"
+each(add); //~ EN0608 "`add` can change `v`, but `xs` is `const`"
+let t: [&i64[], i64] = [&xs, 1];
+first(); //~ EN0608 "`first` can change `t`, but `xs` is `const`"
+each(first); //~ EN0608 "`first` can change `t`, but `xs` is `const`"
+let m: &i64[] | null = &xs;
+maybe(); //~ EN0608 "`maybe` can change `m`, but `xs` is `const`"
+each(maybe); //~ EN0608 "`maybe` can change `m`, but `xs` is `const`"
+console.log(xs);
+
+function add(): void { v.push(3); }
+function more(): void { add(); }
+function first(): void { t[0].push(4); }
+function maybe(): void { m?.push(5); }
+
+private function each(f: () => void): void { f(); }

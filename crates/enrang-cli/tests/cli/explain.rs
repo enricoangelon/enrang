@@ -94,7 +94,8 @@ pub fn register(h: &mut Harness) {
 
     for &code in Code::ALL {
         let Some(page) = explain(code) else { continue };
-        if code.fixture() == FixtureKind::Compile {
+        // A command that needs files runs in the meta suite (`gating.rs`).
+        if code.fixture() == FixtureKind::Compile || page.failing.starts_with("// file: ") {
             continue;
         }
         h.case(
@@ -136,25 +137,19 @@ pub fn register(h: &mut Harness) {
         for heading in ["Failing:", "Fixed:", "From TypeScript:"] {
             assert!(page.contains(heading), "{heading}");
         }
-        let title = inproc(&["explain", "EN0414"]).stdout;
+        let title = inproc(&["explain", "EN0901"]).stdout;
         for heading in ["Failing:", "Fixed:", "From TypeScript:"] {
             assert!(!title.contains(heading), "{heading}");
         }
     });
     h.case("explain/the milestone named is the row's own", || {
         let rows: &[(&str, &str)] = &[
-            ("EN0414", "M4"),
-            ("EN0821", "M4"),
-            ("EN1101", "M4"),
-            ("EN1108", "M4"),
-            ("T0005", "M4"),
             ("EN1211", "M6"),
-            ("EN0310", "M4"),
+            ("EN1306", "M5"),
             ("EN0901", "M5"),
             ("EN1210", "M6"),
             ("EN1212", "M6"),
             ("EN0809", "M9"),
-            ("T0001", "M4"),
             ("T0008", "M5"),
         ];
         for (code, milestone) in rows {

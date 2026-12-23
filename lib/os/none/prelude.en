@@ -1,4 +1,4 @@
-// SPEC 8.4, the freestanding prelude: `os/none/prelude`. Signatures with explicit marks; bodies arrive at M4 (ARCHITECTURE 10).
+// SPEC 8.4, the freestanding prelude: `os/none/prelude`. Signatures; bodies arrive with the target's backend.
 import { MemRegion } from "./bootinfo";
 
 @lang("boot_info") public final class BootInfo {

@@ -1,0 +1,22 @@
+$ enrang run --vm a.en
+[exit 0]
+[stdout]
+nothing
+[stderr]
+capability denied: env "ENRANG_NOT_THERE" (a.en:3:13); grant it with --allow-env
+$ enrang run --vm --allow-env a.en
+[exit 0]
+[stdout]
+nothing
+[stderr]
+$ enrang run --vm --allow-env=PATH a.en
+[exit 0]
+[stdout]
+nothing
+[stderr]
+capability denied: env "ENRANG_NOT_THERE" (a.en:3:13); grant it with --allow-env
+$ enrang run --vm --allow-env=ENRANG_NOT_THERE a.en
+[exit 0]
+[stdout]
+nothing
+[stderr]

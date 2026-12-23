@@ -1,0 +1,15 @@
+//! stdout: file
+let total = 0;
+let names = ["x"];
+function add(n: int, by: int = 2): void {
+  total += n * by;
+  names.push(`${n}`);
+}
+add(1);
+add(2, 5);
+each(add);
+console.log(total, names);
+private function each(f: (n: int, by: int) => void): void {
+  f(3, 4);
+  f(5, 6);
+}

@@ -1,0 +1,89 @@
+$ enrang test --ci toBeErr.test.en
+[exit 1]
+[stdout]
+FAIL toBeErr.test.en
+  toBeErr  FAILED
+  with an error  FAILED
+  with a text  FAILED
+  not  FAILED
+  not with an error  FAILED
+
+fail[T0001]: `toBeErr` does not hold
+  --> toBeErr.test.en:17:32
+   |
+17 | test("toBeErr", () => { expect(check(3)).toBeErr(); });
+   |                                ^^^^^^^^ actual
+   |
+   = note: expected: `Err`
+   = note: actual: Ok { value: 3 }
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test toBeErr.test.en -t "toBeErr"
+   = explain: run `enrang explain T0001`
+
+fail[T0001]: `toBeErr` found different values
+  --> toBeErr.test.en:19:38
+   |
+19 | test("with an error", () => { expect(check(200)).toBeErr(AgeError.TooOld { age: 201 }); });
+   |                                      ^^^^^^^^^^ actual
+   |                                                          ---------------------------- expected
+   |
+   = note: difference at `.age`:
+             AgeError.TooOld {
+           -   age: 201,   expected
+           +   age: 200,   actual
+             }
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test toBeErr.test.en -t "with an error"
+   = explain: run `enrang explain T0001`
+
+fail[T0001]: `toBeErr` found different values
+  --> toBeErr.test.en:21:36
+   |
+21 | test("with a text", () => { expect(parse("")).toBeErr("nothing here"); });
+   |                                    ^^^^^^^^^ actual
+   |                                                       -------------- expected
+   |
+   = note: difference:
+           - 'nothing here'   expected
+           + 'nothing to parse'   actual
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test toBeErr.test.en -t "with a text"
+   = explain: run `enrang explain T0001`
+
+fail[T0001]: `not.toBeErr` does not hold
+  --> toBeErr.test.en:23:28
+   |
+23 | test("not", () => { expect(check(-1)).not.toBeErr(); });
+   |                            ^^^^^^^^^ actual
+   |
+   = note: expected: not `Err`
+   = note: actual: Err { error: 'negative age' }
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test toBeErr.test.en -t "not"
+   = explain: run `enrang explain T0001`
+
+fail[T0001]: `not.toBeErr` does not hold
+  --> toBeErr.test.en:25:42
+   |
+25 | test("not with an error", () => { expect(check(-1)).not.toBeErr(AgeError.Negative); });
+   |                                          ^^^^^^^^^ actual
+   |                                                                 ----------------- expected
+   |
+   = note: expected: not `Err` with 'negative age'
+   = note: actual: Err { error: 'negative age' }
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test toBeErr.test.en -t "not with an error"
+   = explain: run `enrang explain T0001`
+
+Tests  5 failed, 0 passed, 5 total
+[stderr]

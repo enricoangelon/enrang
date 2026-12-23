@@ -1,3 +1,4 @@
+//! stdout: Dog { name: 'Rex', owner: Person { name: 'Ada' } }\nhello, Rex of Ada\nbye, Rex makes a sound
 {
   const rex = new Dog("Rex", new Box(new Person("Ada")));
 }

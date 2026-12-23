@@ -1,0 +1,53 @@
+//! vm: exit 22376452
+// Each atomic operation, on the one thread there is.
+fn main() -> int {
+  let _1: u8 temp;
+  let _2: *u8 temp;
+  let _3: u8 temp;
+  let _4: bool temp;
+  let _5: int temp;
+  let _6: int temp;
+  let _7: int temp;
+  let _8: int temp;
+  let _9: int temp;
+  let _10: int temp;
+  let _11: int temp;
+  let _12: int temp;
+  bb0: {
+    _1 = const 1: u8;
+    _2 = addr_of _1;
+    intrinsic AtomicStore(copy _2, const 2: u8);
+    _3 = intrinsic AtomicLoad(copy _2);
+    _5 = cast(int_to_int, copy _3, int);
+    _0 = copy _5;
+    _3 = intrinsic AtomicExchange(copy _2, const 3: u8);
+    _6 = cast(int_to_int, copy _3, int);
+    _0 = checked_mul(copy _0, const 10: int);
+    _0 = checked_add(copy _0, copy _6);
+    _7 = cast(int_to_int, copy _1, int);
+    _0 = checked_mul(copy _0, const 10: int);
+    _0 = checked_add(copy _0, copy _7);
+    intrinsic AtomicAlu<add>(copy _2, const 4: u8);
+    _8 = cast(int_to_int, copy _1, int);
+    _0 = checked_mul(copy _0, const 10: int);
+    _0 = checked_add(copy _0, copy _8);
+    intrinsic AtomicAlu<sub>(copy _2, const 1: u8);
+    _9 = cast(int_to_int, copy _1, int);
+    _0 = checked_mul(copy _0, const 10: int);
+    _0 = checked_add(copy _0, copy _9);
+    intrinsic AtomicAlu<and>(copy _2, const 5: u8);
+    _10 = cast(int_to_int, copy _1, int);
+    _0 = checked_mul(copy _0, const 10: int);
+    _0 = checked_add(copy _0, copy _10);
+    intrinsic AtomicAlu<or>(copy _2, const 1: u8);
+    _11 = cast(int_to_int, copy _1, int);
+    _0 = checked_mul(copy _0, const 10: int);
+    _0 = checked_add(copy _0, copy _11);
+    intrinsic AtomicAlu<xor>(copy _2, const 7: u8);
+    _12 = cast(int_to_int, copy _1, int);
+    _0 = checked_mul(copy _0, const 10: int);
+    _0 = checked_add(copy _0, copy _12);
+    intrinsic AtomicFence();
+    return;
+  }
+}

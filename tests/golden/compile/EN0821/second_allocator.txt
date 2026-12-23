@@ -1,0 +1,15 @@
+$ enrang check tests/compile/EN0821/second_allocator.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0821]: a program has one `@globalAllocator`, and this is the second
+ --> tests/compile/EN0821/second_allocator.fail.en:2:1
+  |
+1 | @globalAllocator private unsafe let first: FreeListHeap;
+  | ---------------- the first is here
+2 | @globalAllocator private unsafe let second: FreeListHeap; //~ EN0821
+  | ^^^^^^^^^^^^^^^^ the second
+  |
+  = explain: run `enrang explain EN0821`
+
+error: aborting due to 1 previous error

@@ -1,0 +1,6 @@
+//! stdout: 255 0 255 6\n-128 127 -128 127
+const a: u8 = 250;
+const b: u8 = 3;
+console.log(a.saturatingAdd(10), b.saturatingSub(5), a.saturatingMul(2), b.saturatingMul(2));
+const x: i8 = -100;
+console.log(x.saturatingSub(100), x.saturatingMul(-2), x.saturatingMul(2), i8.MIN.saturatingNeg());

@@ -9,7 +9,7 @@
 //! overloads of S:829. The areas' own suites hold the rest of plan g.2's lists.
 
 use enrang_sema::LibSource;
-use enrang_testkit::{Harness, extract_cases, fixture_header, workspace_root};
+use enrang_testkit::{Harness, extract_cases, workspace_root};
 
 /// SPEC's inline programs: where SPEC says it, what it shows, the program, and the
 /// codes it reports (none for an accepted program).
@@ -213,7 +213,7 @@ public function describe(s: &string): string { return `text ${s}`; }
     ),
 ];
 
-use crate::support::{run_entry, run_with};
+use crate::support::{NEAR_MISSES, run_with};
 
 pub fn register(h: &mut Harness) {
     for &(at, what, source, codes) in INLINE {
@@ -252,62 +252,13 @@ pub fn register(h: &mut Harness) {
     h.case(
         "spec_examples/plan h.3: every M1 near-miss analyzes clean (plan 0.3)",
         || {
-            let root = workspace_root().join("tests/compile");
-            let mut files = Vec::new();
-            for dir in std::fs::read_dir(&root).expect("tests/compile") {
-                let dir = dir.expect("an entry").path();
-                for f in std::fs::read_dir(&dir).expect("a code's directory") {
-                    let f = f.expect("an entry").path();
-                    if f.to_string_lossy().ends_with(".pass.en") {
-                        files.push(f);
-                    }
-                }
-            }
-            files.sort();
             // Every near-miss of every code's directory (fix-5: 305 when written), so a
             // runner that skips a family of directories trips.
-            assert!(files.len() >= 305, "{}", files.len());
-            let mut bad = Vec::new();
-            for f in &files {
-                let text = std::fs::read_to_string(f).expect("a near-miss");
-                let name = f
-                    .file_name()
-                    .expect("a name")
-                    .to_string_lossy()
-                    .into_owned();
-                // A near-miss runs as `enrang check` runs it: for the target its first
-                // line names, `//! target: <name>`, as the CLI fixture runner and the meta
-                // gate run it, and beside the other near-misses of its directory, so an
-                // import of a sibling module resolves (the fixtures of EN0304, EN0305,
-                // EN0311, EN0312 and the attack rows import their own helpers).
-                let header =
-                    fixture_header(&text).unwrap_or_else(|why| panic!("{} {why}", f.display()));
-                let target = header
-                    .target
-                    .clone()
-                    .unwrap_or_else(|| "x86_64-linux".to_owned());
-                let mut sources = vec![(name, text)];
-                let mut siblings: Vec<_> = std::fs::read_dir(f.parent().expect("a directory"))
-                    .expect("a code's directory")
-                    .map(|entry| entry.expect("an entry").path())
-                    .filter(|p| p != f && p.to_string_lossy().ends_with(".pass.en"))
-                    .collect();
-                siblings.sort();
-                for p in siblings {
-                    let text = std::fs::read_to_string(&p).expect("a near-miss");
-                    let name = p.file_name().expect("a name").to_string_lossy();
-                    sources.push((name.into_owned(), text));
-                }
-                let sources: Vec<(&str, &str)> = sources
-                    .iter()
-                    .map(|(name, text)| (name.as_str(), text.as_str()))
-                    .collect();
-                // `//! library` loads it as a library module (G50).
-                let r = run_entry(&sources, LibSource::Embedded, &target, header.library);
-                if !r.diags.is_empty() || r.program.is_none() {
-                    bad.push(format!("{}: {}", f.display(), r.rendered()));
-                }
-            }
+            assert!(NEAR_MISSES.len() >= 305, "{}", NEAR_MISSES.len());
+            let bad: Vec<String> = (NEAR_MISSES.iter())
+                .filter(|near| !near.codes.is_empty())
+                .map(|near| format!("{}: {}", near.path.display(), near.rendered))
+                .collect();
             assert!(bad.is_empty(), "{}", bad.join("\n"));
         },
     );

@@ -1,0 +1,8 @@
+//! fault: aliasing
+let x: i64 = 1;
+unsafe {
+  const p = &x as *i64;
+  const a = &*p;
+  *p = 2;
+  console.log(a);
+}

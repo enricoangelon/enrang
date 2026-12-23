@@ -2,8 +2,6 @@
 // f.9), and checked through phase 3 with no front end: the near-miss
 // tests/compile/EN0610/q32-field-rules-2.pass.en. Its row's codes: none, since a near-miss passes `check`.
 module "tests/compile/EN0610/q32-field-rules-2.pass";
-extend "alloc/string"::#extend0: string;
-@mustUse fn "alloc/string"::#extend0::toUpperCase(_1: &string) -> string;
 class Animal {
   sound: string = default;
 }
@@ -14,44 +12,38 @@ class Dog extends Animal {
 statements (_1: string[]) -> int {
   let _1: string[]; // args
   let _2: Dog; // d
-  let _3: string temp;
-  let _4: string temp;
-  let _5: &string temp;
-  let _6: &Dog temp;
-  let _7: &Animal temp;
+  let _3: *Dog temp;
+  let _4: void temp;
+  let _5: &Dog temp;
+  let _6: &Animal temp;
+  let _7: void temp;
   let _8: void temp;
-  let _9: void temp;
-  let _10: &string temp;
+  let _9: &string temp;
   bb0: {
     storage_live(_2);
     set_table(_2, Dog);
-    _4 = const "...": string;
-    _5 = &_4 [temp-arg];
-    _3 = "alloc/string"::#extend0::toUpperCase(move _5) -> bb1;
+    _3 = addr_of _2;
+    _4 = implicit_ctor Dog(move _3) -> bb1;
   }
   bb1: {
-    _2.sound = move _3;
-    drop(_3);
-    storage_dead(_3);
-    drop(_4);
-    storage_dead(_4);
-    _6 = &_2 [auto-borrow];
-    _7 = convert(upcast, move _6);
-    _8 = Animal::#ctor(move _7) -> bb2;
+    _5 = &_2 [auto-borrow];
+    _6 = convert(upcast, move _5);
+    _7 = Animal::#ctor(move _6) -> bb2;
   }
   bb2: {
-    _10 = &_2.sound [auto-borrow];
-    _9 = form log(move _10) -> bb3;
+    _9 = &_2.sound [auto-borrow];
+    _8 = form log(move _9) -> bb3;
   }
   bb3: {
     drop(_2);
     storage_dead(_2);
+    _0 = const 0: int;
     drop(_1);
     return;
   }
 }
 
-fn Animal::#ctor(_1: &Animal) -> void {
+fn Animal::#ctor(_1: &Animal) -> void perms(write) sources() result none {
   let _1: &Animal; // this
   let _2: void temp;
   let _3: &string temp;
@@ -60,7 +52,7 @@ fn Animal::#ctor(_1: &Animal) -> void {
   }
   bb1: {
     _3 = &(*_1).sound [auto-borrow];
-    _2 = form log(const "ctor: ": &string, move _3, const "": &string) -> bb3;
+    _2 = form log[3](const "ctor: ": &string, move _3, const "": &string) -> bb3;
   }
   bb2: {
     field_init((*_1).sound, const "...": string);

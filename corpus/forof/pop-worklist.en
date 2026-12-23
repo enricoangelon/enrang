@@ -1,0 +1,10 @@
+//! stdout: 3 2 1 0 true
+let work = [3];
+let seen: i64[] = [];
+let next = work.pop();
+while (next != null) {
+  seen.push(next);
+  if (next > 0) { work.push(next - 1); }
+  next = work.pop();
+}
+console.log(seen.map(x => `${x}`).join(" "), work.isEmpty());

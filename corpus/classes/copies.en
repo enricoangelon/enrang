@@ -1,0 +1,23 @@
+//! stdout: 110\nPoint { x: 10, y: 2 } Point { x: 1, y: 2 }\n21 Point { x: 1, y: 2 }
+// A class that implements `Copy` is copied by every use, and any other is moved.
+let p = new Point { x: 1, y: 2 };
+const q = p;
+p.x = 10;
+moved(p);
+console.log(p, q);
+const ps = [p, q, p];
+let sum = 0;
+for (const each of &ps) {
+  sum += each.x;
+}
+console.log(sum, ps[1]);
+
+private function moved(let p: Point): void {
+  p.x += 100;
+  console.log(p.x);
+}
+
+public final class Point implements Copy {
+  public x: i64;
+  public y: i64;
+}

@@ -1,0 +1,6 @@
+let xs = [1, 2, 3];
+unsafe {
+  const p = xs.asPtr();
+  xs = [];
+  console.log(*p);
+}

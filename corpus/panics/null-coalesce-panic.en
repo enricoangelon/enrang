@@ -1,0 +1,7 @@
+//! panic: "set PORT before starting the server" at 2:30
+const port = find("PORT") ?? panic("set PORT before starting the server");
+console.log(port);
+
+private function find(name: &string): i64 | null {
+  return name == "HOME" ? 1 : null;
+}

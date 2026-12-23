@@ -1,0 +1,20 @@
+// SPEC 4.3: an arrow in a field's initialiser is checked as any arrow is
+console.log(new Plain().echo("a"), new Written().echo("b"));
+
+private class Plain {
+  private f: fn(s: string) => string = (s: string) => {
+    const t = s.clone();
+    console.log(t);
+    return s;
+  };
+  public echo(s: string): string { return this.f(s); }
+}
+private class Written {
+  private f: fn(s: string) => string = (s: string) => {
+    const t = s.clone();
+    console.log(t);
+    return s;
+  };
+  public constructor() {}
+  public echo(s: string): string { return this.f(s); }
+}

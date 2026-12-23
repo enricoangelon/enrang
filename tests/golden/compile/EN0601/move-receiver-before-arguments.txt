@@ -9,6 +9,10 @@ error[EN0601]: `p` was moved
   |       ^^^ used here, after the move
   | - `p` moves here
   |
+help: to keep your own, take a copy: `p.clone()`
+  |
+2 | p.clone().eat(p.b.clone()); //~ EN0601
+  |  ++++++++
   = explain: run `enrang explain EN0601`
 
 error: aborting due to 1 previous error

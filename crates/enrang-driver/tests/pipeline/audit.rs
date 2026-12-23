@@ -977,18 +977,6 @@ public function g(): Result<i64> { const r = f(); const v = r?; return Ok(v[0]);
         expected: &[],
     },
     Case {
-        id: "`failureFromDisplay` reads its value, and the `Failure` holds no loan",
-        file: "main.en",
-        source: r##"import { failureFromDisplay } from "alloc/string";
-let p = new P();
-const f = failureFromDisplay(&p);
-p.n = 5;
-console.log(f, p);
-public class P implements Display { public n: i64 = 0; public fmt(let f: &Formatter): void { writeTo(f, "p"); } }
-"##,
-        expected: &[],
-    },
-    Case {
         id: "`push` writes its array",
         file: "main.en",
         source: r##"let a: i64[] = [1];
@@ -1055,6 +1043,14 @@ console.log(b);
         expected: &[],
     },
 ];
+
+/// The programs phase 3 passes, by case name.
+pub fn accepted() -> Vec<(String, String)> {
+    (CASES.iter())
+        .filter(|case| case.expected.is_empty() && case.file == "main.en")
+        .map(|case| (format!("audit/{}", case.id), case.source.to_owned()))
+        .collect()
+}
 
 pub fn register(h: &mut Harness) {
     for case in CASES {

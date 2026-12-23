@@ -32,11 +32,14 @@ mod anchors;
 mod diff;
 mod doc_cases;
 mod gating;
+mod gen_types;
 mod golden;
 mod harness;
 mod markdown;
+mod program;
 mod rng;
 mod rows;
+mod scenario;
 mod shrink;
 mod skip;
 mod temp;
@@ -53,17 +56,26 @@ pub use doc_cases::{
 pub use gating::{
     FixtureStatus, GateFinding, GateReport, GateRow, gate, gate_building, gate_covers,
 };
+pub use gen_types::{Mutation, MutationKind, TypedProgram, typed_program};
 pub use golden::{
     BlessMode, GoldenDiff, GoldenFailure, GoldenStore, default_store, golden, golden_in,
     workspace_root,
 };
-pub use harness::{Harness, IntoOutcome, RunOptions, RunReport, catch_panic, speed_budget};
+pub use harness::{
+    Harness, IntoOutcome, RunOptions, RunReport, catch_panic, in_parallel, speed_budget,
+};
+pub use program::{
+    Cells, ExpectedPanic, ProgramHeader, Text, corpus_programs, mask_addresses, program_header,
+};
 pub use rng::{
     DEFAULT_SEED, Rng, SplitMix64, Xoshiro256, parse_scale, parse_seed, rng_for, scale, scaled,
     seed,
 };
 pub use rows::{
     DocRow, ROW_FAMILIES, RowError, RowFamily, RowForm, numbered_row_ids, parse_covers, row_ids,
+};
+pub use scenario::{
+    CommandLine, Ran, SCENARIO_SUITES, Scenario, copy_files, scenarios, steady, transcript,
 };
 pub use shrink::{SHRINK_ATTEMPTS, Shrink, shrink, shrink_within};
 pub use skip::{

@@ -20,6 +20,7 @@ error[EN0703]: `U` can't stand for the reference `&User`
 11 |   const copies = users.map(u => u); //~ EN0703 "`U` can't stand for the reference `&User`"
    |                            ^^^^^^ this makes `U` the reference `&User`
    |
+help: make a copy, with `.clone()`
    = explain: run `enrang explain EN0703`
 
 error[EN0703]: `T` can't stand for the reference `&User | null`

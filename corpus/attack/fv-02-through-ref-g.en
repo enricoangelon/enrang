@@ -1,0 +1,28 @@
+//! stdout: 7 [1, 1]
+//! row: FV-02-through-ref
+Copier.g();
+
+public final class Copier {
+  private src: readonly &u8[];
+  private dst: &u8[];
+
+  public constructor(src: &u8[], dst: &u8[]) {
+    this.src = src;
+    this.dst = dst;
+  }
+
+  public step(): void {
+    this.dst.push(1);
+  }
+
+  public static g(): void {
+    const tbl: u8[] = [7];
+    let out: u8[] = [];
+    let c = new Copier(&tbl, &out);
+    const rc = &c;
+    const a = &rc.src[0];
+    c.step();
+    c.step();
+    console.log(*a, out);
+  }
+}

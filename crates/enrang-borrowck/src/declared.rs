@@ -14,64 +14,10 @@
 use enrang_hir::{
     Contract, DefId, Mark, Perm, Reason, Receiver, ResultPerm, RetSources, Tcx, Ty, TyKind,
 };
+pub use enrang_hir::{carrying, is_ref_arg, perm_of, perm_slots, ref_parts};
 use enrang_mir::{Body, Callee, FormCall, Operand};
 
 use crate::cx::{CallInfo, SccState};
-
-/// Whether a value of `ty` carries loans (A:1036).
-pub fn carrying(tcx: &Tcx, ty: Ty) -> bool {
-    tcx.is_slot_type(ty) && !tcx.is_value_type(ty)
-}
-
-/// The paths of `ty`'s reference parts: `[[]]` for a reference, each tuple part's
-/// index path for a tuple, a nullable's payload looked through, none for a class.
-pub fn ref_parts(tcx: &Tcx, ty: Ty) -> Vec<Vec<u32>> {
-    fn go(tcx: &Tcx, ty: Ty, path: &mut Vec<u32>, out: &mut Vec<Vec<u32>>) {
-        match tcx.kind(ty) {
-            TyKind::Nullable(t) => go(tcx, t, path, out),
-            TyKind::Ref(_) => out.push(path.clone()),
-            TyKind::Tuple(parts) => {
-                for (k, &p) in tcx.list(parts).iter().enumerate() {
-                    path.push(k as u32);
-                    go(tcx, p, path, out);
-                    path.pop();
-                }
-            }
-            _ => {}
-        }
-    }
-    let mut out = Vec::new();
-    go(tcx, ty, &mut Vec::new(), &mut out);
-    out
-}
-
-fn is_tuple(tcx: &Tcx, ty: Ty) -> bool {
-    match tcx.kind(ty) {
-        TyKind::Nullable(t) => is_tuple(tcx, t),
-        k => matches!(k, TyKind::Tuple(_)),
-    }
-}
-
-/// What each permission is of, in `perms` order: each `&` argument `(i, [])`,
-/// then each reference part `(i, path)` of each by-value borrowing tuple argument.
-pub fn perm_slots(tcx: &Tcx, tys: &[Ty]) -> Vec<(usize, Vec<u32>)> {
-    let mut out: Vec<(usize, Vec<u32>)> = (0..tys.len())
-        .filter(|&i| is_ref_arg(tcx, tys[i]))
-        .map(|i| (i, Vec::new()))
-        .collect();
-    for (i, &t) in tys.iter().enumerate() {
-        if is_tuple(tcx, t) && carrying(tcx, t) {
-            out.extend(ref_parts(tcx, t).into_iter().map(|p| (i, p)));
-        }
-    }
-    out
-}
-
-/// The permission of `&` argument `i`.
-pub fn perm_of(slots: &[(usize, Vec<u32>)], perms: &[Perm], i: usize) -> Option<Perm> {
-    let k = slots.iter().position(|(j, p)| *j == i && p.is_empty())?;
-    perms.get(k).copied()
-}
 
 fn is_string_ref(tcx: &Tcx, ty: Ty) -> bool {
     match tcx.kind(ty) {
@@ -79,14 +25,6 @@ fn is_string_ref(tcx: &Tcx, ty: Ty) -> bool {
         TyKind::Ref(t) => matches!(tcx.kind(t), TyKind::Str),
         TyKind::Tuple(ps) => tcx.list(ps).iter().any(|&p| is_string_ref(tcx, p)),
         _ => false,
-    }
-}
-
-/// A `&` argument: a reference or a nullable one.
-pub fn is_ref_arg(tcx: &Tcx, ty: Ty) -> bool {
-    match tcx.kind(ty) {
-        TyKind::Nullable(t) => matches!(tcx.kind(t), TyKind::Ref(_)),
-        k => matches!(k, TyKind::Ref(_)),
     }
 }
 
@@ -339,7 +277,7 @@ pub fn call_info(
             }
             c
         }
-        Callee::NamedFill { .. } | Callee::ImplicitCtor { .. } => all_read(n),
+        Callee::NamedFill { .. } | Callee::ImplicitCtor { .. } | Callee::Inst(_) => all_read(n),
     };
     c.perms.resize(n.max(c.perms.len()), Perm::Read);
     if let Some(def) = match callee {

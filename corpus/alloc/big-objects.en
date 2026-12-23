@@ -1,0 +1,13 @@
+//! stdout: 100 65536
+//! max-memory: 1MB
+let sum = 0;
+for (let i = 0; i < 100; i++) {
+  let b = new Box(new Big());
+  b.bytes[i] = 1;
+  sum += b.bytes[i] as i64;
+}
+console.log(sum, sizeOf<Big>());
+
+private final class Big {
+  public bytes: u8[65536] = [0; 65536];
+}

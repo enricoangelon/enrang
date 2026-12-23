@@ -1,0 +1,35 @@
+//! vm: exit 1110
+// The bits of a float, every NaN the one, and a float at another width.
+fn main() -> int {
+  let _1: u32 temp;
+  let _2: f32 temp;
+  let _3: f64 temp;
+  let _4: bool temp;
+  let _5: int temp;
+  let _6: int temp;
+  let _7: int temp;
+  let _8: int temp;
+  bb0: {
+    _2 = const nan(0x7fc12345): f32;
+    _1 = intrinsic ToBitsCanon(copy _2);
+    _4 = eq(copy _1, const 2143289344: u32);
+    _5 = cast(bool_to_int, copy _4, int);
+    _0 = copy _5;
+    _2 = intrinsic FromBits(const 1077936128: u32);
+    _4 = eq(copy _2, const 3.0: f32);
+    _6 = cast(bool_to_int, copy _4, int);
+    _0 = checked_mul(copy _0, const 10: int);
+    _0 = checked_add(copy _0, copy _6);
+    _2 = intrinsic FloatCast(const 16777217.0: f64);
+    _4 = eq(copy _2, const 16777216.0: f32);
+    _7 = cast(bool_to_int, copy _4, int);
+    _0 = checked_mul(copy _0, const 10: int);
+    _0 = checked_add(copy _0, copy _7);
+    _3 = intrinsic FloatCast(const 0.1: f32);
+    _4 = eq(copy _3, const 0.1: f64);
+    _8 = cast(bool_to_int, copy _4, int);
+    _0 = checked_mul(copy _0, const 10: int);
+    _0 = checked_add(copy _0, copy _8);
+    return;
+  }
+}

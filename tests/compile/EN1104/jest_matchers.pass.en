@@ -1,0 +1,15 @@
+// This `expect` is a function of the file's own, and `toEqual` a method of what it
+// returns.
+expect(1).toEqual(1);
+expect(1).not.toEqual(2);
+
+private class Claim {
+  public n: int;
+  public not: Denial;
+  public toEqual(m: int): void { console.log(this.n == m); }
+}
+private class Denial {
+  public n: int;
+  public toEqual(m: int): void { console.log(this.n != m); }
+}
+private function expect(n: int): Claim { return new Claim { n, not: new Denial { n } }; }

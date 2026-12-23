@@ -1,0 +1,14 @@
+//! cells: vm
+//! differs: allocations
+//! max-memory: 1MB
+//! panic: "out of memory" at 8:44
+let list: Node | null = null;
+let n = 0;
+while (true) {
+  list = new Node(n, list == null ? null : new Box(list!));
+  n++;
+}
+
+private final class Node {
+  public constructor(public n: i64, public next: Box<Node> | null) {}
+}

@@ -1,0 +1,3 @@
+test("toBeFalse", () => { expect("a" == "a").toBeFalse(); });
+
+test("not", () => { expect("a" == "b").not.toBeFalse(); });

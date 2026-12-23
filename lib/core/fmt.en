@@ -1,12 +1,141 @@
-// SPEC 8.2, `Formatter` (4.4): `core/fmt`. Signatures with explicit marks; bodies arrive at M4 (ARCHITECTURE 10).
+// SPEC 8.2, `Formatter` (4.4): `core/fmt`, and what the compiler's printing forms call.
 // `writeTo(f, t)` is a compiler form (SPEC 6).
+import { __part } from "./string";
+import { __os_write } from "./sys";
+
+/// Where a `fmt` writes: a function that takes the next bytes, and what it needs.
 @lang("formatter") public final class Formatter {
   private sink: unsafe fn(ctx: *u8, bytes: *u8, n: usize) => void;
   private ctx: *u8;
-  public let write(const s: &string): void;
-  public let writeByte(b: u8): void;
+
+  public let write(const s: &string): void {
+    unsafe { this.sink(this.ctx, s.ptr, s.len); }
+  }
+
+  public let writeByte(b: u8): void {
+    if (b >= 0x80) { panic(`invalid byte ${b} for a string`); }
+    unsafe { this.sink(this.ctx, &b as *u8, 1); }
+  }
+
+  /// The caller owns `ctx`, which must live as long as the formatter is used.
   public static unsafe fromFn(
     sink: unsafe fn(ctx: *u8, bytes: *u8, n: usize) => void,
     ctx: *u8,
-  ): Formatter;
+  ): Formatter {
+    return new Formatter { sink, ctx };
+  }
+}
+
+private const CONSOLE_BYTES: usize = 512;
+
+/// One line of `console.log` or `console.error`, written with one `write` when it fits.
+@lang("console") private final class Console {
+  private bytes: u8[512] = [0; 512];
+  private len: usize = 0;
+  private fd: i32;
+
+  public static begin(fd: i32): Console { return new Console { fd }; }
+
+  public let formatter(): Formatter {
+    unsafe { return Formatter.fromFn(__consoleSink, this as *Console as *u8); }
+  }
+
+  public let end(): void {
+    unsafe { __consoleFlush(this as *Console); }
+  }
+}
+
+// A reference made from a raw pointer is read-only (SPEC 4.11), so both write through the pointer.
+private unsafe function __consoleFlush(c: *Console): void {
+  __os_write((*c).fd, (*c).bytes.asPtr(), (*c).len);
+  (*c).len = 0;
+}
+
+private unsafe function __consoleSink(ctx: *u8, bytes: *u8, n: usize): void {
+  const c = ctx as *Console;
+  if ((*c).len + n > CONSOLE_BYTES) { __consoleFlush(c); }
+  if (n > CONSOLE_BYTES) {
+    __os_write((*c).fd, bytes, n);
+    return;
+  }
+  mem.copy((*c).bytes.asPtr().add((*c).len as isize), bytes, n);
+  (*c).len += n;
+}
+
+/// Prints `x` as it stands inside another value; the compiler writes the body for each `T` (SPEC 4.4).
+@lang("fmt_nested") private function fmtNested<T>(x: &T, let f: &Formatter): void { unreachable(); }
+
+/// `s` in single quotes, as a string inside another value prints.
+@lang("fmt_quoted") private function __fmtQuoted(const s: &string, let f: &Formatter): void {
+  f.writeByte(39);
+  let done: isize = 0;
+  for (let i: isize = 0; i < s.length(); i++) {
+    const b = s.byteAt(i);
+    if (b >= 32 && b != 39 && b != 92 && b != 127) { continue; }
+    f.write(s.slice(done, i));
+    done = i + 1;
+    if (b == 39 || b == 92) {
+      f.writeByte(92);
+      f.writeByte(b);
+    } else if (b == 10) {
+      f.write("\\n");
+    } else if (b == 9) {
+      f.write("\\t");
+    } else if (b == 13) {
+      f.write("\\r");
+    } else if (b == 0) {
+      f.write("\\0");
+    } else {
+      f.write("\\x");
+      f.writeByte(__hexDigit(b >> 4, true));
+      f.writeByte(__hexDigit(b & 15, true));
+    }
+  }
+  f.write(s.slice(done));
+  f.writeByte(39);
+}
+
+/// An address, as a raw pointer, an `fn` value or a closure prints.
+@lang("fmt_address") private function __fmtAddress(p: usize, let f: &Formatter): void {
+  f.write("0x");
+  __fmtHex(p as u64, f);
+}
+
+private function __hexDigit(d: u8, upper: bool): u8 {
+  if (d < 10) { return 48 + d; }
+  return (upper ? 55 : 87) + d;
+}
+
+private function __fmtHex(n: u64, let f: &Formatter): void {
+  let digits: u8[16] = [0; 16];
+  let first: isize = 16;
+  let rest = n;
+  do {
+    first--;
+    digits[first] = __hexDigit((rest & 15) as u8, false);
+    rest >>= 4;
+  } while (rest != 0);
+  __writeAscii(digits.slice(first), f);
+}
+
+/// `n` in decimal, after a minus sign when `minus`.
+private function __fmtDecimal(minus: bool, n: u64, let f: &Formatter): void {
+  let digits: u8[21] = [0; 21];
+  let first: isize = 21;
+  let rest = n;
+  do {
+    first--;
+    digits[first] = 48 + (rest % 10) as u8;
+    rest /= 10;
+  } while (rest != 0);
+  if (minus) {
+    first--;
+    digits[first] = 45;
+  }
+  __writeAscii(digits.slice(first), f);
+}
+
+/// Writes `text` at once: characters of one byte each.
+private function __writeAscii(const text: &Slice<u8>, let f: &Formatter): void {
+  unsafe { f.write(__part(text.asPtr(), text.length() as usize)); }
 }

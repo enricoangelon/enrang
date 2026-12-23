@@ -1,0 +1,154 @@
+//! stdout: file
+// A binary search tree, a linked list, word counts and a graph search.
+private class Node<K extends Ord, V> {
+  public key: K;
+  public value: V;
+  public left: Box<Node<K, V>> | null = null;
+  public right: Box<Node<K, V>> | null = null;
+  public constructor(key: K, value: V) {
+    this.key = key;
+    this.value = value;
+  }
+}
+
+private class Tree<K extends Ord, V> {
+  private root: Box<Node<K, V>> | null = null;
+  public count: isize = 0;
+
+  public insert(key: K, value: V): V | null {
+    let at = &this.root;
+    while (true) {
+      if (*at == null) { break; }
+      const node = &**at;
+
+      const order = key.compare(&node.key);
+      if (order == 0) { return mem.replace(&node.value, value); }
+      at = order < 0 ? &node.left : &node.right;
+    }
+    *at = new Box(new Node<K, V>(key, value));
+    this.count += 1;
+    return null;
+  }
+
+  public find(key: &K): &V | null {
+    let at: &Node<K, V> | null = this.root != null ? &*this.root : null;
+    while (at != null) {
+      const order = key.compare(&at.key);
+      if (order == 0) { return &at.value; }
+      const next = order < 0 ? &at.left : &at.right;
+      at = *next != null ? &**next : null;
+    }
+    return null;
+  }
+
+  public each(f: (key: &K, value: &V) => void): void {
+    walk(this.root != null ? &*this.root : null, f);
+  }
+  public height(): i32 { return height(this.root != null ? &*this.root : null); }
+}
+
+private function walk<K extends Ord, V>(
+  n: &Node<K, V> | null,
+  f: (key: &K, value: &V) => void,
+): void {
+  if (n == null) { return; }
+  walk(n.left != null ? &*n.left : null, f);
+  f(&n.key, &n.value);
+  walk(n.right != null ? &*n.right : null, f);
+}
+
+private function height<K extends Ord, V>(n: &Node<K, V> | null): i32 {
+  if (n == null) { return 0; }
+  return height(n.left != null ? &*n.left : null).max(height(n.right != null ? &*n.right : null)) +
+    1;
+}
+
+private function words(text: &string): string[] {
+  let out: string[] = [];
+  let from = -1;
+  for (let i = 0; i <= text.length(); i += 1) {
+    const letter = i < text.length() && isLetter(text.byteAt(i));
+    if (letter && from < 0) { from = i; }
+    if (!letter && from >= 0) {
+      out.push(text.slice(from, i).toLowerCase());
+      from = -1;
+    }
+  }
+  return out;
+}
+
+private function isLetter(b: u8): bool { return (b >= 65 && b <= 90) || (b >= 97 && b <= 122); }
+
+private function shortest(
+  edges: &Slice<[isize, isize]>,
+  n: isize,
+  from: isize,
+  to: isize,
+): isize[] | null {
+  let prev: isize[] = [];
+  for (let i = 0; i < n; i += 1) { prev.push(-1); }
+  prev[from] = from;
+  let queue = [from];
+  let head = 0;
+  while (head < queue.length()) {
+    const at = queue[head];
+    head += 1;
+    if (at == to) {
+      let path = [to];
+      let p = to;
+      while (p != from) {
+        p = prev[p];
+        path.push(p);
+      }
+      path.reverse();
+      return path;
+    }
+    for (const [a, b] of edges) {
+      if (*a == at && prev[*b] < 0) {
+        prev[*b] = at;
+        queue.push(*b);
+      }
+      if (*b == at && prev[*a] < 0) {
+        prev[*a] = at;
+        queue.push(*a);
+      }
+    }
+  }
+  return null;
+}
+
+private class Tracer {
+  private name: string;
+  public constructor(name: string) { this.name = name; }
+  public destructor() { console.log("drop", this.name); }
+}
+
+private function main(): void {
+  let t = new Tree<string, i64>();
+  const text = "The cat and the dog and THE bird; a cat, a bird.";
+  for (const w of words(&text)) {
+    const n = t.find(&w);
+    if (n != null) {
+      *n += 1;
+    } else {
+      t.insert(w, 1);
+    }
+  }
+  t.each((k, v) => console.log(k, v));
+  console.log(t.count, t.height());
+
+  const edges: [isize, isize][] = [
+    [0, 1],
+    [1, 2],
+    [2, 3],
+    [0, 4],
+    [4, 3],
+    [5, 6],
+  ];
+  console.log(shortest(&edges, 7, 0, 3), shortest(&edges, 7, 0, 6));
+
+  let traced = new Tree<i64, Tracer>();
+  for (const k of [2, 1, 3]) { traced.insert(k, new Tracer(`t${k}`)); }
+  const old = traced.insert(1, new Tracer("new"));
+  console.log("replaced", old != null);
+}

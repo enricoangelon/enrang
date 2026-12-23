@@ -1,0 +1,20 @@
+test("counts", () => {
+  let n: i64 = 0;
+  while (n < 1000) { n += 1; }
+  expect(n).toBe(1000);
+});
+
+test("a word", () => { expect(sizeOf<usize>()).toBe(8); });
+
+test("two writers", () => {
+  let x: i64 = 1;
+  unsafe {
+    const p = &x as *i64;
+    const a = Slice<i64>.fromRaw(p, 1);
+    const b = Slice<i64>.fromRaw(p, 1);
+    a[0] += 1;
+    b[0] += 1;
+    a[0] += 1;
+  }
+  expect(x).toBe(4);
+});

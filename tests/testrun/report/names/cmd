@@ -1,0 +1,4 @@
+enrang test --ci => 1
+enrang test --ci 'my tests/a.test.en' -t colour => 1
+enrang test --ci --reporter=junit => 1
+enrang test --ci --reporter=json => 1

@@ -1,0 +1,50 @@
+//! vm: exit 4110
+// The atomic operations that answer: the count of a bit is taken modulo the width.
+fn main() -> int {
+  let _1: u8 temp;
+  let _2: *u8 temp;
+  let _3: u8 temp;
+  let _4: bool temp;
+  let _5: int temp;
+  let _6: int temp;
+  let _7: int temp;
+  let _8: int temp;
+  let _9: int temp;
+  let _10: int temp;
+  let _11: int temp;
+  let _12: int temp;
+  bb0: {
+    _1 = const 255: u8;
+    _2 = addr_of _1;
+    _4 = intrinsic AtomicIncDecTest<true>(copy _2);
+    _5 = cast(bool_to_int, copy _4, int);
+    _0 = copy _5;
+    _4 = intrinsic AtomicIncDecTest<true>(copy _2);
+    _6 = cast(bool_to_int, copy _4, int);
+    _0 = checked_mul(copy _0, const 2: int);
+    _0 = checked_add(copy _0, copy _6);
+    _4 = intrinsic AtomicIncDecTest<false>(copy _2);
+    _7 = cast(bool_to_int, copy _4, int);
+    _0 = checked_mul(copy _0, const 2: int);
+    _0 = checked_add(copy _0, copy _7);
+    _4 = intrinsic AtomicBitTest<true>(copy _2, const 9: u32);
+    _8 = cast(bool_to_int, copy _4, int);
+    _0 = checked_mul(copy _0, const 2: int);
+    _0 = checked_add(copy _0, copy _8);
+    _9 = cast(int_to_int, copy _1, int);
+    _0 = checked_mul(copy _0, const 10: int);
+    _0 = checked_add(copy _0, copy _9);
+    _4 = intrinsic AtomicBitTest<true>(copy _2, const 1: u32);
+    _10 = cast(bool_to_int, copy _4, int);
+    _0 = checked_mul(copy _0, const 2: int);
+    _0 = checked_add(copy _0, copy _10);
+    _4 = intrinsic AtomicBitTest<false>(copy _2, const 1: u32);
+    _11 = cast(bool_to_int, copy _4, int);
+    _0 = checked_mul(copy _0, const 2: int);
+    _0 = checked_add(copy _0, copy _11);
+    _12 = cast(int_to_int, copy _1, int);
+    _0 = checked_mul(copy _0, const 10: int);
+    _0 = checked_add(copy _0, copy _12);
+    return;
+  }
+}

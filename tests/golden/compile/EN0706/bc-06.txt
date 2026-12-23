@@ -14,6 +14,9 @@ error[EN0706]: `data` cannot change while `e` still points into it
   |              - `e` is used again here
   |
   = rule: a value has many shared borrows or one exclusive borrow, never both.
+  = note: `Cur` counts as writing through `xs`, because `peek` returns a part of it as a writable reference
+help: if `Cur` only reads `xs`, declare `private xs: readonly &i64[];`
+help: or, if callers only read what `peek` returns, write `public peek(): readonly &i64[]`
   = explain: run `enrang explain EN0706`
 
 error: aborting due to 1 previous error

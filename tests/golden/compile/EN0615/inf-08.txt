@@ -13,6 +13,7 @@ error[EN0707]: cannot borrow `t` as exclusive twice at the same time
   |               - `a` is used again here
   |
   = rule: a value has many shared borrows or one exclusive borrow, never both.
+help: keep a copy: const a = t.next()?.toString();
   = explain: run `enrang explain EN0707`
 
 error[EN0707]: cannot borrow `t` as exclusive twice at the same time
@@ -26,6 +27,7 @@ error[EN0707]: cannot borrow `t` as exclusive twice at the same time
    |               - `a` is used again here
    |
    = rule: a value has many shared borrows or one exclusive borrow, never both.
+help: keep a copy: const a = t.next()?.toString();
    = explain: run `enrang explain EN0707`
 
 error[EN0615]: `LooseTokens.next` returns a read-only reference, but `LooseReader` declares a writable one

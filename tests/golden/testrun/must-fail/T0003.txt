@@ -1,0 +1,22 @@
+$ enrang test --ci T0003.test.en
+[exit 1]
+[stdout]
+FAIL T0003.test.en
+  a leak  FAILED
+
+fail[T0003]: the test passed but left 2 allocations of 32 bytes
+ --> T0003.test.en:7:8
+  |
+7 |   lose(`lost ${2}`);
+  |        ^^^^^^^^^^^ 16 bytes allocated here were never freed
+8 |   lose(`and lost ${kept}`);
+  |        ------------------ and 16 here
+  |
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test T0003.test.en -t "a leak"
+  = explain: run `enrang explain T0003`
+
+Tests  1 failed, 0 passed, 1 total
+[stderr]

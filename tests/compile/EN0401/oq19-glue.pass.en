@@ -1,3 +1,5 @@
+//! stdout: Header { len: 3, flags: 0 }\nHeader { len: 3, flags: 0 }\nDiskError.BadSector { lba: 42 }
+//! allocs: 0
 first();
 second();
 const e = DiskError.BadSector { lba: 42 };

@@ -15,7 +15,10 @@ error[EN0708]: `a.items[0]` can't be read while `v` may write into it
   |   - still used here
   |
   = rule: a value has many shared borrows or one exclusive borrow, never both.
+  = note: `View` counts as writing through `r`, because `cur` returns a part of it as a writable reference
 help: read `a.items[0]` before line 3 or after line 6
+help: if `View` only reads `r`, declare `private r: readonly &Bag;`
+help: or, if callers only read what `cur` returns, write `public cur(): readonly &Bag`
   = explain: run `enrang explain EN0708`
 
 error: aborting due to 1 previous error

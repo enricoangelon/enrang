@@ -1,0 +1,22 @@
+//! stdout: [3]\n[9, 2]
+let data: i64[] = [1, 2];
+let h = new Holder(&data);
+const p = Holder.both(&h);
+if (p != null) {
+  p[0].push(3);
+  *p[1] = 9;
+}
+console.log(h.own);
+console.log(data);
+
+private class Holder {
+  private view: &i64[];
+  public own: i64[] = [];
+
+  public constructor(v: &i64[]) { this.view = v; }
+
+  public static both(h: &Holder | null): [&i64[], &i64] | null {
+    if (h != null) { return [&h.own, &h.view[0]]; }
+    return null;
+  }
+}

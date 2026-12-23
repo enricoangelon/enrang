@@ -503,6 +503,12 @@ fn check_cases() -> Vec<ProjectCase> {
         ProjectCase::new("check/manifest_invalid_json", &["check", "main.en"], 2)
             .file("enrang.json", "{\n  \"entry\": \"main.en\",\n}\n")
             .file("main.en", CLEAN),
+        ProjectCase::new("check/manifest_comment", &["check", "main.en"], 2)
+            .file("enrang.json", "{\n  // The program.\n  \"entry\": \"main.en\"\n}\n")
+            .file("main.en", CLEAN),
+        ProjectCase::new("check/manifest_byte_order_mark", &["check"], 0)
+            .file("enrang.json", "\u{feff}{\"entry\": \"main.en\"}\n")
+            .file("main.en", CLEAN),
         ProjectCase::new("check/manifest_invalid_utf8", &["check"], 2)
             .bytes("enrang.json", b"{\"entry\": \"m\xffain.en\"}\n"),
         ProjectCase::new("check/manifest_not_an_object", &["check"], 2)
@@ -1092,6 +1098,8 @@ pub fn register(h: &mut Harness) {
                 &mut Env {
                     dir: dir.path(),
                     stdin: &mut std::io::Cursor::new(Vec::new()),
+                    live: false,
+                    stdout_is_terminal: false,
                 },
             )
         };
@@ -1127,10 +1135,11 @@ pub fn register(h: &mut Harness) {
     interfaces::register(h);
 }
 
-/// Module interface files (M3 plan b.9): `check` writes one per user module inside a
-/// project, under `out/interfaces/`, and nothing for a lone file; the bytes depend on
-/// the program alone, not on the directory, the entry or the order of imports; a
-/// write that fails is skipped. The goldens above never list `out/`.
+/// Which interface files `check` writes (ARCHITECTURE 6.8): one, in a project, for each
+/// user module that another could import, under `out/interfaces/`, and nothing for a
+/// lone file or a program with an error. Their bytes depend on the program alone, not on
+/// the directory, the entry or the order of imports. The goldens above never list `out/`;
+/// what a file does is the meta suite's `iface.rs`.
 mod interfaces {
     use std::fs;
     use std::path::Path;
@@ -1160,6 +1169,8 @@ public function first(a: &string, b: &string): &string {
 }
 ";
     const MANIFEST: &str = "{\"entry\": \"main.en\"}\n";
+    /// The modules of [`project`] that can be imported.
+    const MODULES: [&str; 2] = ["shapes", "words"];
 
     /// A project of three modules in a fresh directory, with `extra` files.
     fn project(extra: &[(&str, &str)]) -> TempDir {
@@ -1205,7 +1216,7 @@ public function first(a: &string, b: &string): &string {
 
     pub fn register(h: &mut Harness) {
         h.case(
-            "interfaces/a project's check writes one file per user module",
+            "interfaces/a project's check writes a file for each module that can be imported",
             || {
                 let dir = project(&[]);
                 check(dir.path(), &["check"]);
@@ -1219,15 +1230,16 @@ public function first(a: &string, b: &string): &string {
                     })
                     .collect();
                 names.sort();
-                assert_eq!(names, ["main.eni", "shapes.eni", "words.eni"]);
-                for m in ["main", "shapes", "words"] {
+                // `main` has statements.
+                assert_eq!(names, MODULES.map(|m| format!("{m}.eni")));
+                for m in MODULES {
                     let text = read(dir.path(), m);
                     assert!(
-                        text.starts_with("enrang-interface 1\ncompiler enrang "),
+                        text.starts_with("enrang-interface 2\ncompiler enrang "),
                         "{text}"
                     );
-                    for section in ["\n[api]\n", "\n[bodies]\n", "\n[witnesses]\n"] {
-                        assert!(text.contains(section), "{m}: {text}");
+                    for section in ["declarations", "contracts", "bodies", "places"] {
+                        assert!(text.contains(&format!("\n\n[{section} ")), "{m}: {text}");
                     }
                 }
             },
@@ -1237,13 +1249,11 @@ public function first(a: &string, b: &string): &string {
             || {
                 let a = project(&[]);
                 check(a.path(), &["check"]);
-                let first: Vec<String> = ["main", "shapes", "words"]
-                    .map(|m| read(a.path(), m))
-                    .into();
+                let first: Vec<String> = MODULES.map(|m| read(a.path(), m)).into();
                 check(a.path(), &["check"]);
                 let b = project(&[]);
                 check(b.path(), &["check", "main.en"]);
-                for (i, m) in ["main", "shapes", "words"].iter().enumerate() {
+                for (i, m) in MODULES.iter().enumerate() {
                     assert_eq!(read(a.path(), m), first[i], "{m}: second run");
                     assert_eq!(read(b.path(), m), first[i], "{m}: another directory");
                 }
@@ -1259,46 +1269,44 @@ public function first(a: &string, b: &string): &string {
                     "import { greet } from \"./words\";\nimport { area } from \"./shapes\";\nconsole.log(greet(\"x\"), area(2));\n",
                 )]);
                 check(b.path(), &["check", "other.en"]);
-                for m in ["shapes", "words"] {
+                for m in MODULES {
                     assert_eq!(read(a.path(), m), read(b.path(), m), "{m}");
                 }
             },
         );
         h.case(
-            "interfaces/the header names each direct user import with its API hash",
+            "interfaces/the header names each direct user import with two hashes",
             || {
-                let dir = project(&[]);
+                let dir = project(&[(
+                    "main.en",
+                    "import * as sums from \"./sums\";\nimport * as words from \"./words\";\n",
+                ), (
+                    "sums.en",
+                    "import { area } from \"./shapes\";\npublic function two(): i64 { return area(1) * 2; }\n",
+                )]);
                 check(dir.path(), &["check"]);
-                let (main, shapes, words) = (
-                    read(dir.path(), "main"),
-                    read(dir.path(), "shapes"),
-                    read(dir.path(), "words"),
-                );
-                let api = |t: &str| header(t, "api")[0]["api ".len()..].to_owned();
-                assert_eq!(
-                    header(&main, "import"),
-                    [
-                        format!("import \"shapes\" {}", api(&shapes)),
-                        format!("import \"words\" {}", api(&words)),
-                    ]
-                );
-                assert_eq!(
-                    header(&words, "import"),
-                    [format!("import \"shapes\" {}", api(&shapes))]
-                );
+                let [shapes, words, sums] =
+                    ["shapes", "words", "sums"].map(|m| read(dir.path(), m));
                 assert!(header(&shapes, "import").is_empty());
-                for key in ["target", "source", "used", "api", "content"] {
-                    assert_eq!(header(&main, key).len(), 1, "{key}: {main}");
+                assert_eq!(header(&words, "import").len(), 1, "{words}");
+                // The hashes are of `shapes`, whoever imports it, and so is an item's.
+                assert_eq!(header(&words, "import"), header(&sums, "import"));
+                assert_eq!(header(&words, "uses"), header(&sums, "uses"));
+                assert!(header(&words, "import")[0].starts_with("import \"./shapes\" "));
+                assert!(header(&words, "uses")[0].starts_with("uses \"./shapes\"::area "));
+                for key in ["compiler", "target", "content"] {
+                    assert_eq!(header(&words, key).len(), 1, "{key}: {words}");
                 }
-                // Each hash is 16 lowercase hex digits.
-                for line in header(&main, "content") {
-                    let hash = &line["content ".len()..];
-                    assert!(
-                        hash.len() == 16
-                            && hash
-                                .chars()
-                                .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
-                    );
+                for line in words.lines().take_while(|l| !l.is_empty()) {
+                    let hashes = match line.split(' ').next() {
+                        Some("import") => 2,
+                        Some("uses" | "content" | "compiler") => 1,
+                        _ => 0,
+                    };
+                    for hash in line.rsplit(' ').take(hashes) {
+                        let digit = |c: char| c.is_ascii_hexdigit() && !c.is_ascii_uppercase();
+                        assert!(hash.len() == 16 && hash.chars().all(digit), "{line}");
+                    }
                 }
             },
         );
@@ -1311,12 +1319,10 @@ public function first(a: &string, b: &string): &string {
                 )]);
                 check(dir.path(), &["check", "words.en"]);
                 let words = read(dir.path(), "words");
-                assert!(words.contains("fn first(_1: &string, _2: &string) -> &string"), "{words}");
-                assert!(words.contains("sources(0)"), "{words}");
-                assert!(words.contains("bodyHash "), "{words}");
+                assert!(words.contains("public function first(a: &string, b: &string): &string {}"), "{words}");
+                assert!(words.contains("\n::first perms(read, read) sources(0)"), "{words}");
+                assert!(words.contains("\nfn ::first {\n"), "{words}");
                 assert!(!words.contains("test ") && !words.contains("pick"), "{words}");
-                let shapes = read(dir.path(), "shapes");
-                assert!(shapes.contains("layout Box2 size 16 align 8 offsets(0, 8)"), "{shapes}");
             },
         );
         h.case("interfaces/a lone file writes none", || {
@@ -1348,102 +1354,60 @@ public function first(a: &string, b: &string): &string {
             },
         );
         h.case(
-            "interfaces/the header hashes are FNV-1a of the source, the contents and each body",
+            "interfaces/the content hash is FNV-1a of every other line",
             || {
                 // FNV-1a 64 (plan b.9), pinned by its known vectors.
                 assert_eq!(fnv1a(""), "cbf29ce484222325");
                 assert_eq!(fnv1a("a"), "af63dc4c8601ec8c");
                 let dir = project(&[]);
                 check(dir.path(), &["check"]);
-                for (m, source) in [("main", MAIN), ("shapes", SHAPES), ("words", WORDS)] {
+                for m in MODULES {
                     let text = read(dir.path(), m);
-                    assert_eq!(
-                        header(&text, "source"),
-                        [format!("source {}", fnv1a(source))]
-                    );
-                    let (head, rest) = text.split_once("\n\n").expect("a header");
-                    let content = head.lines().last().expect("the content line");
-                    assert_eq!(content, format!("content {}", fnv1a(&format!("\n{rest}"))));
-                    let bodies = rest
-                        .split_once("[bodies]\n")
-                        .and_then(|(_, b)| b.split_once("\n[witnesses]\n"))
-                        .expect("a [bodies] section")
-                        .0;
-                    let mut body = String::new();
-                    let mut seen = 0;
-                    for line in bodies.split_inclusive('\n') {
-                        match line.strip_prefix("bodyHash ") {
-                            Some(h) => {
-                                assert_eq!(h.trim_end(), fnv1a(&body), "{m}: {body}");
-                                body.clear();
-                                seen += 1;
-                            }
-                            None => body.push_str(line),
-                        }
-                    }
-                    assert!(seen > 0, "{m}: {text}");
+                    let line = header(&text, "content")[0];
+                    let others = text.replacen(&format!("{line}\n"), "", 1);
+                    assert_eq!(line, format!("content {}", fnv1a(&others)));
                 }
             },
         );
         h.case(
-            "interfaces/an import's API reaches the importer's api; its contract never reaches used",
+            "interfaces/what an import declares, its contracts and what is used of it are told apart",
             || {
                 let dir = TempDir::new("interfaces");
                 dir.write("enrang.json", MANIFEST);
+                dir.write("main.en", "import * as mid from \"./mid\";\n");
                 dir.write(
-                    "main.en",
-                    "import { put } from \"./lib\";\nlet xs: i64[] = [];\nput(&xs);\nconsole.log(xs.length());\n",
+                    "mid.en",
+                    "import { put } from \"./lib\";\npublic function twice(xs: &i64[]): void { put(xs); put(xs); }\n",
                 );
                 let lib = "public function put(xs: &i64[]): void { xs.push(1); }\n";
-                dir.write("lib.en", lib);
-                check(dir.path(), &["check"]);
-                let before = read(dir.path(), "main");
-                // Only `put`'s contract (and its moves-or-writes bit) changes.
-                dir.write(
-                    "lib.en",
-                    "public function put(xs: &i64[]): void { console.log(xs.length()); }\n",
-                );
-                check(dir.path(), &["check"]);
-                let reading = read(dir.path(), "main");
-                assert_eq!(header(&reading, "used"), header(&before, "used"));
-                assert_ne!(reading, before, "the contract is in the file");
-                // A new public item changes `lib`'s API, hence `main`'s.
-                dir.write(
-                    "lib.en",
-                    &format!("{lib}public function other(): i64 {{ return 1; }}\n"),
-                );
-                check(dir.path(), &["check"]);
-                let grown = read(dir.path(), "main");
-                assert_ne!(header(&grown, "api"), header(&before, "api"));
-                assert_eq!(header(&grown, "used"), header(&before, "used"));
-            },
-        );
-        h.case(
-            "interfaces/the used hash leaves out an import's moves bit",
-            || {
-                let dir = TempDir::new("interfaces");
-                dir.write("enrang.json", MANIFEST);
-                dir.write(
-                    "main.en",
-                    "import { take } from \"./lib\";\ntake(\"a\".toString());\n",
-                );
-                dir.write(
-                    "lib.en",
-                    "public function take(x: string): void { console.log(x); }\n",
-                );
-                check(dir.path(), &["check"]);
-                let before = read(dir.path(), "main");
-                dir.write(
-                    "lib.en",
-                    "public function take(x: string): void { const y = x; console.log(y); }\n",
-                );
-                check(dir.path(), &["check"]);
-                let after = read(dir.path(), "main");
-                assert!(
-                    before.contains("moves(0)") && after.contains("moves(1)"),
-                    "{after}"
-                );
-                assert_eq!(header(&after, "used"), header(&before, "used"));
+                let mut seen = Vec::new();
+                for text in [
+                    lib.to_owned(),
+                    // Another body, the same contract.
+                    lib.replace("push(1)", "push(2)"),
+                    // Another contract.
+                    lib.replace("xs.push(1)", "console.log(xs.length())"),
+                    // Another item.
+                    format!("{lib}public function other(): i64 {{ return 1; }}\n"),
+                    // Another declaration of the item used.
+                    lib.replace("xs: &i64[]", "xs: &i64[], n: i64 = 1"),
+                ] {
+                    dir.write("lib.en", &text);
+                    check(dir.path(), &["check"]);
+                    let mid = read(dir.path(), "mid");
+                    let line = header(&mid, "import")[0].to_owned();
+                    let mut hashes = line.rsplit(' ').map(str::to_owned);
+                    let (api, declared) = (hashes.next(), hashes.next());
+                    seen.push((declared, api, header(&mid, "uses")[0].to_owned()));
+                }
+                let differ = |i: usize| {
+                    let (a, b) = (&seen[0], &seen[i]);
+                    (a.0 != b.0, a.1 != b.1, a.2 != b.2)
+                };
+                assert_eq!(differ(1), (false, false, false));
+                assert_eq!(differ(2), (false, true, false));
+                assert_eq!(differ(3), (true, true, false));
+                assert_eq!(differ(4), (true, true, true));
             },
         );
         h.case(
@@ -1451,88 +1415,47 @@ public function first(a: &string, b: &string): &string {
             || {
                 let dir = TempDir::new("interfaces");
                 dir.write("enrang.json", MANIFEST);
+                dir.write("main.en", "import * as mid from \"./mid\";\n");
                 dir.write(
-                    "main.en",
-                    "import { zed } from \"./zeta\";\nimport { alp } from \"./alpha\";\nimport { serial } from \"./drivers\";\nconsole.log(zed() + alp() + serial.speed());\n",
+                    "mid.en",
+                    "import { zed } from \"./zeta\";\nimport { alp } from \"./alpha\";\nimport { serial } from \"./drivers\";\npublic function sum(): i64 { return zed() + alp() + serial.speed(); }\n",
                 );
                 dir.write("zeta.en", "public function zed(): i64 { return 1; }\n");
                 dir.write("alpha.en", "public function alp(): i64 { return 2; }\n");
                 dir.write("drivers/serial.en", "public function speed(): i64 { return 9600; }\n");
                 check(dir.path(), &["check"]);
-                let main = read(dir.path(), "main");
-                let names: Vec<&str> = header(&main, "import")
+                let mid = read(dir.path(), "mid");
+                let names: Vec<&str> = header(&mid, "import")
                     .iter()
                     .map(|l| l.split('"').nth(1).expect("a path"))
                     .collect();
-                assert_eq!(names, ["alpha", "drivers/serial", "zeta"], "{main}");
+                assert_eq!(names, ["./alpha", "./drivers/serial", "./zeta"], "{mid}");
             },
         );
-        h.case(
-            "interfaces/a module's witnesses are its own, with no other module's appended",
-            || {
-                let dir = TempDir::new("interfaces");
-                dir.write("enrang.json", "{\"entry\": \"main.en\"}\n");
-                dir.write(
-                    "bag.en",
-                    "public function fill(xs: &i64[]): void { grow(xs); }\nprivate function grow(xs: &i64[]): void { xs.push(1); }\n",
-                );
-                dir.write(
-                    "main.en",
-                    "import { fill } from \"./bag\";\nlet xs: i64[] = [];\nextend(&xs);\nconsole.log(xs);\n\nfunction extend(zs: &i64[]): void { fill(zs); }\n",
-                );
-                check(dir.path(), &["check"]);
-                let main = read(dir.path(), "main");
-                let witnesses = main.split_once("\n[witnesses]\n").expect("witnesses").1;
-                assert!(witnesses.contains("passes it to `fill` from `bag`, which changes it"), "{main}");
-                assert!(!witnesses.contains("`grow`"), "{main}");
-                assert!(!witnesses.contains("module \"bag\""), "{main}");
-            },
-        );
-        h.case("interfaces/bodies are in path order, the statements first", || {
-            let dir = TempDir::new("interfaces");
-            dir.write("enrang.json", MANIFEST);
-            dir.write(
-                "main.en",
-                "console.log(bee() + ant());\nprivate function bee(): i64 { return 1; }\nprivate function ant(): i64 { return 2; }\n",
-            );
+        h.case("interfaces/bodies are in path order", || {
+            let dir = project(&[(
+                "words.en",
+                "public function greet(name: &string): string { return name + bee(ant()); }\nprivate function bee(n: i64): string { return `${n}`; }\nprivate function ant(): i64 { return 2; }\n",
+            )]);
             check(dir.path(), &["check"]);
-            let main = read(dir.path(), "main");
-            let bodies = main.split_once("[bodies]\n").expect("bodies").1;
-            let at = |what: &str| bodies.find(what).unwrap_or_else(|| panic!("{what}: {main}"));
-            assert!(at("statements (") < at("fn ant(") && at("fn ant(") < at("fn bee("), "{main}");
+            let words = read(dir.path(), "words");
+            let bodies = words.split_once("\n[bodies ").expect("bodies").1;
+            let at = |what: &str| bodies.find(what).unwrap_or_else(|| panic!("{what}: {words}"));
+            assert!(at("fn ::ant ") < at("fn ::bee ") && at("fn ::bee ") < at("fn ::greet "), "{words}");
         });
         h.case(
             "interfaces/a test part's arrows and classes are never stored",
             || {
-                let dir = TempDir::new("interfaces");
-                dir.write("enrang.json", MANIFEST);
-                dir.write(
-                    "main.en",
-                    "console.log(twice(2));\n\nprivate function twice(x: i64): i64 { return x * 2; }\n",
-                );
-                dir.write(
-                    "main.test.en",
-                    "test(\"maps\", () => { const xs: i64[] = [1, 2]; expect(xs.map(x => twice(x)).length()).toBe(2); });\nprivate class Peek { private r: &i64[]; public constructor(r: &i64[]) { this.r = r; } public poke(): void { this.r.push(1); } }\n",
-                );
-                check(dir.path(), &["check", "main.en"]);
-                let main = read(dir.path(), "main");
-                assert!(!main.contains("arrow"), "{main}");
-                assert!(!main.contains("Peek"), "{main}");
-            },
-        );
-        h.case(
-            "interfaces/a borrowing class's layout is deferred, a generic class has none",
-            || {
-                let dir = TempDir::new("interfaces");
-                dir.write("enrang.json", MANIFEST);
-                dir.write(
-                    "main.en",
-                    "let xs: i64[] = [1];\nlet w = new Worker(&xs);\nw.poke();\nlet st = new Stack<i64>();\nst.push(1);\nconsole.log(xs.length(), st.size());\n\nprivate class Worker { private r: &i64[]; public constructor(r: &i64[]) { this.r = r; } public poke(): void { this.r.push(1); } }\nprivate class Stack<T> { private items: T[] = []; public push(x: T): void { this.items.push(x); } public size(): isize { return this.items.length(); } }\n",
-                );
+                let plain = project(&[]);
+                check(plain.path(), &["check"]);
+                let dir = project(&[(
+                    "shapes.test.en",
+                    "test(\"maps\", () => { const xs: i64[] = [1, 2]; expect(xs.map(x => area(x)).length()).toBe(2); });\nprivate class Peek { private r: &i64[]; public constructor(r: &i64[]) { this.r = r; } public poke(): void { this.r.push(1); } }\n",
+                )]);
                 check(dir.path(), &["check"]);
-                let main = read(dir.path(), "main");
-                assert!(main.contains("\nlayout Worker deferred\n"), "{main}");
-                assert!(!main.contains("layout Stack"), "{main}");
+                for m in MODULES {
+                    assert_eq!(read(dir.path(), m), read(plain.path(), m), "{m}");
+                }
             },
         );
         h.case(
@@ -1565,12 +1488,15 @@ public function first(a: &string, b: &string): &string {
             },
         );
         h.case(
-            "interfaces/a write that fails is skipped, and the check still passes",
+            "interfaces/a write that fails is a warning, and the check still passes",
             || {
                 let dir = project(&[]);
                 dir.write("out", "a file where the directory would go\n");
                 let ran = check(dir.path(), &["check"]);
-                assert_eq!((ran.stdout.as_str(), ran.stderr.as_str()), ("", ""));
+                assert_eq!(ran.stdout, "");
+                let start = "warning: cannot write to out/interfaces/shapes.eni: ";
+                assert!(ran.stderr.starts_with(start), "{ran:?}");
+                assert_eq!(ran.stderr.lines().count(), 1, "{ran:?}");
             },
         );
     }

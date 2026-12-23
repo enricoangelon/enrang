@@ -1,0 +1,5 @@
+enrang test => 1
+enrang test --only-failed => 1
+cp fixed a.test.en
+enrang test --only-failed => 0
+enrang test --only-failed => 0

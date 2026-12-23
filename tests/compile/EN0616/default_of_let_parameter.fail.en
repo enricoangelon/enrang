@@ -1,0 +1,12 @@
+literal();
+returned();
+
+private function literal(let p: &string = "lit"): void {
+  *p += "!"; //~ EN0616
+}
+
+private function returned(let p: &string = fixed()): void {
+  *p += "!"; //~ EN0616 "`fixed` returns a string that may be a part, so it can't grow"
+}
+
+private function fixed(): &string { return "default"; }

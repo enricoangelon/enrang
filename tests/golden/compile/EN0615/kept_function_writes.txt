@@ -1,0 +1,75 @@
+$ enrang check tests/compile/EN0615/kept_function_writes.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0615]: `add` may hold a function that writes `n`, so it can't become a `(n: &i64) => void`
+ --> tests/compile/EN0615/kept_function_writes.fail.en:4:32
+  |
+4 | if (args.length() > 5) { reads(add, &total); } //~ EN0615 "`add` may hold a function that writes `n`, so it can't become a `(n: &i64) => void`"
+  |                                ^^^ converted here
+  |
+  = note: a function value may write only what its type's `let` marks allow
+help: declare the slot's type with the row the value needs: `(let n: &i64) => void`
+  = explain: run `enrang explain EN0615`
+
+error[EN0615]: `add` may hold a function that writes its parameter 1, so it can't become a `fn(&i64) => void`
+ --> tests/compile/EN0615/kept_function_writes.fail.en:7:40
+  |
+7 | const kept: (fn(n: &i64) => void)[] = [add]; //~ EN0615 "`add` may hold a function that writes its parameter 1, so it can't become a `fn(&i64) => void`"
+  |                                        ^^^ converted here
+  |
+  = note: a function value may write only what its type's `let` marks allow
+help: declare the slot's type with the row the value needs: `fn(let &i64) => void`
+  = explain: run `enrang explain EN0615`
+
+error[EN0615]: `add` may hold a function that writes its parameter 1, so it can't become a `fn(&i64) => void`
+  --> tests/compile/EN0615/kept_function_writes.fail.en:11:12
+   |
+11 |   at.write(add); //~ EN0615
+   |            ^^^ converted here
+   |
+   = note: a function value may write only what its type's `let` marks allow
+help: declare the slot's type with the row the value needs: `fn(let &i64) => void`
+   = explain: run `enrang explain EN0615`
+
+error[EN0615]: `(&add as *(fn(let n: &i64) => void)).read()` may hold a function that writes its parameter 1, so it can't become a `fn(&i64) => void`
+  --> tests/compile/EN0615/kept_function_writes.fail.en:12:38
+   |
+12 |   const other: fn(n: &i64) => void = (&add as *(fn(let n: &i64) => void)).read(); //~ EN0615
+   |                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ converted here
+   |
+   = note: a function value may write only what its type's `let` marks allow
+help: declare the slot's type with the row the value needs: `fn(let &i64) => void`
+   = explain: run `enrang explain EN0615`
+
+error[EN0615]: `f` may hold a function that writes `n`, so it can't become a `(n: &i64) => void`
+  --> tests/compile/EN0615/kept_function_writes.fail.en:17:11
+   |
+17 |     reads(f, n); //~ EN0615 "`f` may hold a function that writes `n`, so it can't become a `(n: &i64) => void`"
+   |           ^ converted here
+   |
+   = note: a function value may write only what its type's `let` marks allow
+help: declare the slot's type with the row the value needs: `(let n: &i64) => void`
+   = explain: run `enrang explain EN0615`
+
+error[EN0615]: `f` may hold a function that writes its parameter 1, so it can't become a `(&i64) => void`
+  --> tests/compile/EN0615/kept_function_writes.fail.en:22:18
+   |
+22 |   reads(*n > 5 ? f : (g), n); //~ EN0615 "`f` may hold a function that writes its parameter 1"
+   |                  ^ converted here
+   |
+   = note: a function value may write only what its type's `let` marks allow
+help: declare the slot's type with the row the value needs: `(let &i64) => void`
+   = explain: run `enrang explain EN0615`
+
+error[EN0615]: `g` may hold a function that writes its parameter 1, so it can't become a `(&i64) => void`
+  --> tests/compile/EN0615/kept_function_writes.fail.en:22:23
+   |
+22 |   reads(*n > 5 ? f : (g), n); //~ EN0615 "`f` may hold a function that writes its parameter 1"
+   |                       ^ converted here
+   |
+   = note: a function value may write only what its type's `let` marks allow
+help: declare the slot's type with the row the value needs: `(let &i64) => void`
+   = explain: run `enrang explain EN0615`
+
+error: aborting due to 7 previous errors

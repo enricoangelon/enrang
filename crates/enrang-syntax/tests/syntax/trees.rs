@@ -83,6 +83,7 @@ impl Build {
         };
         let body = Block {
             stmts: vec![ret],
+            braces: true,
             span: self.span(),
         };
         let void = self.ty(TypeExprKind::Void);
@@ -190,6 +191,7 @@ pub fn register(h: &mut Harness) {
             let span = b.span();
             let body = Block {
                 stmts: Vec::new(),
+                braces: true,
                 span,
             };
             let for_of = ForOfStmt {

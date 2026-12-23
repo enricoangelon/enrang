@@ -1,3 +1,4 @@
+//! stdout: ctor: Rex knows sit\nlive: Rex knows sit\ndtor: Rex makes a sound\nctor: Rex, 3 months, knows sit\ndtor: Rex makes a sound
 {
   const d = new Dog("Rex");
   console.log(`live: ${d.describe()}`);

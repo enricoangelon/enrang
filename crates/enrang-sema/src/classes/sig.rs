@@ -5,7 +5,7 @@
 //! Whether a method is compiled once per type is `Tcx::once_per_type`, which the
 //! MIR verifier reads too (V16).
 
-use enrang_hir::{AdtId, Bound, DefId, Implicit, ParamId, Receiver, Tcx, Ty, TyKind};
+use enrang_hir::{AdtId, Bound, DefId, Implicit, Mark, ParamId, Receiver, Tcx, Ty, TyKind};
 
 /// A method's signature with its owner's type parameters replaced by an owner's
 /// arguments (and an interface's `Self` by the type asked about); its own type
@@ -150,33 +150,6 @@ pub(crate) fn is_static(tcx: &Tcx, def: DefId) -> bool {
         .is_some_and(|s| s.receiver == Some(Receiver::Static))
 }
 
-/// Whether a field of type `t` starts at its type's default when nothing sets it
-/// (S:582, O3): numbers, `bool`, `string`, arrays, `T | null` and raw pointers;
-/// plan choice where SPEC lists nothing: a fixed array, a tuple or an object type
-/// when every part has one, and `void`. Classes, enums, `Box`, `Result`,
-/// references, type parameters and functions have none.
-pub(crate) fn has_type_default(tcx: &Tcx, t: Ty) -> bool {
-    match tcx.kind(t) {
-        TyKind::Bool
-        | TyKind::Int(_)
-        | TyKind::Float(_)
-        | TyKind::Str
-        | TyKind::Array(_)
-        | TyKind::Nullable(_)
-        | TyKind::Raw(_)
-        | TyKind::Void
-        | TyKind::Error => true,
-        TyKind::Fixed(e, _) => has_type_default(tcx, e),
-        TyKind::Tuple(parts) => tcx.list(parts).iter().all(|&p| has_type_default(tcx, p)),
-        TyKind::Object(shape) => tcx
-            .shape(shape)
-            .fields
-            .iter()
-            .all(|&(_, f)| has_type_default(tcx, f)),
-        _ => false,
-    }
-}
-
 /// `a` or `an` before a backticked type name, by how it is read: `an` before a
 /// vowel sound (`an int`, `an i64`, `an Error`, `an f64`), `a` before a `u` read
 /// as "you" (`a u8`, `a usize`, `a User`) and before anything else.
@@ -230,7 +203,10 @@ pub(crate) fn sig_string(tcx: &Tcx, v: &SigView) -> String {
         .params
         .iter()
         .zip(&v.params)
-        .map(|(p, &t)| format!("{}: {}", p.name, tcx.ty_string(t)))
+        .map(|(p, &t)| {
+            let mark = if p.mark == Mark::Let { "let " } else { "" };
+            format!("{mark}{}: {}", p.name, tcx.ty_string(t))
+        })
         .collect();
     format!(
         "{name}{generics}({}): {}",

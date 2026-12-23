@@ -1,4 +1,4 @@
-// SPEC 8.1, `core`'s prelude: `core/prelude`. Signatures with explicit marks; bodies arrive at M4 (ARCHITECTURE 10).
+// SPEC 8.1, `core`'s prelude: `core/prelude`.
 public import { Formatter } from "./fmt";
 public import * as mem from "./mem";
 public import * as ptr from "./ptr";

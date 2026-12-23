@@ -1,0 +1,12 @@
+$ enrang test
+[exit 0]
+[stdout]
+PASS a.test.en
+  this one
+  not this one  SKIPPED
+PASS b.test.en
+  another file
+
+Tests  2 passed, 1 skipped, 3 total
+Time  N ms
+[stderr]

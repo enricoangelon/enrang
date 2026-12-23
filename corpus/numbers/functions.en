@@ -1,0 +1,6 @@
+//! stdout: file
+console.log(2.0.sqrt(), 144.0.sqrt(), (-1.0).sqrt());
+console.log(0.0.sin(), 1.0.sin(), 1.0.cos(), 1.0.tan());
+console.log(1.0.exp(), 10.0.log(), 8.0.log2(), 1.0.atan());
+console.log(2.0.pow(10.0), 2.0.pow(0.5), 10.0.pow(-3.0));
+console.log(1.0.atan2(1.0), f64.PI, f64.E);

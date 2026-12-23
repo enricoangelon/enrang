@@ -1,0 +1,9 @@
+//! stdout: [1, 0]\n[0, 0]
+//! panic: "index -1 is out of bounds for length 2" at 6:3
+let xs = [1, 2];
+let i: i8 = 1;
+while (true) {
+  xs[i] = 0;
+  console.log(xs);
+  i -= 1;
+}

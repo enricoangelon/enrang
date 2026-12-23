@@ -1,0 +1,10 @@
+write("hi");
+
+private function write(text: &string): void {
+  for (let i = 0; i < text.length(); i++) { putc(text.byteAt(i)); }
+}
+
+private function putc(c: u8): void {
+  const port: u16 = 0x3D4;
+  unsafe { asm(`out dx, al`, { in: { dx: port, al: c } }); }
+}

@@ -1,0 +1,25 @@
+[package]
+name = "enrang-vm"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+test = false
+
+[dependencies]
+enrang-base = { path = "../enrang-base" }
+enrang-diag = { path = "../enrang-diag" }
+enrang-target = { path = "../enrang-target" }
+enrang-hir = { path = "../enrang-hir" }
+enrang-layout = { path = "../enrang-layout" }
+enrang-mir = { path = "../enrang-mir" }
+enrang-mono = { path = "../enrang-mono" }
+
+[dev-dependencies]
+enrang-testkit = { path = "../enrang-testkit" }
+
+[[test]]
+name = "vm"
+path = "tests/vm/main.rs"
+harness = false

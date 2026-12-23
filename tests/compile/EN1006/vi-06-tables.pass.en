@@ -1,3 +1,4 @@
+//! stdout: dog hears beep dog hears hello\nbeep\nBeast.show: 42\nBeast.show: hi\n8
 const r = new Robot {};
 const p = new Parrot {};
 const pet: Box<Animal> = new Box(new Dog {});

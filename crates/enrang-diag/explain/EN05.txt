@@ -86,7 +86,7 @@ console.log(text);
 In a JavaScript `switch`, `default` may stand anywhere and still runs only when no `case` matches. A `match` tries its arms in order, as PHP's does, so nothing after `default` is ever reached.
 === EN0504
 --- rule
-An arm value must have the type of the subject: a case of the subject's enum, a literal or range of its number type, a string for a `string` subject, `null` for a nullable one, `Ok` and `Err` for a `Result`. A value of another type could never equal the subject, and it is EN0504.
+An arm value must have the type of the subject: a case of the subject's enum, a literal or range of its number type, a string for a `string` subject, `null` for a nullable one, `Ok` and `Err` for a `Result`. A value of another type could never equal the subject, and it is EN0504. So is an arm that takes parts out of a case, as `Err(e)` or `Shape.Circle { radius }` does: an arm names the case alone, `Err` or `Shape.Circle`, and inside the arm the subject is narrowed to it, so `r.error` or `s.radius` reads the part.
 --- failing
 const code = 404;
 const text = match (code) {

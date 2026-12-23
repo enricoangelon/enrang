@@ -18,12 +18,16 @@
 //! [`ItemPath`](crate::ItemPath): a class, enum or interface is named by its own
 //! path (`&src/b::Node`), and so is the interface or shape an implicit parameter
 //! stands for, so overloads over two same-named classes of two modules get two
-//! paths (A:1281).
+//! paths (A:1281). [`Tcx::ty_exact_string`] is the spelling of a type in stored code,
+//! which has to read back.
+
+use std::fmt::Write as _;
 
 use enrang_base::Symbol;
 
 use crate::ids::{FnSigId, ParamId, TyList};
 use crate::lang::LangItem;
+use crate::path::ModulePath;
 use crate::sig::{Implicit, Mark};
 use crate::tcx::Tcx;
 use crate::ty::{IntTy, Ty, TyKind};
@@ -41,36 +45,46 @@ enum Place {
     Nullable,
 }
 
+/// How a type names classes, enums, interfaces and type parameters.
+#[derive(Copy, Clone)]
+enum Naming<'n> {
+    /// By the names its author wrote.
+    Written,
+    /// By stable paths (an overload's `ItemPath`).
+    Path,
+    /// So that the spelling reads back as this very type in a scope of these type
+    /// parameters, wherever it stands in the module: a definition by its path, a
+    /// parameter by its place in the scope.
+    Exact(ModulePath, &'n [ParamId]),
+}
+
 /// How a type is spelled.
 #[derive(Copy, Clone)]
 struct Style<'n> {
-    /// Name definitions by their stable paths (an overload's `ItemPath`).
-    qualified: bool,
+    naming: Naming<'n>,
     /// The parameter names of the function type at the top, under at most one
     /// `| null`, as its declaration wrote them.
     names: Option<&'n [Symbol]>,
 }
 
-impl Style<'_> {
-    /// The style for a type inside this one: names belong to the top only.
-    fn inner(self) -> Style<'static> {
+impl<'n> Style<'n> {
+    fn of(naming: Naming<'n>) -> Style<'n> {
         Style {
-            qualified: self.qualified,
+            naming,
             names: None,
         }
+    }
+
+    /// The style for a type inside this one: names belong to the top only.
+    fn inner(self) -> Style<'n> {
+        Style::of(self.naming)
     }
 }
 
 impl Tcx {
     /// `t` spelled as SPEC writes types.
     pub fn ty_string(&self, t: Ty) -> String {
-        self.spell(
-            t,
-            Style {
-                qualified: false,
-                names: None,
-            },
-        )
+        self.spell(t, Style::of(Naming::Written))
     }
 
     /// `t` spelled as [`Tcx::ty_string`] does, a function type at its top (under at
@@ -78,13 +92,8 @@ impl Tcx {
     /// outside the type (D14): `fn(let s: &string) => void`. A name list of the
     /// wrong length is ignored.
     pub fn fn_ty_string(&self, t: Ty, names: Option<&[Symbol]>) -> String {
-        self.spell(
-            t,
-            Style {
-                qualified: false,
-                names,
-            },
-        )
+        let naming = Naming::Written;
+        self.spell(t, Style { naming, names })
     }
 
     /// `t` spelled for an overload's stable path (ARCHITECTURE 6.8): every class,
@@ -92,13 +101,18 @@ impl Tcx {
     /// implicit parameter by what it stands for, so the spelling never depends on
     /// load order and two same-named classes of two modules differ.
     pub fn ty_path_string(&self, t: Ty) -> String {
-        self.spell(
-            t,
-            Style {
-                qualified: true,
-                names: None,
-            },
-        )
+        self.spell(t, Style::of(Naming::Path))
+    }
+
+    /// `t` spelled so that it reads back as the same type in module `from`, where
+    /// `scope` are the type parameters in scope (ARCHITECTURE 6.8's stored code):
+    /// `"./b"::Node<#0>`, a definition by the name `from` has for its module
+    /// ([`ModulePath::seen_from`]), `::Node` for one of `from` itself, so none is taken
+    /// for a word of the language, and a type parameter by
+    /// its place in `scope`, since an implicit one has no name of its own; `Self`
+    /// stays `Self`, and a parameter that is not in scope is `#?`.
+    pub fn ty_exact_string(&self, t: Ty, from: ModulePath, scope: &[ParamId]) -> String {
+        self.spell(t, Style::of(Naming::Exact(from, scope)))
     }
 
     fn spell(&self, t: Ty, style: Style<'_>) -> String {
@@ -181,13 +195,22 @@ impl Tcx {
             TyKind::Closure(sig) => self.write_sig(sig, style, out),
             TyKind::Adt(adt, args) => {
                 let def = self.adt(adt);
-                if style.qualified {
-                    out.push_str(&self.def(def.def).path.to_string());
-                } else {
-                    out.push_str(def.name.as_str());
+                let path = &self.def(def.def).path;
+                match style.naming {
+                    Naming::Path => out.push_str(&path.to_string()),
+                    Naming::Exact(from, _) => {
+                        if path.module != from {
+                            out.push_str(&quote(&path.module.seen_from(from)));
+                        }
+                        out.push_str(&format!("::{}", def.name));
+                    }
+                    Naming::Written => out.push_str(def.name.as_str()),
                 }
                 let mut args: Vec<Ty> = self.list(args).to_vec();
-                if !style.qualified && self.is_lang_adt(adt, LangItem::Result) && args.len() == 2 {
+                if matches!(style.naming, Naming::Written)
+                    && self.is_lang_adt(adt, LangItem::Result)
+                    && args.len() == 2
+                {
                     let failure = self.lang_adt(LangItem::Failure);
                     if let TyKind::Adt(err, _) = self.kind(args[1])
                         && Some(err) == failure
@@ -231,11 +254,18 @@ impl Tcx {
     /// interface or shape it stands for, an interface's own `Self` staying `Self`.
     fn write_param(&self, p: ParamId, style: Style<'_>, out: &mut String) {
         let param = self.param(p);
-        if style.qualified {
+        let is_self = |adt| self.adt(adt).as_interface().map(|i| i.self_param) == Some(p);
+        if let Naming::Exact(_, scope) = style.naming {
+            match (param.implicit, scope.iter().position(|&s| s == p)) {
+                (Some(Implicit::Interface(adt)), _) if is_self(adt) => out.push_str("Self"),
+                (_, Some(place)) => out.push_str(&format!("#{place}")),
+                (_, None) => out.push_str("#?"),
+            }
+            return;
+        }
+        if let Naming::Path = style.naming {
             match param.implicit {
-                Some(Implicit::Interface(adt))
-                    if self.adt(adt).as_interface().map(|i| i.self_param) != Some(p) =>
-                {
+                Some(Implicit::Interface(adt)) if !is_self(adt) => {
                     let bound = param
                         .bounds
                         .iter()
@@ -294,4 +324,25 @@ impl Tcx {
         }
         self.write_ty(sig.ret, Place::Whole, inner, out);
     }
+}
+
+/// A string literal as the text form of MIR and interface files write it.
+pub fn quote(s: &str) -> String {
+    let mut out = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            '\r' => out.push_str("\\r"),
+            '\0' => out.push_str("\\0"),
+            c if c.is_control() => {
+                let _ = write!(out, "\\u{{{:x}}}", c as u32);
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
 }

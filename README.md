@@ -13,7 +13,7 @@
 Enrang is a programming language being built from scratch, for applications and for operating systems.
 
 > [!IMPORTANT]
-> **Enrang can't build or run a program yet.** The language is designed, and the compiler checks programs for syntax, type and borrow errors, but it doesn't generate machine code yet. The Enrang code on this page is specified behaviour, not something you can run today.
+> **Enrang can't compile a program yet.** The compiler checks programs for syntax, type and borrow errors, and runs them and their tests in its own VM, but it doesn't generate machine code yet. You can already try the code on this page with `enrang run --vm` and `enrang test`.
 
 ## Hello, world
 
@@ -33,7 +33,7 @@ test("greets by name", () => {
 });
 ```
 
-`enrang init hello` starts a project with this program and its test, and `enrang check` accepts both today. Running the program, which prints `Hello, world!`, arrives with the VM in the [next milestone](docs/ARCHITECTURE.md#12-milestones).
+`enrang init hello` starts a project with this program and its test. In its folder, `enrang run --vm` prints `Hello, world!` and `enrang test` runs the test. Native programs arrive with the [next milestone](docs/ARCHITECTURE.md#12-milestones).
 
 ## The story
 
@@ -78,9 +78,9 @@ The compiler explains the move and suggests two fixes: change the parameter to `
 ## Documentation
 
 - [Language reference](docs/SPEC.md): the language, normative
-- [Architecture](docs/ARCHITECTURE.md): how the compiler will be built, and its milestones
-- [Dev runtime](docs/DEV_RUNTIME.md): the planned VM, sandbox and hot reload
-- [Testing](docs/TESTING.md): the planned `enrang test`, and the compiler's own tests
+- [Architecture](docs/ARCHITECTURE.md): how the compiler is built, and its milestones
+- [Dev runtime](docs/DEV_RUNTIME.md): the VM, its sandbox and the planned hot reload
+- [Testing](docs/TESTING.md): `enrang test`, and the compiler's own tests
 - [Examples](examples): small programs, including some that must not compile
 
 ## Contributing

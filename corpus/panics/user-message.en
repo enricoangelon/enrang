@@ -1,0 +1,9 @@
+//! stdout: Ada 36
+//! panic: "Ada can't be 200 years old" at 7:20
+check("Ada", 36);
+check("Ada", 200);
+
+private function check(name: &string, age: i64): void {
+  if (age > 150) { panic(`${name} can't be ${age} years old`); }
+  console.log(name, age);
+}

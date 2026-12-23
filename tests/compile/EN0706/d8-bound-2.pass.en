@@ -1,3 +1,4 @@
+//! stdout: Echo
 const title = "Dune";
 let echo = new Echo { title: "Echo" };
 const t = tag(&echo, &title).toString();

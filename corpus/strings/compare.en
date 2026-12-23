@@ -1,0 +1,7 @@
+//! stdout: ['', 'B', 'a', 'ab', 'b', 'à']\ntrue false true true\ntrue true true true
+const words = ["b", "a", "ab", "", "à", "B"];
+let sorted: string[] = words.clone();
+sorted.sort();
+console.log(sorted);
+console.log("a" == "a", "a" == "b", "a" != "A", "ab" == `a${"b"}`);
+console.log("a".compare("b") < 0, "b".compare("a") > 0, "a".compare("a") == 0, "ab".compare("a") > 0);

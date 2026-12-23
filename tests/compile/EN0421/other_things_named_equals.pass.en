@@ -1,0 +1,14 @@
+const a = new Field { n: 1 };
+const b = new Static { n: 1 };
+console.log(a.equals, Static.equals(a.n, b.n));
+
+private class Field {
+  public n: i64;
+  public equals: bool = true;
+}
+
+private class Static {
+  public n: i64;
+
+  public static equals(a: i64, b: i64): bool { return a == b; }
+}

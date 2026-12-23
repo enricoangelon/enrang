@@ -17,10 +17,28 @@ use enrang_syntax::{
 };
 use enrang_testkit::Harness;
 
-/// The name every example is parsed under: a module, not a `.test.en` part.
-const FILE: &str = "page.en";
+/// The name an example with no `// file:` line is parsed under: a module, not a
+/// `.test.en` part.
+const DEFAULT_FILE: &str = "page.en";
 
-/// What `check` makes of a file holding `bytes`.
+/// The marker a page's example opens a named file with, as an import example needs
+/// several files. The suite's gating reads the same marker (`gating.rs`'s
+/// `FILE_MARK`), so an example means the same file in both suites.
+const FILE_MARK: &str = "// file: ";
+
+/// An example as the file it stands for: its `// file: <name>` line's name, or
+/// [`DEFAULT_FILE`], and its text without the marker lines. A multi-file example
+/// stands for its first file, the one `check` runs on.
+fn example(section: &str) -> (String, String) {
+    let Some(rest) = section.strip_prefix(FILE_MARK) else {
+        return (DEFAULT_FILE.to_owned(), section.to_owned());
+    };
+    let (name, body) = rest.split_once('\n').unwrap_or((rest, ""));
+    let body = body.split(FILE_MARK).next().unwrap_or(body);
+    (name.trim().to_owned(), body.to_owned())
+}
+
+/// What `check` makes of the file `name` holding `bytes`.
 struct Checked {
     codes: Vec<Code>,
     /// Each diagnostic on a line, for a failure message.
@@ -29,15 +47,15 @@ struct Checked {
     printed: Option<String>,
 }
 
-fn check(bytes: &[u8]) -> Checked {
+fn check(name: &str, bytes: &[u8]) -> Checked {
     let decoded = decode_source(bytes);
     let mut map = SourceMap::new();
     let text: Arc<str> = Arc::from(decoded.text.as_str());
-    let id = map.add(PathBuf::from(FILE), text, FileOrigin::User);
+    let id = map.add(PathBuf::from(name), text, FileOrigin::User);
     let file = map.file(id).clone();
     let mut dcx = DiagCtx::new();
     report_invalid_utf8(&file, &decoded.invalid, &mut dcx);
-    let tree = parse_file(&file, &mut NodeIdGen::new(), ParseMode::Test, &mut dcx);
+    let tree = parse_file(&file, &mut NodeIdGen::new(), ParseMode::Check, &mut dcx);
     let diags = dcx.take();
     let listing = diags
         .iter()
@@ -82,7 +100,8 @@ fn syntax_codes() -> Vec<Code> {
 
 /// `text`, the failing example of `code`'s page, reports `code` and nothing else.
 fn fires(code: Code, text: &str) -> Result<(), String> {
-    let checked = check(&failing_bytes(code, text));
+    let (name, body) = example(text);
+    let checked = check(&name, &failing_bytes(code, &body));
     if checked.codes.is_empty() || checked.codes.iter().any(|&found| found != code) {
         return Err(format!(
             "the failing example must report {code} and nothing else:\n{text}{}",
@@ -94,14 +113,15 @@ fn fires(code: Code, text: &str) -> Result<(), String> {
 
 /// `text`, a fixed example, parses with no diagnostic and `fmt` leaves it as it is.
 fn passes(text: &str) -> Result<(), String> {
-    let checked = check(text.as_bytes());
+    let (name, body) = example(text);
+    let checked = check(&name, body.as_bytes());
     let Some(printed) = checked.printed else {
         return Err(format!(
             "the fixed example must parse clean:\n{text}{}",
             checked.listing
         ));
     };
-    if printed != text {
+    if printed != body {
         return Err(format!(
             "the fixed example is not formatted; `enrang fmt` prints:\n{printed}"
         ));
@@ -124,6 +144,29 @@ pub fn register(h: &mut Harness) {
             move || passes(&file_text(page.fixed)),
         );
     }
+    h.case(
+        "explain/the files of a command's example are formatted",
+        || {
+            let mut seen = 0;
+            for code in Code::ALL {
+                let Some(page) = explain(*code) else { continue };
+                for section in [page.failing, page.fixed] {
+                    let Some((files, _)) = section.split_once("\n$ enrang ") else {
+                        continue;
+                    };
+                    for file in files.split(FILE_MARK).skip(1) {
+                        let (name, body) = file.trim_end().split_once('\n').expect("a file");
+                        if name.ends_with(".en") {
+                            let text = file_text(&format!("{FILE_MARK}{name}\n{body}"));
+                            passes(&text).unwrap_or_else(|e| panic!("{code}: {e}"));
+                            seen += 1;
+                        }
+                    }
+                }
+            }
+            assert!(seen >= 30, "{seen} files");
+        },
+    );
     h.case("explain/every phase 1 code due by M1 has a page", || {
         let due: Vec<Code> = syntax_codes()
             .into_iter()

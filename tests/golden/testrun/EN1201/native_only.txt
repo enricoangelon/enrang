@@ -1,0 +1,77 @@
+$ enrang test --ci
+[exit 0]
+[stdout]
+PASS kernel.test.en
+  a letter
+  the port  NATIVE ONLY (port I/O at kernel.en:4:19)
+  the processor  NATIVE ONLY (`asm` at kernel.en:8:12)
+
+Tests  1 passed, 2 native-only, 3 total
+[stderr]
+$ enrang test --ci --strict
+[exit 1]
+[stdout]
+FAIL kernel.test.en
+  a letter
+  the port  FAILED
+  the processor  FAILED
+
+fail[EN1203]: the test reaches code the VM cannot run
+ --> kernel.en:4:19
+  |
+4 |   unsafe { return port.inb(0x60); }
+  |                   ^^^^^^^^^^^^^^ only a native run gets here
+ --> kernel.test.en:3:6
+  |
+3 | test("the port", () => { expect(scancode()).toBe(0); });
+  |      ---------- this test
+  |
+  = note: reached through <test> -> scancode -> inb
+help: rerun this test
+  |
+  | enrang test kernel.test.en -t "the port" --strict
+  = explain: run `enrang explain EN1203`
+
+fail[EN1201]: the test reaches code the VM cannot run
+ --> kernel.en:8:12
+  |
+8 |   unsafe { asm(`pause`); }
+  |            ^^^^^^^^^^^^ only a native run gets here
+ --> kernel.test.en:5:6
+  |
+5 | test("the processor", () => { pause(); });
+  |      --------------- this test
+  |
+  = note: reached through <test> -> pause
+help: rerun this test
+  |
+  | enrang test kernel.test.en -t "the processor" --strict
+  = explain: run `enrang explain EN1201`
+
+Tests  2 failed, 1 passed, 3 total
+[stderr]
+$ enrang test --ci --reporter=json
+[exit 0]
+[stdout]
+{"v":1,"event":"run_start","target":"vm64","files":1}
+{"v":1,"event":"test","id":"a letter","file":"kernel.test.en","status":"pass","fuel":N,"cell":"vm64"}
+{"v":1,"event":"test","id":"the port","file":"kernel.test.en","status":"native_only","cell":"vm64"}
+{"v":1,"event":"test","id":"the processor","file":"kernel.test.en","status":"native_only","cell":"vm64"}
+{"v":1,"event":"run_end","passed":1,"failed":0,"skipped":0,"native_only":2,"total":3}
+[stderr]
+$ enrang test --ci --reporter=junit
+[exit 0]
+[stdout]
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites tests="3" failures="0" skipped="2">
+  <testsuite name="kernel.test.en" tests="3" failures="0">
+    <testcase name="a letter" classname="kernel.test.en"/>
+    <testcase name="the port" classname="kernel.test.en">
+      <skipped/>
+    </testcase>
+    <testcase name="the processor" classname="kernel.test.en">
+      <skipped/>
+    </testcase>
+  </testsuite>
+</testsuites>
+[stderr]

@@ -17,7 +17,7 @@ use std::sync::Arc;
 use enrang_hir::{AdtId, AdtKind, FieldIdx, ShapeId, Ty, TyList};
 
 use crate::limits::{Placer, count_fits};
-use crate::{Layout, LayoutCx, LayoutError};
+use crate::{Layout, LayoutCx, LayoutError, str_slots};
 
 /// `T[N]`: `N` elements with no header, size `N * sizeOf<T>()`, align of `T`. `N`
 /// above `isize.MAX` is too large whatever `T` is, so it is checked before `T` is
@@ -44,13 +44,16 @@ pub(crate) fn fixed(
 /// placed as a class's fields. A borrowing tuple's reference parts take the forms
 /// their permissions give them (S:1640), so it has no layout before contracts.
 pub(crate) fn tuple(cx: &mut LayoutCx<'_>, ty: Ty, parts: TyList) -> Result<Layout, LayoutError> {
-    if cx.tcx.is_borrowing(ty) {
+    if !cx.known && cx.tcx.is_borrowing(ty) {
         return Err(LayoutError::DependsOnContracts { ty });
     }
     let parts = cx.tcx.list(parts);
     let mut layouts = Vec::with_capacity(parts.len());
+    let mut forms = cx.forms.clone();
     for &part in parts.iter() {
-        layouts.push(cx.layout_of(part)?);
+        let own = forms.drain(..str_slots(cx.tcx, part).min(forms.len()));
+        let own = own.collect();
+        layouts.push(cx.layout_in(part, own)?);
     }
     let mut order: Vec<usize> = (0..layouts.len()).collect();
     order.sort_by(|&a, &b| layouts[b].align.cmp(&layouts[a].align).then(a.cmp(&b)));
@@ -110,7 +113,7 @@ pub(crate) fn class(
     args: TyList,
 ) -> Result<Layout, LayoutError> {
     let tcx = cx.tcx;
-    if tcx.is_borrowing(ty) {
+    if !cx.known && tcx.is_borrowing(ty) {
         return Err(LayoutError::DependsOnContracts { ty });
     }
     let def = tcx.adt(adt);
@@ -138,8 +141,8 @@ pub(crate) fn class(
         }
     };
     for i in fields.len()..class.fields.len() {
-        let field = tcx.field_ty(adt, None, FieldIdx(i as u32), args);
-        let field = cx.layout_of(field)?;
+        let ty = tcx.field_ty(adt, None, FieldIdx(i as u32), args);
+        let field = cx.field_layout(adt, &class.fields[i], ty)?;
         fields.push(placer.place(field.size, field.align).ok_or(too_large)?);
     }
     let min_align = attrs.align.filter(|n| n.is_power_of_two()).unwrap_or(1);

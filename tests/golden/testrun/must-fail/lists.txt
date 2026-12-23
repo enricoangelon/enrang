@@ -1,0 +1,244 @@
+$ enrang test --ci lists.test.en
+[exit 1]
+[stdout]
+FAIL lists.test.en
+  toHaveLength  FAILED
+  toHaveLength of a text  FAILED
+  not toHaveLength  FAILED
+  toContain  FAILED
+  toContain of a text  FAILED
+  not toContain  FAILED
+  toStartWith  FAILED
+  not toStartWith  FAILED
+  toEndWith  FAILED
+  not toEndWith  FAILED
+  a long list  FAILED
+  a view against a literal  FAILED
+
+fail[T0001]: `toHaveLength` does not hold
+ --> lists.test.en:1:37
+  |
+1 | test("toHaveLength", () => { expect([1, 2, 3]).toHaveLength(2); });
+  |                                     ^^^^^^^^^ actual
+  |                                                             - expected
+  |
+  = note: expected: a length of 2
+  = note: actual: a length of 3: [1, 2, 3]
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test lists.test.en -t "toHaveLength"
+  = explain: run `enrang explain T0001`
+
+fail[T0001]: `toHaveLength` does not hold
+ --> lists.test.en:3:47
+  |
+3 | test("toHaveLength of a text", () => { expect("abc").toHaveLength(4); });
+  |                                               ^^^^^ actual
+  |                                                                   - expected
+  |
+  = note: expected: a length of 4
+  = note: actual: a length of 3: 'abc'
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test lists.test.en -t "toHaveLength of a text"
+  = explain: run `enrang explain T0001`
+
+fail[T0001]: `not.toHaveLength` does not hold
+ --> lists.test.en:5:41
+  |
+5 | test("not toHaveLength", () => { expect([1, 2, 3]).not.toHaveLength(3); });
+  |                                         ^^^^^^^^^ actual
+  |                                                                     - expected
+  |
+  = note: expected: not a length of 3
+  = note: actual: a length of 3: [1, 2, 3]
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test lists.test.en -t "not toHaveLength"
+  = explain: run `enrang explain T0001`
+
+fail[T0001]: `toContain` does not hold
+ --> lists.test.en:7:34
+  |
+7 | test("toContain", () => { expect(["a", "b"]).toContain("c"); });
+  |                                  ^^^^^^^^^^ actual
+  |                                                        --- expected
+  |
+  = note: expected: something that contains 'c'
+  = note: actual: ['a', 'b']
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test lists.test.en -t "toContain"
+  = explain: run `enrang explain T0001`
+
+fail[T0001]: `toContain` does not hold
+ --> lists.test.en:9:44
+  |
+9 | test("toContain of a text", () => { expect("needle").toContain("hay"); });
+  |                                            ^^^^^^^^ actual
+  |                                                                ----- expected
+  |
+  = note: expected: something that contains 'hay'
+  = note: actual: 'needle'
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test lists.test.en -t "toContain of a text"
+  = explain: run `enrang explain T0001`
+
+fail[T0001]: `not.toContain` does not hold
+  --> lists.test.en:11:38
+   |
+11 | test("not toContain", () => { expect([1, 2, 3]).not.toContain(2); });
+   |                                      ^^^^^^^^^ actual
+   |                                                               - expected
+   |
+   = note: expected: not something that contains 2
+   = note: actual: [1, 2, 3]
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test lists.test.en -t "not toContain"
+   = explain: run `enrang explain T0001`
+
+fail[T0001]: `toStartWith` does not hold
+  --> lists.test.en:13:36
+   |
+13 | test("toStartWith", () => { expect("needle").toStartWith("eed"); });
+   |                                    ^^^^^^^^ actual
+   |                                                          ----- expected
+   |
+   = note: expected: text that starts with 'eed'
+   = note: actual: 'needle'
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test lists.test.en -t "toStartWith"
+   = explain: run `enrang explain T0001`
+
+fail[T0001]: `not.toStartWith` does not hold
+  --> lists.test.en:15:40
+   |
+15 | test("not toStartWith", () => { expect("needle").not.toStartWith("nee"); });
+   |                                        ^^^^^^^^ actual
+   |                                                                  ----- expected
+   |
+   = note: expected: not text that starts with 'nee'
+   = note: actual: 'needle'
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test lists.test.en -t "not toStartWith"
+   = explain: run `enrang explain T0001`
+
+fail[T0001]: `toEndWith` does not hold
+  --> lists.test.en:17:34
+   |
+17 | test("toEndWith", () => { expect("needle").toEndWith("need"); });
+   |                                  ^^^^^^^^ actual
+   |                                                      ------ expected
+   |
+   = note: expected: text that ends with 'need'
+   = note: actual: 'needle'
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test lists.test.en -t "toEndWith"
+   = explain: run `enrang explain T0001`
+
+fail[T0001]: `not.toEndWith` does not hold
+  --> lists.test.en:19:38
+   |
+19 | test("not toEndWith", () => { expect("needle").not.toEndWith("dle"); });
+   |                                      ^^^^^^^^ actual
+   |                                                              ----- expected
+   |
+   = note: expected: not text that ends with 'dle'
+   = note: actual: 'needle'
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test lists.test.en -t "not toEndWith"
+   = explain: run `enrang explain T0001`
+
+fail[T0001]: `toHaveLength` does not hold
+  --> lists.test.en:24:10
+   |
+24 |   expect(xs).toHaveLength(99);
+   |          ^^ actual
+   |                           -- expected
+   |
+   = note: expected: a length of 99
+   = note: actual: a length of 100:
+           [
+             1000000,
+             1000001,
+             1000002,
+             1000003,
+             1000004,
+             1000005,
+             1000006,
+             1000007,
+             1000008,
+             1000009,
+             1000010,
+             1000011,
+             1000012,
+             1000013,
+             1000014,
+             1000015,
+             1000016,
+             1000017,
+             1000018,
+             1000019,
+             1000020,
+             1000021,
+             1000022,
+             1000023,
+             1000024,
+             1000025,
+             1000026,
+             1000027,
+             1000028,
+             1000029,
+             1000030,
+             1000031,
+             1000032,
+             1000033,
+             1000034,
+             1000035,
+             1000036,
+             1000037,
+             1000038,
+           … 62 more lines
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test lists.test.en -t "a long list"
+   = explain: run `enrang explain T0001`
+
+fail[T0001]: `toBe` found different values
+  --> lists.test.en:32:10
+   |
+32 |   expect(bytes.slice(1)).toBe([2, 4]);
+   |          ^^^^^^^^^^^^^^ actual
+   |                               ------ expected
+   |
+   = note: difference at `[1]`:
+             [
+               2,
+           -   4,   expected
+           +   3,   actual
+             ]
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test lists.test.en -t "a view against a literal"
+   = explain: run `enrang explain T0001`
+
+Tests  12 failed, 0 passed, 12 total
+[stderr]

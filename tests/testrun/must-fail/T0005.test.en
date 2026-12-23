@@ -1,0 +1,3 @@
+test.panics("no panic", "out of bounds", () => { const xs = [1]; });
+
+test.panics("another message", "out of bounds", () => { panic("no room"); });

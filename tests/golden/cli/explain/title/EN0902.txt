@@ -3,5 +3,5 @@ $ enrang explain EN0902
 [stdout]
 EN0902: unknown mnemonic
 
-No explain page yet: it arrives with milestone M5, and this is milestone M3.
+No explain page yet: it arrives with milestone M5, and this is milestone M4.
 [stderr]

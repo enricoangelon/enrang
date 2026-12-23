@@ -1,0 +1,19 @@
+$ enrang check tests/compile/EN0708/m4-borrow-into-field-behind.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0708]: `k[0]` can't be read while `w` may write into it
+  --> tests/compile/EN0708/m4-borrow-into-field-behind.fail.en:11:15
+   |
+10 |     p.to = &k;
+   |            -- borrowed for writing here, because `w` writes on line 12
+11 |     const r = &k[0]; //~ EN0708 "`k[0]` can't be read while `w` may write into it"
+   |               ^^^^^ read here
+12 |     w.to.push(2);
+   |     - the write
+   |
+   = rule: a value has many shared borrows or one exclusive borrow, never both.
+help: read `k[0]` before line 10 or after line 12
+   = explain: run `enrang explain EN0708`
+
+error: aborting due to 1 previous error

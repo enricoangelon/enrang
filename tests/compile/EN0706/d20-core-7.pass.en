@@ -1,3 +1,4 @@
+//! stdout: a b x c
 let s1: string = "abc";
 let s2: string = "xy";
 let lx = new Lexer(&s1);

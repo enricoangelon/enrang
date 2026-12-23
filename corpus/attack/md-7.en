@@ -1,0 +1,6 @@
+//! stdout: true\n0xb8000
+//! row: MD-7
+const xs: i64[] = [1, 2, 3];
+const p = &xs[0] as *i64;
+console.log((p as usize) % 4 == 0);
+console.log(0xB8000 as *u16);

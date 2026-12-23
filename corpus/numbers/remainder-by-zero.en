@@ -1,0 +1,4 @@
+//! panic: "division by zero" at 4:13
+const zero: u16 = 0;
+const seven: u16 = 7;
+console.log(seven % zero);

@@ -1,0 +1,6 @@
+$ enrang run --vm a.en
+[exit 1]
+[stdout]
+36
+[stderr]
+error: AgeError.TooOld { age: 200 }

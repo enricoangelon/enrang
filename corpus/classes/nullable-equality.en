@@ -1,0 +1,61 @@
+//! stdout: enum false true\nclass true false\nref true\nparam true false\nraw true\nview true\nbase true
+// `==` compares two `T | null` wherever it compares two `T`.
+const some: Suit | null = Suit.Clubs;
+const none: Suit | null = null;
+console.log("enum", same(some, none), same(some, Suit.Clubs));
+console.log("class", points(2, 2), points(2, 3));
+console.log("ref", refs(new Point { x: 4 }, new Point { x: 4 }));
+console.log("param", either(1, 1), either("a".toString(), "b".toString()));
+console.log("raw", raws());
+const n: i64 | null = 5;
+console.log("view", views(&n, &n));
+console.log("base", bases());
+
+private enum Suit {
+  Clubs,
+  Hearts,
+}
+
+private final class Point implements Eq {
+  public x: i64;
+}
+
+private class Base {
+  public equals(other: &Base): bool { return true; }
+}
+
+private class Derived extends Base {}
+
+private function same(a: Suit | null, b: Suit | null): bool { return a == b; }
+
+private function points(x: i64, y: i64): bool {
+  const a: Point | null = new Point { x };
+  const b: Point | null = new Point { x: y };
+  return a == b;
+}
+
+private function refs(a: Point, b: Point): bool {
+  const x: &Point | null = &a;
+  const y: &Point | null = &b;
+  return x == y;
+}
+
+private function either<T extends Eq>(a: T, b: T): bool {
+  const x: T | null = a;
+  const y: T | null = b;
+  return x == y;
+}
+
+private function raws(): bool {
+  const a: *i64 | null = null;
+  const b: *i64 | null = null;
+  return a == b;
+}
+
+private function views(a: &(i64 | null), b: &(i64 | null)): bool { return a == b; }
+
+private function bases(): bool {
+  const a: Derived | null = new Derived();
+  const b: Derived | null = new Derived();
+  return a == b;
+}

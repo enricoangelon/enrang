@@ -12,38 +12,44 @@ class Dog extends Animal {
 statements (_1: string[]) -> int {
   let _1: string[]; // args
   let _2: Dog; // d
-  let _3: &Dog temp;
-  let _4: &Animal temp;
-  let _5: void temp;
-  let _6: void temp;
-  let _7: &string temp;
+  let _3: *Dog temp;
+  let _4: void temp;
+  let _5: &Dog temp;
+  let _6: &Animal temp;
+  let _7: void temp;
   let _8: void temp;
-  let _9: &Dog temp;
+  let _9: &string temp;
+  let _10: void temp;
+  let _11: &Dog temp;
   bb0: {
     storage_live(_2);
     set_table(_2, Dog);
-    _2.sound = const "woof": string;
-    _3 = &_2 [auto-borrow];
-    _4 = convert(upcast, move _3);
-    _5 = Animal::#ctor(move _4) -> bb1;
+    _3 = addr_of _2;
+    _4 = implicit_ctor Dog(move _3) -> bb1;
   }
   bb1: {
-    _7 = &_2.sound [auto-borrow];
-    _6 = form log(const "live: ": &string, move _7, const "": &string) -> bb2;
+    _5 = &_2 [auto-borrow];
+    _6 = convert(upcast, move _5);
+    _7 = Animal::#ctor(move _6) -> bb2;
   }
   bb2: {
-    _9 = &_2 [auto-borrow];
-    _8 = form log(move _9) -> bb3;
+    _9 = &_2.sound [auto-borrow];
+    _8 = form log[3](const "live: ": &string, move _9, const "": &string) -> bb3;
   }
   bb3: {
+    _11 = &_2 [auto-borrow];
+    _10 = form log(move _11) -> bb4;
+  }
+  bb4: {
     drop(_2);
     storage_dead(_2);
+    _0 = const 0: int;
     drop(_1);
     return;
   }
 }
 
-fn Animal::#ctor(_1: &Animal) -> void {
+fn Animal::#ctor(_1: &Animal) -> void perms(write) sources() result none {
   let _1: &Animal; // this
   let _2: void temp;
   let _3: &string temp;
@@ -52,7 +58,7 @@ fn Animal::#ctor(_1: &Animal) -> void {
   }
   bb1: {
     _3 = &(*_1).sound [auto-borrow];
-    _2 = form log(const "ctor: ": &string, move _3, const "": &string) -> bb3;
+    _2 = form log[3](const "ctor: ": &string, move _3, const "": &string) -> bb3;
   }
   bb2: {
     field_init((*_1).sound, const "...": string);

@@ -1,0 +1,16 @@
+import { fs, os } from "os";
+
+test("reads what it asks for", (): Result<void> => {
+  const text = fs.readFile(&"notes.txt")?;
+  expect(text).toStartWith("three lines");
+}, { allow: ["read:notes.txt"] });
+
+test("reads what it was not given", () => { expect(fs.readFile(&"notes.txt")).toBeOk(); });
+
+test("writes in its own directory", (): Result<void> => {
+  const path = `${os.env(&"TMPDIR") ?? "none"}/new.txt`;
+  fs.writeFile(&path, &"new")?;
+  expect(fs.readFile(&path)?).toBe("new");
+});
+
+test("writes what it was not given", () => { expect(fs.writeFile(&"new.txt", &"new")).toBeOk(); });

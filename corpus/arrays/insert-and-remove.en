@@ -1,0 +1,8 @@
+//! stdout: ['y', 'a', 'x', 'b', 'c', 'z']\ny z ['a', 'x', 'b', 'c']\na ['c', 'x', 'b']
+let xs = ["a", "b", "c"];
+xs.insert(1, "x");
+xs.insert(0, "y");
+xs.insert(xs.length(), "z");
+console.log(xs);
+console.log(xs.remove(0), xs.remove(xs.length() - 1), xs);
+console.log(xs.swapRemove(0), xs);

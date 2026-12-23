@@ -1,0 +1,45 @@
+//! stdout: 3 5 5 7 7 4 5
+const copy = MULE;
+const alias: &Horse = &copy;
+const direct: &Horse = &MULE;
+console.log(
+  POINT.a,
+  read(&HORSE),
+  HORSE.legs(),
+  alias.legs(),
+  direct.legs(),
+  HOLDER.get(),
+  inner().b,
+);
+
+private class Point {
+  public a: i64;
+}
+private const POINT: Point = new Point { a: 3 };
+
+private class Horse {
+  public v: i64;
+  public legs(): i64 { return this.v; }
+}
+private class Mule extends Horse {
+  public override legs(): i64 { return 7; }
+}
+private const HORSE: Horse = new Horse { v: 5 };
+private const MULE: Mule = new Mule { v: 5 };
+private function read(h: &Horse): i64 { return h.legs(); }
+
+private class Holder {
+  private z: i64 | null;
+  public y: i64;
+  public get(): i64 { return this.z ?? this.y; }
+}
+private const HOLDER: Holder = new Holder { y: 4 };
+
+private final class Inner implements Copy {
+  public b: i64;
+}
+private final class Outer implements Copy {
+  public a: Inner;
+}
+private const OUTER: Outer = new Outer { a: new Inner { b: 5 } };
+private function inner(): Inner { return OUTER.a; }

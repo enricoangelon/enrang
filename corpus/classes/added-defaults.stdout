@@ -1,0 +1,9 @@
+own 177 105
+generic 101 203
+interface 101 204
+base 3 11 18 counter x
+base 300 11 18 stepper x
+base 1002 11 18 stepper x
+between 1001 1002 11 stepper none
+final 7007 3003 3004 stepper none
+function 5006

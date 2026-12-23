@@ -131,7 +131,7 @@ fn fact_text(cx: &BodyCx, fact: &enrang_mir::MirFact) -> String {
             let field = enrang_mir::PlaceTy::of(ty)
                 .project(tcx, enrang_mir::Proj::Deref)
                 .and_then(|t| t.project(tcx, enrang_mir::Proj::Field(*f)));
-            crate::report::capture_name(cx, enrang_base::Idx::index(*f))
+            crate::report::capture_name(b, enrang_base::Idx::index(*f))
                 .zip(field)
                 .map(|(name, field)| (name, field.ty, rest))
         }

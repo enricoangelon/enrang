@@ -1,0 +1,35 @@
+//! stdout: 4611686018427387904 -27 1\n-3 2 3\ntrue false false false\n21 111 9
+const two: i64 = 2;
+const minus: i64 = -3;
+console.log(two.pow(62), minus.pow(3), two.pow(0));
+console.log(two.min(minus), two.max(minus), minus.abs());
+console.log(64.isPowerOfTwo(), 63.isPowerOfTwo(), minus.isPowerOfTwo(), 0.isPowerOfTwo());
+console.log(gcd(1071, 462), collatz(27), power(3, 200, 13));
+
+private function gcd(a: i64, b: i64): i64 {
+  return b == 0 ? a : gcd(b, a % b);
+}
+
+private function collatz(n: i64): i32 {
+  let steps: i32 = 0;
+  let x = n;
+  while (x != 1) {
+    x = x % 2 == 0 ? x / 2 : 3 * x + 1;
+    steps += 1;
+  }
+  return steps;
+}
+
+private function power(b: u64, e: u32, m: u64): u64 {
+  let result: u64 = 1;
+  let base = b % m;
+  let left = e;
+  while (left > 0) {
+    if ((left & 1) == 1) {
+      result = result * base % m;
+    }
+    base = base * base % m;
+    left >>= 1;
+  }
+  return result;
+}

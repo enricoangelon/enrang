@@ -1,3 +1,5 @@
+//! stdout: 0x80000000030\n0x80000000090\n0xb8000
+//! differs: address
 const f: fn(x: i64) => i64 = double;
 console.log(f);
 const g = () => 1;

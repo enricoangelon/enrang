@@ -1,0 +1,152 @@
+$ enrang test --ci toBe.test.en
+[exit 1]
+[stdout]
+FAIL toBe.test.en
+  a number  FAILED
+  a text shows its spaces  FAILED
+  a field deep inside  FAILED
+  a case  FAILED
+  null against a value  FAILED
+  a type that prints itself  FAILED
+  floats by their bits  FAILED
+  not  FAILED
+
+fail[T0001]: `toBe` found different values
+  --> toBe.test.en:22:33
+   |
+22 | test("a number", () => { expect(2 + 2).toBe(5); });
+   |                                 ^^^^^ actual
+   |                                             - expected
+   |
+   = note: difference:
+           - 5   expected
+           + 4   actual
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test toBe.test.en -t "a number"
+   = explain: run `enrang explain T0001`
+
+fail[T0001]: `toBe` found different values
+  --> toBe.test.en:24:48
+   |
+24 | test("a text shows its spaces", () => { expect("hi Ada ").toBe("hi Ada"); });
+   |                                                ^^^^^^^^^ actual
+   |                                                                -------- expected
+   |
+   = note: difference:
+           - 'hi Ada'   expected
+           + 'hi Ada '   actual
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test toBe.test.en -t "a text shows its spaces"
+   = explain: run `enrang explain T0001`
+
+fail[T0001]: `toBe` found different values
+  --> toBe.test.en:29:10
+   |
+29 |   expect(users).toBe([ada(), ada(), ada()]);
+   |          ^^^^^ actual
+   |                      --------------------- expected
+   |
+   = note: difference at `[1].tags[1]`:
+             [
+               User { name: 'Ada', age: 36, tags: ['math'] },
+               User {
+                 name: 'Ada',
+                 age: 36,
+                 tags: [
+                   'math',
+           +       'engines',   actual
+                 ],
+               },
+               User { name: 'Ada', age: 36, tags: ['math'] },
+             ]
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test toBe.test.en -t "a field deep inside"
+   = explain: run `enrang explain T0001`
+
+fail[T0001]: `toBe` found different values
+  --> toBe.test.en:32:31
+   |
+32 | test("a case", () => { expect(Shape.Circle { radius: 1.5 }).toBe(Shape.Empty); });
+   |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ actual
+   |                                                                  ----------- expected
+   |
+   = note: difference:
+           - Shape.Empty   expected
+           + Shape.Circle { radius: 1.5 }   actual
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test toBe.test.en -t "a case"
+   = explain: run `enrang explain T0001`
+
+fail[T0001]: `toBe` found different values
+  --> toBe.test.en:36:10
+   |
+36 |   expect(xs.last()).toBe("x");
+   |          ^^^^^^^^^ actual
+   |                          --- expected
+   |
+   = note: difference:
+           - 'x'   expected
+           + null   actual
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test toBe.test.en -t "null against a value"
+   = explain: run `enrang explain T0001`
+
+fail[T0001]: `toBe` found different values
+  --> toBe.test.en:39:50
+   |
+39 | test("a type that prints itself", () => { expect(new Celsius(20)).toBe(new Celsius(21)); });
+   |                                                  ^^^^^^^^^^^^^^^ actual
+   |                                                                        --------------- expected
+   |
+   = note: difference:
+           - 21°C   expected
+           + 20°C   actual
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test toBe.test.en -t "a type that prints itself"
+   = explain: run `enrang explain T0001`
+
+fail[T0001]: `toBe` found different values
+  --> toBe.test.en:41:45
+   |
+41 | test("floats by their bits", () => { expect(0.0).toBe(-0.0); });
+   |                                             ^^^ actual
+   |                                                       ---- expected
+   |
+   = note: difference:
+           - -0   expected
+           + 0   actual
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test toBe.test.en -t "floats by their bits"
+   = explain: run `enrang explain T0001`
+
+fail[T0001]: `not.toBe` found equal values
+  --> toBe.test.en:43:28
+   |
+43 | test("not", () => { expect(ada()).not.toBe(ada()); });
+   |                            ^^^^^ actual
+   |                                            ----- expected
+   |
+   = note: expected: not User { name: 'Ada', age: 36, tags: ['math'] }
+   = note: actual: User { name: 'Ada', age: 36, tags: ['math'] }
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test toBe.test.en -t "not"
+   = explain: run `enrang explain T0001`
+
+Tests  8 failed, 0 passed, 8 total
+[stderr]

@@ -1,0 +1,4 @@
+import { Hex } from "core/int";
+
+const h: Hex = (255).hex();
+console.log(h);

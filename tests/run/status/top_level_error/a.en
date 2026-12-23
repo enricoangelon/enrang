@@ -1,0 +1,4 @@
+import { fs } from "os";
+
+const text = fs.readFile(&"missing.txt")?;
+console.log(text);

@@ -1,3 +1,4 @@
+//! stdout: Rex barks, 0 tricks\nbeep
 const pet: Box<Animal> = new Box(new Dog("Rex"));
 const s: Box<Speaker> = pet;
 const all: Box<Speaker>[] = [s, new Box(new Robot {})];

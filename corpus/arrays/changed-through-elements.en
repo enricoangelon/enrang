@@ -1,0 +1,12 @@
+//! stdout: [1, 20, 30] true
+let xs = [1, 0, 3];
+const last = xs.last();
+if (last != null) {
+  *last = 30;
+}
+const found = xs.find(x => *x == 0);
+if (found != null) {
+  *found += 20;
+}
+const missing = xs.get(7);
+console.log(xs, missing == null);

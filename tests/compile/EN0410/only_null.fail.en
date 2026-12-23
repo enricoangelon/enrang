@@ -1,0 +1,3 @@
+const both = true;
+const name = both ? "ann".toString() : null; //~ EN0410
+console.log(name);

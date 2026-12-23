@@ -1,0 +1,26 @@
+const h = new Holder {
+  field: new Field { n: 1 },
+  mark: Mark.At { x: 1 },
+};
+console.log(h == h);
+
+private class Holder implements Eq { //~ EN0416
+  public field: Field;
+  public mark: Mark;
+}
+
+private class Other implements Eq { //~ EN0416 "`mark` is a `Mark`, which has no `==`"
+  public mark: Mark;
+}
+
+private class Field {
+  public n: i64;
+  public equals: bool = true;
+}
+
+private enum Mark {
+  At { x: i64 },
+  None;
+
+  public static equals(a: i64, b: i64): bool { return a == b; }
+}

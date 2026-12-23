@@ -1,0 +1,7 @@
+//! stdout: IoError.PermissionDenied
+import { fs, os } from "os";
+const r = fs.readFile("secret.txt");
+match (r) {
+  Result.Ok => console.log("read", r.value),
+  Result.Err => console.log(r.error),
+};

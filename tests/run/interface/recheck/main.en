@@ -1,0 +1,12 @@
+//! covers: H35
+import { Slot } from "./lib";
+import { Cursor, size } from "./parts";
+
+let data: i64[] = [1];
+let first = new Cursor(&data);
+let second = first;
+first.poke();
+second.poke();
+
+let slot = new Slot { name: "abc" };
+console.log(size(&slot));

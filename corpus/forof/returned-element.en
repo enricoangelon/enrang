@@ -1,0 +1,14 @@
+//! stdout: [1, 0, 3, 7]
+//! row: A returned element with no `_src`
+let xs: i64[] = [1, 5, 3, 7];
+*first(&xs) = 0;
+console.log(xs);
+
+private function first(xs: &Slice<i64>): &i64 {
+  for (const x of xs) {
+    if (*x > 4) {
+      return x;
+    }
+  }
+  panic("none");
+}

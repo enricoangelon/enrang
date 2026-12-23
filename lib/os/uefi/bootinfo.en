@@ -1,4 +1,4 @@
-// SPEC 8.4, `BootInfo`'s regions: `os/uefi/bootinfo`. Signatures with explicit marks; bodies arrive at M4 (ARCHITECTURE 10).
+// SPEC 8.4, `BootInfo`'s regions: `os/uefi/bootinfo`. Signatures; bodies arrive with the target's backend.
 // Kept out of the prelude, whose names SPEC 8.1 lists.
 public final class MemRegion implements Copy {
   public start: u64;

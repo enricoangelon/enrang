@@ -1,0 +1,29 @@
+test.each("doubles", () => [1, 2, 3], (n: &int) => { expect(*n * 2).not.toBe(4); });
+
+test.each("no cases", () => none(), (n: &int) => { expect(*n).toBe(0); });
+
+test.each("a list that panics", () => [out()], (n: &int) => { expect(*n).toBe(0); });
+
+test.each("a list without end", () => endless(), (n: &int) => { expect(*n).toBe(0); }, {
+  fuel: 1000,
+});
+
+test.each("a list that checks", () => checked(), (n: &int) => { expect(*n).toBe(0); });
+
+private function none(): int[] { return []; }
+
+private function out(): int {
+  const xs = [1, 2];
+  const i = xs.length();
+  return xs[i];
+}
+
+private function endless(): int[] {
+  let xs = [0];
+  while (true) { xs[0] = 1; }
+}
+
+private function checked(): int[] {
+  expect(1).toBe(2);
+  return [0];
+}

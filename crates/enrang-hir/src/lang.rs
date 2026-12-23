@@ -17,6 +17,7 @@ pub enum LangLayer {
     Core,
     Alloc,
     OsNone,
+    OsHosted,
 }
 
 impl LangLayer {
@@ -26,6 +27,7 @@ impl LangLayer {
             LangLayer::Core => "core",
             LangLayer::Alloc => "alloc",
             LangLayer::OsNone => "os/none",
+            LangLayer::OsHosted => "os/vm",
         }
     }
 }
@@ -100,6 +102,27 @@ define_lang_items! {
     Start "start" Core M3,
     MemReplace "mem_replace" Core M3,
     MemSwap "mem_swap" Core M3,
+    Console "console" Core M4,
+    FmtNested "fmt_nested" Core M4,
+    FmtQuoted "fmt_quoted" Core M4,
+    FmtAddress "fmt_address" Core M4,
+    PanicBuf "panic_buf" Core M4,
+    Fail "fail" Core M4,
+    ShowWriter "show_writer" Core M4,
+    TestEq "test_eq" Core M4,
+    TestShow "test_show" Core M4,
+    AbstractCalled "abstract_called" Core M4,
+    StrConcat "str_concat" Alloc M4,
+    StrAppend "str_append" Alloc M4,
+    StringBuilder "string_builder" Alloc M4,
+    ArrayIntoIter "array_into_iter" Alloc M4,
+    OsWrite "os_write" OsHosted M4,
+    OsPanic "os_panic" OsHosted M4,
+    OsAlloc "os_alloc" OsHosted M4,
+    OsDealloc "os_dealloc" OsHosted M4,
+    OsArgs "os_args" OsHosted M4,
+    OsTestFrame "os_test_frame" OsHosted M4,
+    OsExit "os_exit" OsHosted M4,
 }
 
 impl LangItem {
@@ -109,6 +132,15 @@ impl LangItem {
             .iter()
             .copied()
             .find(|item| item.name() == name)
+    }
+
+    /// A function of the library whose body the compiler writes for each `T`, and
+    /// whose instance for an object's own type is a word of that type's table.
+    pub fn is_per_object(self) -> bool {
+        matches!(
+            self,
+            LangItem::FmtNested | LangItem::TestEq | LangItem::TestShow
+        )
     }
 
     /// The sealed interfaces, whose implementers are the compiler's table

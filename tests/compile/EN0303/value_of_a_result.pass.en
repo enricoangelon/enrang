@@ -1,0 +1,6 @@
+//! stdout: 1\n2
+const r = find(1);
+console.log((r?).cents);
+console.log((find(2)?).cents);
+
+private function find(id: i64): Result<{ cents: i64 }> { return Ok({ cents: id }); }

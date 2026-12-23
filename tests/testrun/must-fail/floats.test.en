@@ -1,0 +1,13 @@
+private const ZERO: f64 = 0.0;
+
+test("toBeCloseTo", () => { expect(1.0).toBeCloseTo(1.2, 0.1); });
+
+test("not toBeCloseTo", () => { expect(0.1 + 0.2).not.toBeCloseTo(0.3, 0.001); });
+
+test("toBeNaN", () => { expect(ZERO).toBeNaN(); });
+
+test("not toBeNaN", () => { expect(ZERO / ZERO).not.toBeNaN(); });
+
+test("toHaveBits", () => { expect(1.0 as f32).toHaveBits(0x3F800001); });
+
+test("not toHaveBits", () => { expect(1.0).not.toHaveBits(0x3FF0000000000000); });

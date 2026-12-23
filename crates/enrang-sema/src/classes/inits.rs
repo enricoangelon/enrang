@@ -119,23 +119,11 @@ pub(crate) fn check(sema: &mut Sema, cx: &ClassAst) {
     crate::passes::unsafety::check(sema, &body);
     crate::passes::positions::check_field_inits(sema, &body, &values);
     crate::passes::deferred::check(sema, &body);
-    let body = std::sync::Arc::new(body);
-    sema.field_init_bodies
-        .insert(cx.adt, std::sync::Arc::clone(&body));
-    let inits = fields
-        .into_iter()
-        .zip(body.root.stmts.iter().cloned())
-        .filter_map(|(field, stmt)| match stmt.kind {
-            hir::StmtKind::Expr(e) => Some((field, e)),
-            _ => None,
-        })
-        .collect();
-    sema.field_inits.insert(
-        cx.adt,
-        FieldInits {
-            adt: cx.adt,
-            inits,
-            this_spans,
-        },
-    );
+    let inits = FieldInits {
+        adt: cx.adt,
+        fields,
+        body: std::sync::Arc::new(body),
+        this_spans,
+    };
+    sema.field_inits.insert(cx.adt, inits);
 }

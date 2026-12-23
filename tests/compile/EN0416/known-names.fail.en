@@ -1,0 +1,35 @@
+console.log([new Page { title: "a" }], Level.High);
+const pages = [new Page { title: "a" }];
+console.log(pages.clone(), pages[0] == new Page { title: "a" });
+
+private class Page {
+  public title: string;
+
+  public fmt(let f: Formatter): void { f.write(&this.title); } //~ EN0416 "`fmt` has another signature"
+  private clone(): Page { return new Page { title: "copy" }; } //~ EN0416 "`clone` is private"
+  public equals(title: &string): bool { return this.title == *title; } //~ EN0416 "`Page.equals` is not the `equals` of `Eq`"
+}
+
+private enum Level {
+  Low, High;
+
+  public fmt(width: int): int { return width; } //~ EN0416 "`Level.fmt` is not the `fmt` of `Display`"
+}
+
+private interface Shape {
+  clone(times: int): int; //~ EN0416 "`Shape.clone` is not the `clone` of `Clone`"
+}
+
+private class Base {
+  public fmt(let f: &Formatter): void { f.write("base"); }
+}
+
+private class Child extends Base {
+  public fmt(width: int): void { console.log(width); } //~ EN0416 "`Child.fmt` is not the `fmt` of `Display`"
+}
+
+private class Asserted implements Eq { //~ EN0416 "`Asserted` does not satisfy `Eq`"
+  public n: int;
+
+  public equals(other: Asserted): bool { return this.n == other.n; }
+}

@@ -10,7 +10,7 @@
 use enrang_sema::LibSource;
 use enrang_testkit::{Case, Harness, extract_cases, line_diff, workspace_root};
 
-use crate::support::{Run, run_with};
+use crate::support::{NEAR_MISSES, Run, run_with};
 
 /// G19's borrowing class.
 pub const LEXER: &str = "private class Lexer {
@@ -259,12 +259,12 @@ error: aborting due to 1 previous error
         },
     );
     h.case(
-        "positions/EN0701 for an unannotated local's inferred type, at its name",
+        "positions/EN0701 for a literal with no written type, at the literal",
         || {
             let src = format!("private function f(lx: Lexer): void {{ let all = [lx]; }}\n{LEXER}");
             reports(
                 &src,
-                &["EN0701 `all` an array can't hold a `Lexer`, because `Lexer` holds a reference [`Lexer` borrows through its field `src`]"],
+                &["EN0701 `[lx]` an array can't hold a `Lexer`, because `Lexer` holds a reference [`Lexer` borrows through its field `src`]"],
             );
         },
     );
@@ -638,6 +638,10 @@ fn written_in_bodies(h: &mut Harness) {
 1 | private function f(): void { let g: (k: u8) => void; }
   |                                     ^^^^^^^^^^^^^^^ not a parameter's type
   |
+help: use a function pointer: an arrow that uses no outer variable becomes one
+  |
+1 | private function f(): void { let g: fn(k: u8) => void; }
+  |                                     ++
   = explain: run `enrang explain EN0705`
 
 error: aborting due to 1 previous error
@@ -910,37 +914,9 @@ fn near_misses(h: &mut Harness) {
                 "EN0701", "EN0702", "EN0705", "EN1006", "EN0440", "EN0801", "EN0807", "EN0828",
                 "EN0907", "EN1003", "EN1026", "EN1027", "EN1028", "EN1029", "EN1033",
             ];
-            let root = workspace_root().join("tests/compile");
-            let mut files = Vec::new();
-            for dir in std::fs::read_dir(&root).expect("tests/compile") {
-                let dir = dir.expect("entry").path();
-                for f in std::fs::read_dir(&dir).expect("a code's directory") {
-                    let f = f.expect("entry").path();
-                    if f.to_string_lossy().ends_with(".pass.en") {
-                        files.push(f);
-                    }
-                }
-            }
-            files.sort();
-            assert!(!files.is_empty());
-            for f in files {
-                let text = std::fs::read_to_string(&f).expect("a near-miss");
-                let name = f
-                    .file_name()
-                    .expect("a name")
-                    .to_string_lossy()
-                    .into_owned();
-                let r = run_with(
-                    &[(name.as_str(), text.as_str())],
-                    LibSource::Embedded,
-                    "x86_64-linux",
-                );
-                let mine: Vec<String> = r
-                    .codes()
-                    .into_iter()
-                    .filter(|code| MINE.contains(&code.as_str()))
-                    .collect();
-                assert!(mine.is_empty(), "{name}: {}", r.rendered());
+            for near in NEAR_MISSES.iter() {
+                let mine = near.codes.iter().any(|code| MINE.contains(&code.as_str()));
+                assert!(!mine, "{}: {}", near.path.display(), near.rendered);
             }
         },
     );
@@ -987,13 +963,13 @@ public function c(x: usize): void {{ const p = x as *Slice<u8>; const q = p; }}
         },
     );
     h.case(
-        "positions/a `for...of` binding's inferred type is checked (mutant M06)",
+        "positions/a `for...of` source's literal is checked (mutant M06)",
         || {
             reports(
                 "public interface Speaker { speak(): string; }
 public function f(b: Box<Speaker>): void { for (const s of [b.unbox()]) { } }
 ",
-                &["EN1006 `s` an interface type by value outside a parameter is not supported yet [`Speaker` by value in a variable]"],
+                &["EN1006 `[b.unbox()]` an interface type by value outside a parameter is not supported yet [`Speaker` by value in an array]"],
             );
         },
     );

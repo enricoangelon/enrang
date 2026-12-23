@@ -1,0 +1,32 @@
+$ enrang test --ci
+[exit 1]
+[stdout]
+FAIL a.test.en  NOT RUN
+
+Tests  1 failed, 0 passed, 1 total
+[stderr]
+error[EN0100]: this argument of `test` is out of place
+ --> a.test.en:1:24
+  |
+1 | test("a", { fuel: 1 }, () => {});
+  |                        ^^^^^^^^ the order is name, body, options
+  |
+  = explain: run `enrang explain EN0100`
+
+error[EN0100]: this argument of `test` is out of place
+ --> a.test.en:3:28
+  |
+3 | test.panics("b", () => {}, "text");
+  |                            ^^^^^^ the order is name, message, body, options
+  |
+  = explain: run `enrang explain EN0100`
+
+error[EN0100]: this argument of `test` is out of place
+ --> a.test.en:5:33
+  |
+5 | test.each("c", (x: &i32) => {}, () => [1]);
+  |                                 ^^^^^^^^^ the order is name, cases, body, options
+  |
+  = explain: run `enrang explain EN0100`
+
+error: aborting due to 3 previous errors

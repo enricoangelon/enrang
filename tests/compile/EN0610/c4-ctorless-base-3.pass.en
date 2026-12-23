@@ -1,3 +1,4 @@
+//! stdout: red shape of Ada
 console.log(new Circle(2, new Person("Ada")).describe());
 
 public class Person {

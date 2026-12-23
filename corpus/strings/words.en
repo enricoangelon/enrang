@@ -1,0 +1,20 @@
+//! stdout: the 3\nbird 1\nThe Cat Saw The Dog And The Bird
+const text = "the cat saw the dog and the bird";
+const words = text.split(" ");
+let seen: string[] = [];
+let counts: i64[] = [];
+for (const w of &words) {
+  const at = seen.findIndex(s => *s == *w);
+  if (at < 0) {
+    seen.push(w.clone());
+    counts.push(1);
+  } else {
+    counts[at] += 1;
+  }
+}
+for (let i = 0; i < seen.length(); i++) {
+  if (counts[i] > 1 || seen[i].length() > 3) {
+    console.log(seen[i], counts[i]);
+  }
+}
+console.log(words.map(w => w.slice(0, 1).toUpperCase() + w.slice(1).toString()).join(" "));

@@ -1,0 +1,13 @@
+let a = "hello".toUpperCase();
+let b = "x".toUpperCase();
+{
+  let t: [&string, i64] = [&a, 1];
+  t[0] = b.slice(0, 1);
+  let more = () => { t[1] += 1; };
+  more();
+  console.log(t[0], t[1]);
+}
+let t: [&string, i64] = [&a, 1];
+set(&t, &b);
+console.log(t[0], t[1]);
+private function set(t: &[&string, i64], s: &string): void { t[0] = s; }

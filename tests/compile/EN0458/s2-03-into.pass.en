@@ -1,3 +1,5 @@
+//! stdout: Generic makes a sound
+//! panic: "`into` expected an `Animal`, but the reference points at a `Dog`" at 27:3
 const generic = new Animal("Generic");
 const a: Animal = generic.into();
 introduce(&a);

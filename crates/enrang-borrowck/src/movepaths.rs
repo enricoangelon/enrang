@@ -70,7 +70,7 @@ pub struct MoveData {
     /// Extra effects of a point, after its own.
     pub effects: BTreeMap<Point, Vec<(MovePathIdx, Effect)>>,
     /// Uses exempt from the init checks: a `new`'s borrow of its destination and
-    /// the reborrow and upcast of `this` for `super(...)`.
+    /// the reborrow of `this` for `super(...)`.
     pub exempt: BTreeSet<Point>,
     /// The `super(...)` calls (wherever they are: EN0619 outside a constructor).
     pub supers: BTreeSet<Point>,
@@ -83,61 +83,13 @@ pub struct MoveData {
     pub dtor_moves: BTreeSet<Place>,
 }
 
-/// Whether `ty` has a type default (S:871): numbers, `bool`, `string`, `T[]`,
-/// `T | null`, raw pointers.
-pub(crate) fn type_default(tcx: &Tcx, ty: enrang_hir::Ty) -> bool {
-    matches!(
-        tcx.kind(ty),
-        TyKind::Int(_)
-            | TyKind::Float(_)
-            | TyKind::Bool
-            | TyKind::Str
-            | TyKind::Array(_)
-            | TyKind::Nullable(_)
-            | TyKind::Raw(_)
-    )
-}
-
-/// The inlined synthesised constructor's stores into the fields of `dest` before
-/// its borrow at `r` (c.10): back through every predecessor to
-/// `set_table(dest, ..)`, a default's `?:`, `&&` or `??` joins included. They
-/// write a value not built yet, so they are exempt from the parent check, as a
-/// constructor's own field stores are.
-fn inlined_stores(b: &Body, r: Point, dest: Place) -> Vec<Point> {
-    let cfg = enrang_mir::Cfg::new(b);
-    let mut out = Vec::new();
-    let mut seen = BTreeSet::new();
-    let mut work = vec![(r.block, r.index as usize)];
-    while let Some((bb, end)) = work.pop() {
-        let mut table = false;
-        for i in (0..end).rev() {
-            match &b.blocks[bb].stmts[i].kind {
-                StatementKind::SetTable { place, .. } if *place == dest => {
-                    table = true;
-                    break;
-                }
-                StatementKind::Assign { dest: d, .. }
-                    if d.local == dest.local
-                        && b.projs(*d).len() > b.projs(dest).len()
-                        && b.projs(*d).starts_with(b.projs(dest))
-                        && !b.projs(*d).contains(&Proj::Deref) =>
-                {
-                    out.push(Point::new(bb, i));
-                }
-                _ => {}
-            }
-        }
-        if table {
-            continue;
-        }
-        for &p in &cfg.preds[bb] {
-            if seen.insert(p) {
-                work.push((p, b.blocks[p].stmts.len()));
-            }
-        }
-    }
-    out.sort();
-    out
+/// Whether a base of `class` declares a constructor.
+fn inherits_ctor(tcx: &Tcx, class: enrang_hir::Ty) -> bool {
+    let TyKind::Adt(adt, args) = tcx.kind(class) else {
+        return false;
+    };
+    let bases = std::iter::successors(tcx.base_of(adt, args), |&(a, l)| tcx.base_of(a, l));
+    bases.into_iter().any(|(a, _)| tcx.declares_ctor(a))
 }
 
 /// Whether `place` steps into a field of a class with a destructor before any
@@ -225,7 +177,7 @@ impl MoveData {
             let fields = c.fields.iter().enumerate().map(|(i, f)| {
                 let f_idx = FieldIdx::new(i);
                 let node = md.node(Local(1), &[MoveStep::Field(f_idx)]);
-                let default = f.has_default || type_default(tcx, f.ty);
+                let default = f.has_default || tcx.has_type_default(f.ty);
                 (f_idx, node, i >= c.own_from as usize, open && !default)
             });
             md.ctor_fields = Some(fields.collect());
@@ -342,13 +294,13 @@ impl MoveData {
                             .filter(|f| f.0.index() < own)
                             .filter(|f| {
                                 let fd = &class.expect("a class").fields[f.0.index()];
-                                all || fd.has_default || type_default(tcx, fd.ty)
+                                all || fd.has_default || tcx.has_type_default(fd.ty)
                             })
                             .map(|f| (f.1, Effect::Init))
                             .collect::<Vec<_>>()
                     };
                     match (callee, def0) {
-                        (Callee::Fn(f), Some((q, Rvalue::Ref { place, origin })))
+                        (Callee::Fn(f), Some((q, Rvalue::Ref { place, origin, .. })))
                             if tcx.def(f.def).kind == DefKind::Ctor
                                 && *origin == BorrowOrigin::AutoBorrow =>
                         {
@@ -360,25 +312,24 @@ impl MoveData {
                         (Callee::Fn(f), Some((q, Rvalue::Convert(ConvKind::Upcast, op))))
                             if tcx.def(f.def).kind == DefKind::Ctor =>
                         {
-                            self.exempt.insert(q);
                             let def = op
                                 .place()
                                 .filter(|t| t.is_local())
                                 .and_then(|t| def_of(b, q, t.local));
                             match def {
                                 // `new D(..)` of a class with no constructor of its
-                                // own: the base's runs on `&dest` after the inlined
-                                // synthesised one's stores (c.10, A:939). A `new`,
-                                // never a `super(...)`.
+                                // own: the base's runs on `&dest` after the
+                                // synthesised one (c.10, A:939). A `new`, never a
+                                // `super(...)`.
                                 Some((
                                     r,
                                     Rvalue::Ref {
                                         place,
                                         origin: BorrowOrigin::AutoBorrow,
+                                        ..
                                     },
                                 )) if !b.projs(*place).contains(&Proj::Deref) => {
                                     self.exempt.insert(r);
-                                    self.exempt.extend(inlined_stores(b, r, *place));
                                     if let Some(&(n, true)) = self.lookup.get(place) {
                                         fx.push((n, Effect::Init));
                                     }
@@ -398,7 +349,13 @@ impl MoveData {
                                 }
                             }
                         }
-                        (Callee::ImplicitCtor { .. }, _) => {
+                        // One over a base with a constructor is not the `super(...)`
+                        // yet: that constructor's call is, and comes next. An
+                        // implicit constructor writes none.
+                        (Callee::ImplicitCtor { class }, _)
+                            if !inherits_ctor(tcx, *class)
+                                && !matches!(b.owner, BodyOwner::Shim(_)) =>
+                        {
                             self.supers.insert(at);
                             fx.extend(self.super_path.map(|s| (s, Effect::Init)));
                             fx.extend(init_fields(self, false));

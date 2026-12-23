@@ -1,0 +1,21 @@
+//! stdout: [Tag { text: 'a', more: ['x'] }] [Tag { text: 'a!', more: ['x', 'y'] }]\n2 Tag { text: 'a', more: ['x'] }
+const a = [new Tag { text: "a", more: ["x"] }];
+let b = a.clone();
+b[0].text += "!";
+b[0].more.push("y");
+console.log(a, b);
+const c = copies(&a[0], 2);
+console.log(c.length(), c[1]);
+
+private function copies<T extends Clone>(x: &T, n: i64): T[] {
+  let out: T[] = [];
+  for (let i = 0; i < n; i++) {
+    out.push(x.clone());
+  }
+  return out;
+}
+
+public final class Tag implements Clone {
+  public text: string;
+  public more: string[];
+}

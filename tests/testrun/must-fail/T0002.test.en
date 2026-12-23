@@ -1,0 +1,28 @@
+import { os } from "os";
+
+private function third(xs: &i32[]): i32 { return xs[2]; }
+
+private function sum(xs: &i32[]): i32 { return third(xs) + 1; }
+
+test("a panic, and how it got there", () => {
+  console.log("before the panic");
+  expect(sum(&[1, 2])).toBe(0);
+});
+
+test("an overflow", () => {
+  let n: u8 = 250;
+  for (let i = 0; i < 10; i++) { n += 1; }
+});
+
+test("panic", () => { panic("no such luck"); });
+
+test("a memory fault", () => {
+  let xs = [1, 2, 3];
+  unsafe {
+    const p = xs.asPtr();
+    xs = [];
+    console.log(*p);
+  }
+});
+
+test("the end of the program", () => { os.exit(0); });

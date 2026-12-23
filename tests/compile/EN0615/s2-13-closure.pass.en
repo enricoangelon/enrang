@@ -1,3 +1,4 @@
+//! stdout: 2
 let msg: string = "hi";
 function relay(f: (s: &string) => void, s: &string): void {
   runC(f, s);

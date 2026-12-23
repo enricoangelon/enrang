@@ -99,7 +99,6 @@ statements (_1: string[]) -> int {
   bb5: {
     check_class(*_24, assign, ref);
     drop(*_24) [assign];
-    check_class(*_24, assign, ref);
     *_24 = move _25;
     drop(_25);
     storage_dead(_25);
@@ -133,7 +132,26 @@ statements (_1: string[]) -> int {
     storage_dead(_4);
     storage_dead(_3);
     storage_dead(_2);
+    _0 = const 0: int;
     drop(_1);
     return;
+  }
+}
+
+shim implicit_ctor(Holder) (_1: &Holder) -> void {
+  let _1: &Holder; // this
+  let _2: i64[] temp;
+  bb0: {
+    switch const overridden(items): bool [0: bb2, otherwise: bb1];
+  }
+  bb1: {
+    return;
+  }
+  bb2: {
+    _2 = intrinsic AllocArray<i64>(const 1: i64);
+    field_init((*_1).items, move _2);
+    drop(_2);
+    storage_dead(_2);
+    goto bb1;
   }
 }

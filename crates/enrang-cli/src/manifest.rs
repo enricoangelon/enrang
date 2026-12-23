@@ -52,9 +52,15 @@ pub(crate) fn read(dir: &Path) -> Result<Option<Manifest>, Outcome> {
     };
     let invalid = |text: &str, at: usize| {
         let (line, column) = line_and_column(text, at);
+        let last = text[..at].trim_end().ends_with(',');
+        let help = match text[at..].chars().next() {
+            Some('}' | ']') if last => Some("JSON takes no comma after the last value"),
+            Some('/') => Some("JSON has no comments"),
+            _ => None,
+        };
         complaint(
             &format!("{FILE} is not valid JSON: line {line}, column {column}"),
-            None,
+            help,
             None,
         )
     };
@@ -65,6 +71,8 @@ pub(crate) fn read(dir: &Path) -> Result<Option<Manifest>, Outcome> {
             return Err(invalid(valid, valid.len()));
         }
     };
+    // The mark some editors put first, as in a source file.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let value = parse(text).map_err(|at| invalid(text, at))?;
     let Value::Object(fields) = value else {
         return Err(complaint(

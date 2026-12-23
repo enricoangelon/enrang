@@ -1,0 +1,10 @@
+$ enrang run --vm -A a.en
+[exit 0]
+[stdout]
+[''] Err { error: IoError.NotFound } Err { error: IoError.NotFound }
+['notes.txt/'] Err { error: IoError.Other { code: 20 } } Err { error: IoError.Other { code: 21 } }
+['notes.txt/x'] Err { error: IoError.Other { code: 20 } } Err { error: IoError.Other { code: 20 } }
+['no/'] Err { error: IoError.NotFound } Err { error: IoError.Other { code: 21 } }
+['.'] Err { error: IoError.Other { code: 21 } } Err { error: IoError.Other { code: 21 } }
+['a\0b'] Err { error: IoError.Other { code: 22 } } Err { error: IoError.Other { code: 22 } }
+[stderr]

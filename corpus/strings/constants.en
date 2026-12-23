@@ -1,0 +1,22 @@
+//! stdout: file
+let t: [&string, i64] = [GREETING, 1];
+show(GREETING);
+f(t);
+f([GREETING, 2]);
+let s = "ab".toUpperCase();
+f([&s, 3]);
+g(&s, &s);
+const m: &string | null = GREETING;
+h(m);
+h(&s);
+console.log(same(GREETING).length(), same(&s));
+private function show(s: &string): void { console.log(s, s.length()); }
+private function first(t: &[&string, i64]): &string { return t[0]; }
+private function f(t: [&string, i64]): void { console.log(first(&t), t[1]); }
+private function g(a: &string, b: &string): void { a = cut(a); console.log(a, b); }
+private function cut(s: &string): &string { return s.slice(0, 1); }
+private function h(m: &string | null): void { console.log(m ?? "none"); m = null; console.log(m == null); }
+
+private function same(s: &string): &string { return s; }
+
+private const GREETING: &string = "hello";

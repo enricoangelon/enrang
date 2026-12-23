@@ -1,0 +1,6 @@
+//! stdout: [5, 2, 5]
+let xs = [1, 2];
+const r = &xs[0];
+*r = 5;
+xs.push(*r);
+console.log(xs);

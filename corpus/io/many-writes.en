@@ -1,0 +1,7 @@
+//! stdout: file
+let total = 0;
+for (let i = 0; i < 2000; i++) {
+  if (i % 500 == 0) { console.log("at", i); }
+  total += i;
+}
+console.log(total);

@@ -1,0 +1,12 @@
+//! stdout: file
+let ds = [new D(1), new D(2), new D(3)];
+for (let i = 0; i < ds.length(); i++) {
+  console.log("at", ds[i].id);
+  ds.truncate(0);
+}
+console.log("left", ds.length());
+
+private class D {
+  public constructor(public id: i64) {}
+  public destructor() { console.log("drop", this.id); }
+}

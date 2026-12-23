@@ -2,10 +2,10 @@
 //!
 //! Every claim the README makes about the compiler is checked against the command
 //! line as it is, at `CURRENT_MILESTONE`: what the compiler does today and what it
-//! cannot do yet, that its hello world is what `enrang init` writes and that `enrang
-//! check` accepts it, the milestone it names for running programs, and that its
-//! ownership example fails exactly where its comment says, with the fixes the text
-//! names. Every file and page it links to must exist. The README is the owner's to
+//! cannot do yet, that its hello world is what `enrang init` writes, runs and passes
+//! its test, the milestone it names for native programs, and that its ownership
+//! example fails exactly where its comment says, with the fixes the text names, and
+//! runs without that line. Every file and page it links to must exist. The README is the owner's to
 //! write, so after a bump it can be stale until the owner rewrites it. A claim known
 //! to be stale then is listed in [`KNOWN_STALE`]: its case asserts that the check
 //! fails, and the run says so in its skip notices (`SKIP README.md ...`, which
@@ -228,30 +228,30 @@ pub fn register(h: &mut Harness) {
     });
     claim(
         h,
-        "readme/it says it cannot build or run a program while it cannot",
+        "readme/it says it cannot compile a program while it cannot",
         || {
             let readme = read("README.md");
-            let neither = !works("build") && !works("run");
-            assert_eq!(
-                readme.contains("Enrang can't build or run a program yet."),
-                neither
-            );
+            // The status note and the story each say it.
+            let said = readme
+                .matches("Enrang can't compile a program yet.")
+                .count();
+            assert_eq!(said, if works("build") { 0 } else { 2 });
             assert_eq!(
                 readme.contains("doesn't generate machine code yet"),
                 !works("build")
             );
             assert_eq!(
-                readme.contains("Enrang can't compile a program yet."),
-                !works("build")
+                readme.contains("runs them and their tests in its own VM"),
+                works("run") && works("test")
             );
         },
     );
     claim(
         h,
-        "readme/its hello world is what init writes, and check accepts it",
+        "readme/its hello world is what init writes, runs, and passes its test",
         || {
             let readme = read("README.md");
-            assert!(readme.contains("`enrang init hello` starts a project with this program and its test, and `enrang check` accepts both today."));
+            assert!(readme.contains("`enrang init hello` starts a project with this program and its test. In its folder, `enrang run --vm` prints `Hello, world!` and `enrang test` runs the test."));
             let blocks = ts_blocks(&readme);
             let program = block_after(&readme, &blocks, "## Hello, world");
             let test = block_after(&readme, &blocks, "Tests sit next to the code");
@@ -265,31 +265,40 @@ pub fn register(h: &mut Harness) {
                 formatted(dir.path(), "b.test.en", test),
                 written("main.test.en")
             );
-            let ran = cli_in(dir.path(), &["check", "hello/src/main.en"]);
+            let ran = cli_in(&dir.path().join("hello"), &["run", "--vm"]);
             assert_eq!((ran.code, ran.stderr.as_str()), (0, ""), "{ran:?}");
+            assert_eq!(ran.stdout, "Hello, world!\n");
+            let ran = cli_in(&dir.path().join("hello"), &["test", "--ci"]);
+            assert_eq!((ran.code, ran.stderr.as_str()), (0, ""), "{ran:?}");
+            assert!(
+                ran.stdout.ends_with("Tests  1 passed, 1 total\n"),
+                "{ran:?}"
+            );
             // The blocks as the README writes them, a file and its test part.
             fs::write(dir.path().join("readme.en"), program).expect("a file");
             fs::write(dir.path().join("readme.test.en"), test).expect("a file");
-            let ran = cli_in(dir.path(), &["check", "readme.en"]);
-            assert_eq!((ran.code, ran.stderr.as_str()), (0, ""), "{ran:?}");
+            let ran = cli_in(dir.path(), &["run", "--vm", "readme.en"]);
+            assert_eq!((ran.code, ran.stdout.as_str()), (0, "Hello, world!\n"));
+            let ran = cli_in(dir.path(), &["test", "--ci", "readme.en"]);
+            assert_eq!(ran.code, 0, "{ran:?}");
         },
     );
     claim(
         h,
-        "readme/running programs arrives in the milestone it names",
+        "readme/native programs arrive in the milestone it names",
         || {
             let readme = read("README.md");
-            assert!(readme.contains("arrives with the VM in the [next milestone]"));
-            let run = LATER
+            assert!(readme.contains("Native programs arrive with the [next milestone]"));
+            let build = LATER
                 .iter()
-                .find(|c| c.name == "run")
-                .expect("`run` is a later command");
-            assert_eq!(run.since, being_built(CURRENT_MILESTONE), "{run:?}");
+                .find(|c| c.name == "build")
+                .expect("`build` is a later command");
+            assert_eq!(build.since, being_built(CURRENT_MILESTONE), "{build:?}");
         },
     );
     claim(
         h,
-        "readme/its ownership example fails where its comment says, with the fixes it names",
+        "readme/its ownership example fails where its comment says, with the fixes it names, and runs without it",
         || {
             let readme = read("README.md");
             let blocks = ts_blocks(&readme);
@@ -329,6 +338,15 @@ pub fn register(h: &mut Harness) {
                     "`check` does not suggest `{fix}`: {ran:?}"
                 );
             }
+            let rest = example.lines().enumerate().filter(|(i, _)| i + 1 != line);
+            let rest: String = rest.map(|(_, text)| format!("{text}\n")).collect();
+            fs::write(dir.path().join("ownership.en"), rest).expect("a file");
+            let ran = cli_in(dir.path(), &["run", "--vm", "ownership.en"]);
+            assert_eq!(
+                (ran.code, ran.stdout.as_str()),
+                (0, "Hello, Ada\n"),
+                "{ran:?}"
+            );
         },
     );
     h.case(

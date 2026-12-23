@@ -1,3 +1,4 @@
+//! stdout: woof\nnobody
 const d = new Dog {};
 greet(&d);
 greet(null);

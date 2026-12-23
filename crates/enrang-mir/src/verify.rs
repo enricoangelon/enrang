@@ -6,12 +6,13 @@
 //! come back in point order, each naming the one rule it breaks. A:584's reruns of
 //! phase-2 rules on stored bodies, and EN0316, are M4's read path.
 
+use std::cell::Cell;
 use std::fmt;
 
 use enrang_base::{BitSet, Idx};
 use enrang_hir::{
-    AdtKind, Bound, CastKind, ClassModifier, ConstValue, ConvKind, DefId, DefKind, FieldIdx, IntTy,
-    LangItem, ParamId, Receiver, Tcx, Ty, TyKind, Vis,
+    AdtKind, Bound, CastKind, ClassModifier, ConstValue, ConvKind, DefId, DefKind, FieldIdx, FnRef,
+    IntTy, LangItem, ParamId, Receiver, Tcx, Ty, TyKind, Vis,
 };
 
 use crate::body::{
@@ -20,7 +21,7 @@ use crate::body::{
     ShimKind, Statement, StatementKind, Terminator, TerminatorKind,
 };
 use crate::cfg::Cfg;
-use crate::dataflow::{DataflowAnalysis, GenKill, GenKillAnalysis, solve};
+use crate::dataflow::{DataflowAnalysis, GenKill, GenKillAnalysis, Results, solve};
 use crate::ids::{BlockId, Local, Point};
 use crate::proj::{PlaceTy, places, statement_places, terminator_places, variant_count};
 
@@ -69,6 +70,15 @@ pub enum Rule {
     Cfg,
     /// V18: `PhaseMeta` names real blocks, points and statements.
     Meta,
+    /// V19: `Built` MIR records no borrow modes: every `Ref` has `excl: false`;
+    /// `Mono` MIR holds only id forms (`Inst`, `Static`) and no `Drop`/`LiteralAddr`.
+    MonoForms,
+    /// V20: after mono, no object behind a reference to a smaller object type
+    /// (C20): one word says nothing of where its fields are.
+    ObjectViews,
+    /// V21: in no local's type does an array, an object or a type argument hold a
+    /// reference (R1): nothing would follow its loans there.
+    RefPlaces,
 }
 
 /// One broken rule, where, and why.
@@ -90,10 +100,18 @@ impl fmt::Display for VerifyError {
 
 /// Checks `b` against every rule (plan b.7).
 pub fn verify(tcx: &Tcx, b: &Body) -> Result<(), Vec<VerifyError>> {
+    verify_as(tcx, b, false)
+}
+
+/// [`verify`], and when `strict`, for code that no front end typed, a type it can't
+/// work out is an error too.
+pub(crate) fn verify_as(tcx: &Tcx, b: &Body, strict: bool) -> Result<(), Vec<VerifyError>> {
     let mut v = Verifier {
         tcx,
         b,
+        strict,
         errors: Vec::new(),
+        view: Cell::new(None),
     };
     v.cfg();
     v.locals();
@@ -104,6 +122,7 @@ pub fn verify(tcx: &Tcx, b: &Body) -> Result<(), Vec<VerifyError>> {
         v.set_tables();
         v.forof_heads();
         v.field_inits();
+        v.mono_forms();
     }
     if v.errors.is_empty() {
         return Ok(());
@@ -127,7 +146,9 @@ pub fn callee_types(
     let v = Verifier {
         tcx,
         b,
+        strict: false,
         errors: Vec::new(),
+        view: Cell::new(None),
     };
     let (mut params, ret) = v.callee_sig(callee, args);
     if let (Some(params), Callee::Fn(f) | Callee::Virtual { method: f, .. }) = (&mut params, callee)
@@ -141,10 +162,32 @@ pub fn callee_types(
     (params, ret)
 }
 
+/// What `Self` stands for where `f`, an interface's member, is called with `args`: the
+/// type argument after its parameters', or the type of the value it is called on, or of
+/// what that points to.
+pub fn callee_self(tcx: &Tcx, b: &Body, f: FnRef, args: &[Operand]) -> Option<Ty> {
+    iface_self(tcx, f.def)?;
+    let targs = tcx.list(f.args);
+    if targs.len() > tcx.all_params(tcx.sig_opt(f.def)?.generics).len() {
+        return targs.last().copied();
+    }
+    let recv = match args.first()? {
+        Operand::Copy(p) | Operand::Move(p) => b.place_ty(tcx, *p)?.ty,
+        Operand::Const(c) => c.ty,
+    };
+    Some(match tcx.kind(recv) {
+        TyKind::Ref(t) | TyKind::Boxed(t) => t,
+        _ => recv,
+    })
+}
+
 struct Verifier<'a> {
     tcx: &'a Tcx,
     b: &'a Body,
+    strict: bool,
     errors: Vec<VerifyError>,
+    /// The last value accepted as a smaller object type than its own.
+    view: Cell<Option<(Ty, Ty)>>,
 }
 
 /// Whether `st` is one of the three guards a run holds.
@@ -166,17 +209,28 @@ impl<'a> Verifier<'a> {
         });
     }
 
+    fn object_view(&mut self, at: Point) {
+        if let Some((from, to)) = self.view.take()
+            && self.b.phase == MirPhase::Mono
+        {
+            let (from, to) = (self.ty_str(from), self.ty_str(to));
+            let text = format!("a reference to a `{from}` as a `&{to}`");
+            self.error(Rule::ObjectViews, Some(at), text);
+        }
+    }
+
     fn ty_str(&self, t: Ty) -> String {
         self.tcx.ty_string(t)
     }
 
     /// Whether a value of `from` may stand where `to` is declared.
     fn fits(&self, from: Ty, to: Ty) -> bool {
+        let unknown = self.tcx.kind(from) == TyKind::Never
+            || self.tcx.references_error(from)
+            || self.tcx.references_error(to);
         from == to
             || self.tcx.same_ignoring_rows(from, to)
-            || self.tcx.kind(from) == TyKind::Never
-            || self.tcx.references_error(from)
-            || self.tcx.references_error(to)
+            || (unknown && !self.strict)
             || self.bounded(from, to)
             || self.safe_to_unsafe(from, to)
     }
@@ -239,8 +293,14 @@ impl<'a> Verifier<'a> {
         let tcx = self.tcx;
         match (tcx.kind(from), tcx.kind(to)) {
             (TyKind::Ref(x), TyKind::Ref(y)) => self.bounded(x, y),
-            (_, TyKind::Param(p)) => !self.in_scope(p),
-            (_, TyKind::Object(s)) if from != to => self.has_shape(from, s),
+            (_, TyKind::Param(p)) => !self.strict && !self.in_scope(p),
+            (_, TyKind::Object(s)) if from != to => {
+                let fits = self.has_shape(from, s);
+                if fits {
+                    self.view.set(Some((from, to)));
+                }
+                fits
+            }
             (_, TyKind::Adt(i, _)) if tcx.adt(i).is_interface() => {
                 self.convert_ok(ConvKind::BoxToInterface, tcx.mk_box(from), tcx.mk_box(to))
             }
@@ -261,13 +321,13 @@ impl<'a> Verifier<'a> {
 
     /// Whether `p` is a type parameter of the body's owner (its class's included).
     fn in_scope(&self, p: ParamId) -> bool {
-        let def = match self.b.owner {
-            BodyOwner::Fn(d) | BodyOwner::Test(d) => Some(d),
-            BodyOwner::Arrow(enrang_hir::BodyOwner::Fn(d), _) => Some(d),
-            _ => None,
+        let tcx = self.tcx;
+        let Some(def) = self.b.owner.def(tcx) else {
+            return false;
         };
-        def.and_then(|d| self.tcx.sig_opt(d))
-            .is_some_and(|s| self.tcx.all_params(s.generics).contains(&p))
+        let of_class = || tcx.adt_of(def).map(|a| tcx.adt(a).generics);
+        let generics = tcx.sig_opt(def).map(|s| s.generics).or_else(of_class);
+        generics.is_some_and(|g| tcx.all_params(g).contains(&p))
     }
 
     /// A float, or a type an earlier error left unknown.
@@ -311,25 +371,77 @@ impl<'a> Verifier<'a> {
         format!("`{}` is shifted by `{}`", self.ty_str(a), self.ty_str(c))
     }
 
-    /// V02 on a form's arguments (D19): the text forms take one `&string`
-    /// (`FailureMove` one `string`); the others but `IntoFailure` and `Expect`
-    /// take shared borrows and `&string` constants, so only references.
+    /// V02 on a form's arguments (D19): what it is about first, a `Formatter`, a
+    /// `bool` or a text, then shared borrows and `&string` constants, any number of
+    /// them where it prints them.
     fn form_args(&self, fc: FormCall, args: &[Operand]) -> Option<String> {
         let tcx = self.tcx;
         let text = tcx.common().str;
+        let shown = tcx.mk_ref(text);
         let tys: Vec<Ty> = args.iter().filter_map(|a| self.operand_ty(a)).collect();
-        let one = |want: Ty| match tys.as_slice() {
-            [t] if self.fits(*t, want) => None,
-            _ => Some(format!("needs one `{}`", self.ty_str(want))),
+        // The types it takes first, and whether others may follow.
+        let (first, more) = match fc {
+            FormCall::Log | FormCall::Error | FormCall::Panic | FormCall::Template => {
+                (vec![], true)
+            }
+            FormCall::WriteTo => match tcx.lang_adt(LangItem::Formatter) {
+                Some(f) => (vec![tcx.mk_ref(tcx.mk_adt(f, &[]))], true),
+                None => (vec![], true),
+            },
+            FormCall::Assert => (vec![tcx.mk_ref(tcx.common().bool)], true),
+            FormCall::Concat | FormCall::Append => (vec![shown, shown], false),
+            FormCall::FailureText | FormCall::FailureCopy => (vec![shown], false),
+            FormCall::FailureMove => (vec![text], false),
+            FormCall::Unreachable => (vec![], false),
+            FormCall::ToString | FormCall::IntoFailure => {
+                let fits = |t: Ty| match tcx.kind(t) {
+                    TyKind::Ref(_) => fc == FormCall::ToString,
+                    TyKind::Adt(..) | TyKind::Param(_) => fc == FormCall::IntoFailure,
+                    k => k == TyKind::Error,
+                };
+                return match tys[..] {
+                    [t] if fits(t) => None,
+                    [t] => Some(format!("does not take a `{}`", self.ty_str(t))),
+                    _ => Some("needs one argument".to_owned()),
+                };
+            }
+            FormCall::Expect { .. } => return None,
         };
-        match fc {
-            FormCall::FailureText | FormCall::FailureCopy => one(tcx.mk_ref(text)),
-            FormCall::FailureMove => one(text),
-            FormCall::IntoFailure | FormCall::Expect { .. } => None,
-            _ => tys
+        let short = tys.len() < first.len() || (!more && tys.len() > first.len());
+        if short || (first.iter().zip(&tys)).any(|(&w, &t)| !self.fits(t, w)) {
+            let want: Vec<String> = first
                 .iter()
-                .find(|t| !matches!(tcx.kind(**t), TyKind::Ref(_) | TyKind::Error))
-                .map(|t| format!("takes `{}`, no reference", self.ty_str(*t))),
+                .map(|&t| format!("`{}`", self.ty_str(t)))
+                .collect();
+            return Some(match want.is_empty() {
+                true => "takes no argument".to_owned(),
+                false => format!("needs {}", want.join(" and ")),
+            });
+        }
+        let is_ref = |t: &&Ty| matches!(tcx.kind(**t), TyKind::Ref(_) | TyKind::Error);
+        (tys.iter().skip(first.len()).find(|t| !is_ref(t)))
+            .map(|t| format!("takes `{}`, no reference", self.ty_str(*t)))
+    }
+
+    /// The type of the value a form gives.
+    fn form_ret(&self, fc: FormCall) -> Option<Ty> {
+        let c = self.tcx.common();
+        match fc {
+            FormCall::Log
+            | FormCall::Error
+            | FormCall::WriteTo
+            | FormCall::Assert
+            | FormCall::Append
+            | FormCall::Expect { .. } => Some(c.void),
+            FormCall::Panic | FormCall::Unreachable => Some(c.never),
+            FormCall::Template | FormCall::ToString | FormCall::Concat => Some(c.str),
+            FormCall::FailureText
+            | FormCall::FailureMove
+            | FormCall::FailureCopy
+            | FormCall::IntoFailure => {
+                let failure = self.tcx.lang_adt(LangItem::Failure);
+                failure.map(|a| self.tcx.mk_adt(a, &[]))
+            }
         }
     }
 
@@ -341,22 +453,6 @@ impl<'a> Verifier<'a> {
         match op {
             Operand::Copy(p) | Operand::Move(p) => self.place_ty(*p),
             Operand::Const(c) => Some(c.ty),
-        }
-    }
-
-    /// The module of the body's owner.
-    fn module(&self) -> Option<enrang_hir::ModuleId> {
-        let of = |o: enrang_hir::BodyOwner| match o {
-            enrang_hir::BodyOwner::Fn(d)
-            | enrang_hir::BodyOwner::Const(d)
-            | enrang_hir::BodyOwner::Test(d) => self.tcx.def(d).module,
-            enrang_hir::BodyOwner::Statements(m) => m,
-        };
-        match self.b.owner {
-            BodyOwner::Fn(d) | BodyOwner::Test(d) => Some(self.tcx.def(d).module),
-            BodyOwner::Statements(m) => Some(m),
-            BodyOwner::Arrow(o, _) => Some(of(o)),
-            BodyOwner::Shim(_) => None,
         }
     }
 
@@ -391,7 +487,9 @@ impl<'a> Verifier<'a> {
                         .callee_sig(callee, args)
                         .1
                         .is_some_and(|t| self.tcx.kind(t) == TyKind::Never);
-                    if next.is_none() && !never && callee.form().is_none() {
+                    // Mono's callee is an id, whose signature the program holds.
+                    let known = !matches!(callee, Callee::Inst(_));
+                    if next.is_none() && !never && known {
                         self.error(
                             Rule::Cfg,
                             at,
@@ -401,6 +499,19 @@ impl<'a> Verifier<'a> {
                 }
                 _ => {}
             }
+        }
+    }
+
+    /// Whether an array, an object or a type argument in `t` holds a reference.
+    fn misplaced_ref(&self, t: Ty) -> bool {
+        let tcx = self.tcx;
+        match tcx.kind(t) {
+            TyKind::Array(e) | TyKind::Fixed(e, _) | TyKind::Slice(e) => !tcx.is_value_type(e),
+            TyKind::Boxed(_) | TyKind::Object(_) => !tcx.is_value_type(t),
+            TyKind::Adt(_, args) => !tcx.list(args).iter().all(|&a| tcx.is_value_type(a)),
+            TyKind::Ref(e) | TyKind::Raw(e) | TyKind::Nullable(e) => self.misplaced_ref(e),
+            TyKind::Tuple(parts) => tcx.list(parts).iter().any(|&p| self.misplaced_ref(p)),
+            _ => false,
         }
     }
 
@@ -426,6 +537,10 @@ impl<'a> Verifier<'a> {
             }
         }
         for (l, decl) in b.locals.iter_enumerated() {
+            if self.misplaced_ref(decl.ty) {
+                let text = format!("{l} can't be a `{}`", self.ty_str(decl.ty));
+                self.error(Rule::RefPlaces, None, text);
+            }
             let arg = (1..=b.arg_count).contains(&l.0);
             let env = matches!(b.owner, BodyOwner::Arrow(..)) && l == Local(1);
             let ok = match decl.kind {
@@ -613,7 +728,7 @@ impl<'a> Verifier<'a> {
         if !self.errors.is_empty() {
             return;
         }
-        let in_vm = self.module().is_some_and(|m| {
+        let in_vm = self.b.owner.module(self.tcx).is_some_and(|m| {
             let path = self.tcx.module(m).path;
             path.as_str() == "os/vm" || path.as_str().starts_with("os/vm/")
         });
@@ -631,6 +746,7 @@ impl<'a> Verifier<'a> {
                     }
                 }
                 self.statement(st, at, in_vm);
+                self.object_view(at);
                 self.guards(id, i, st);
             }
             let at = b.terminator_point(id);
@@ -639,8 +755,12 @@ impl<'a> Verifier<'a> {
                 args.iter().for_each(|o| self.carrying_operand(o, at));
             }
             self.terminator(&block.term, at);
+            self.object_view(at);
             self.class_guards(id, None);
-            self.runs(id);
+            // Mono folds the runs of checks it can decide.
+            if self.b.phase != MirPhase::Mono {
+                self.runs(id);
+            }
         }
         self.move_this();
     }
@@ -742,9 +862,10 @@ impl<'a> Verifier<'a> {
     /// carries loans is a whole local or a constant, since phase 3 reads such an
     /// operand's sets from its local; a reference read out of a field or part, or
     /// a borrowing value moved out of one, goes through a `Use` into a temporary
-    /// first (A:935).
+    /// first (A:935). After mono there are no sets to read.
     fn carrying_operand(&mut self, op: &Operand, at: Point) {
-        if let Some(p) = op.place()
+        if self.b.phase != MirPhase::Mono
+            && let Some(p) = op.place()
             && !p.is_local()
             && let Some(t) = self.place_ty(p)
             && !self.tcx.is_value_type(t)
@@ -846,7 +967,11 @@ impl<'a> Verifier<'a> {
                     CastKind::IntToFloat => int(sk) && float(tk),
                     CastKind::FloatToFloat => float(sk) && float(tk),
                     CastKind::FloatToInt => float(sk) && int(tk),
-                    CastKind::EnumToInt => matches!(sk, TyKind::Adt(..)) && int(tk),
+                    CastKind::EnumToInt => {
+                        matches!(sk, TyKind::Adt(a, _)
+                            if tcx.adt(a).as_enum().is_some_and(|e| e.is_payload_free()))
+                            && int(tk)
+                    }
                     CastKind::BoolToInt => sk == TyKind::Bool && int(tk),
                     CastKind::UsizeToRaw => usize_(sk) && raw(tk),
                     CastKind::RawToUsize => raw(sk) && usize_(tk),
@@ -968,6 +1093,7 @@ impl<'a> Verifier<'a> {
             _ => None,
         };
         match k {
+            ConvKind::StringForm => self.b.phase == MirPhase::Mono && from == to,
             ConvKind::FixedToSlice | ConvKind::ArrayToSlice => {
                 let (TyKind::Ref(a), TyKind::Ref(s)) = (f, t) else {
                     return false;
@@ -1018,10 +1144,17 @@ impl<'a> Verifier<'a> {
                 let Some(iface) = tcx.adt(iadt).as_interface() else {
                     return false;
                 };
-                if matches!(tcx.kind(c), TyKind::Param(_)) {
+                if matches!(tcx.kind(c), TyKind::Param(_)) || self.b.phase == MirPhase::Mono {
                     return true;
                 }
-                let Some(module) = self.module() else {
+                // Met by the compiler's own code where the type writes none (S:638).
+                if matches!(
+                    tcx.lang_item_of(tcx.adt(iadt).def),
+                    Some(LangItem::Clone | LangItem::Display | LangItem::Eq)
+                ) {
+                    return true;
+                }
+                let Some(module) = self.b.owner.module(self.tcx) else {
                     return true;
                 };
                 iface.methods.iter().all(|&m| {
@@ -1054,9 +1187,12 @@ impl<'a> Verifier<'a> {
                 };
                 let (mut params, mut targs) =
                     (tcx.all_params(sig.generics), tcx.list(f.args).to_vec());
-                // Another count is the terminator's arity error, or an interface
-                // member's `Self` after its parameters' arguments (sema's
-                // `Target`), which is not checked here.
+                // An interface member's `Self` may follow its parameters' arguments
+                // (sema's `Target`), and is the receiver's own type otherwise.
+                if targs.len() > params.len() {
+                    params.extend(iface_self(tcx, f.def));
+                }
+                // Another count is the terminator's arity error.
                 if params.len() != targs.len() {
                     return (None, None);
                 }
@@ -1066,13 +1202,24 @@ impl<'a> Verifier<'a> {
                     let mut recv_ty = tcx.mk_ref(this);
                     if let TyKind::Param(p) = tcx.kind(this)
                         && let Some(recv) = args.first().and_then(|a| self.operand_ty(a))
-                        && let TyKind::Ref(x) | TyKind::Boxed(x) = tcx.kind(recv)
                     {
-                        params.push(p);
-                        targs.push(x);
-                        // A `Box<I>` is a two-word `&I` (A:1541), a table V16 reads.
-                        if matches!(tcx.kind(recv), TyKind::Boxed(_)) {
-                            recv_ty = tcx.mk_box(this);
+                        let of = match tcx.kind(recv) {
+                            TyKind::Ref(x) => Some(x),
+                            // A `Box<I>` is a two-word `&I` (A:1541), a table V16 reads.
+                            TyKind::Boxed(x) => {
+                                recv_ty = tcx.mk_box(this);
+                                Some(x)
+                            }
+                            // A `move` member of a type parameter's own value.
+                            _ if sig.receiver == Some(enrang_hir::Receiver::Move) => {
+                                recv_ty = this;
+                                Some(recv)
+                            }
+                            _ => None,
+                        };
+                        if let Some(of) = of.filter(|_| !params.contains(&p)) {
+                            params.push(p);
+                            targs.push(of);
                         }
                     }
                     tys.push(recv_ty);
@@ -1090,7 +1237,8 @@ impl<'a> Verifier<'a> {
             Callee::NamedFill { .. } | Callee::ImplicitCtor { .. } => {
                 (None, Some(tcx.common().void))
             }
-            Callee::Form(_) | Callee::FormParts { .. } => (None, None),
+            Callee::Form(f) | Callee::FormParts { form: f, .. } => (None, self.form_ret(*f)),
+            Callee::Inst(_) => (None, None),
         }
     }
 
@@ -1273,10 +1421,10 @@ impl<'a> Verifier<'a> {
                 let static_ = tcx
                     .sig_opt(method)
                     .is_some_and(|s| s.receiver == Some(Receiver::Static));
-                c.modifier != ClassModifier::Final
-                    && data.vis != Vis::Private
-                    && !static_
-                    && tcx.once_per_type(method).is_none()
+                // The library's functions that every object answers belong to no class.
+                let glue = (tcx.lang_item_of(method)).is_some_and(LangItem::is_per_object);
+                let own = data.vis != Vis::Private && tcx.once_per_type(method).is_none();
+                c.modifier != ClassModifier::Final && !static_ && (glue || own)
             }
             AdtKind::Enum(_) => false,
         }
@@ -1569,18 +1717,6 @@ impl<'a> Verifier<'a> {
         })
     }
 
-    /// Whether an object of type `t` may be of a subclass: a class that can be
-    /// extended, or a type parameter.
-    fn extensible(&self, t: Ty) -> bool {
-        match self.tcx.kind(t) {
-            TyKind::Param(_) => true,
-            TyKind::Adt(adt, _) => {
-                (self.tcx.adt(adt).as_class()).is_some_and(|c| c.modifier != ClassModifier::Final)
-            }
-            _ => false,
-        }
-    }
-
     /// The object `local` with `projs` reaches, and what holds it, when its last
     /// step dereferences a reference or a box and its type may be of a subclass.
     fn object(&self, local: Local, projs: &[Proj]) -> Option<(ClassHolder, Local, Vec<Proj>)> {
@@ -1596,7 +1732,9 @@ impl<'a> Verifier<'a> {
             TyKind::Boxed(t) => (ClassHolder::Box, t),
             _ => return None,
         };
-        self.extensible(t).then(|| (via, local, projs.to_vec()))
+        self.tcx
+            .may_be_subclass(t)
+            .then(|| (via, local, projs.to_vec()))
     }
 
     /// V14 for statement `i` of `block`, or its terminator when `None`: the
@@ -1750,7 +1888,10 @@ impl<'a> Verifier<'a> {
             return;
         };
         let moves = tcx.sig_opt(d).and_then(|s| s.receiver) == Some(Receiver::Move);
-        if b.phase != MirPhase::Built || !moves || !self.extensible(crate::decls::self_ty(tcx, d)) {
+        if b.phase != MirPhase::Built
+            || !moves
+            || !self.tcx.may_be_subclass(crate::decls::self_ty(tcx, d))
+        {
             return;
         }
         let ok = matches!(
@@ -1794,23 +1935,20 @@ impl<'a> Verifier<'a> {
             BodyOwner::Fn(d) if tcx.def(d).kind == DefKind::Ctor => {
                 tcx.def(d).parent.and_then(|p| tcx.adt_of(p))
             }
+            BodyOwner::Shim(ShimKind::ImplicitCtor { class }) => match tcx.kind(class) {
+                TyKind::Adt(adt, _) => Some(adt),
+                _ => None,
+            },
             _ => None,
         };
-        let class_def = class.and_then(|a| tcx.adt(a).as_class().cloned());
-        let extensible = class_def
-            .as_ref()
-            .is_some_and(|c| c.modifier != ClassModifier::Final);
-        if !inits.is_empty() && !extensible {
+        let Some(c) = class.and_then(|a| tcx.adt(a).as_class().cloned()) else {
             for (at, _) in &inits {
                 self.error(
                     Rule::FieldInit,
                     Some(*at),
-                    "a field initialiser outside a constructor of a class that can be extended",
+                    "a field initialiser outside a constructor",
                 );
             }
-            return;
-        }
-        let Some(c) = class_def else {
             return;
         };
         let cfg = Cfg::new(b);
@@ -1863,13 +2001,7 @@ impl<'a> Verifier<'a> {
             TyKind::Adt(a, _) => Some(a),
             _ => None,
         });
-        let results = solve(
-            b,
-            Inits {
-                body: b,
-                fields: c.fields.len(),
-            },
-        );
+        let results = initialised(b, c.fields.len());
         for (id, block) in b.blocks.iter_enumerated() {
             let TerminatorKind::Call { callee, .. } = &block.term.kind else {
                 continue;
@@ -1900,9 +2032,33 @@ impl<'a> Verifier<'a> {
     }
 }
 
+/// V19: `Built` MIR records no borrow modes; `Mono` MIR holds only id forms.
+impl Verifier<'_> {
+    fn mono_forms(&mut self) {
+        if self.b.phase != MirPhase::Built {
+            return;
+        }
+        for (bb, block) in self.b.blocks.iter_enumerated() {
+            for (idx, st) in block.stmts.iter().enumerate() {
+                if let StatementKind::Assign { value, .. } = &st.kind {
+                    if let Rvalue::Ref { excl, .. } = value {
+                        if *excl {
+                            self.error(
+                                Rule::MonoForms,
+                                Some(Point::new(bb, idx)),
+                                "`Built` MIR records no borrow modes: a `Ref` is `excl`",
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// The built-in type a `@lang` class stands for (`Tcx::lang_class_of`'s inverse),
 /// or `t`.
-fn builtin(tcx: &Tcx, t: Ty) -> Ty {
+pub(crate) fn builtin(tcx: &Tcx, t: Ty) -> Ty {
     let TyKind::Adt(adt, args) = tcx.kind(t) else {
         return t;
     };
@@ -1918,7 +2074,7 @@ fn builtin(tcx: &Tcx, t: Ty) -> Ty {
 
 /// The operands a statement or a terminator reads, a call's table or `fn`
 /// value last.
-pub(crate) fn operands<'b>(
+pub fn operands<'b>(
     st: Option<&'b StatementKind>,
     term: Option<&'b TerminatorKind>,
 ) -> impl Iterator<Item = &'b Operand> {
@@ -2026,9 +2182,13 @@ impl GenKillAnalysis for Written {
 /// The overridden fields given a `FieldInit` on every path so far (V11). The
 /// `otherwise` arm of a `Switch` on `overridden(f)`, where a class below sets `f`,
 /// counts as setting it.
-struct Inits<'b> {
+pub(crate) struct Inits<'b> {
     body: &'b Body,
     fields: usize,
+}
+
+pub(crate) fn initialised(body: &Body, fields: usize) -> Results<Inits<'_>> {
+    solve(body, Inits { body, fields })
 }
 
 impl DataflowAnalysis for Inits<'_> {

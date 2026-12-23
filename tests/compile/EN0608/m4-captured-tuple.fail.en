@@ -1,0 +1,18 @@
+const xs: i64[] = [1, 2];
+let t: [&i64[], i64] = [&xs, 1];
+let f = () => { t[0].push(3); }; //~ EN0608 "cannot mutate immutable data"
+f();
+let g = () => { const r = t[0]; r.push(4); }; //~ EN0608 "cannot mutate immutable data"
+g();
+let h = () => { poke(&t); }; //~ EN0608 "cannot mutate immutable data"
+h();
+poke(&t); //~ EN0608 "`poke` can change `t`, but `xs` is `const`"
+const r = same(&t); //~ EN0608 "`same` hands out a writable reference, but `xs` is `const`"
+let k = () => { r[0].push(6); };
+k();
+let u: [[&i64[], i64], i64] = [[&xs, 1], 2];
+poke(&u[0]); //~ EN0608 "`poke` can change `t`, but `xs` is `const`"
+console.log(xs);
+
+private function same(t: &[&i64[], i64]): &[&i64[], i64] { return t; }
+private function poke(t: &[&i64[], i64]): void { t[0].push(5); }

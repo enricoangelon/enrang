@@ -1,3 +1,4 @@
+//! stdout: abc\nabc
 let text: string = "abc";
 let other: string = "zz";
 let a = new Lexer(&text);

@@ -1,0 +1,2 @@
+enrang test --ci => 1
+enrang test --ci --error-format=json --reporter=json => 1

@@ -1,3 +1,4 @@
+//! stdout: 97\ndef
 let text: string = "abc";
 const t = new Tagged(&text, "first".toString());
 console.log(t.code());

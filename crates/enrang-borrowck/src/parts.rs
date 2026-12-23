@@ -16,9 +16,10 @@ use enrang_mir::{
     AggregateKind, Body, Local, LocalKind, Operand, Point, Rvalue, StatementKind, TerminatorKind,
 };
 
+use crate::access::loans_overlap;
 use crate::cx::BodyCx;
 use crate::held::{HeldResults, KeyBits, Set};
-use crate::loans::{LoanKey, Step, Turn};
+use crate::loans::{LoanKey, Step};
 use crate::slots::SlotId;
 
 pub fn result_perm(tcx: &Tcx, ret: Ty) -> ResultPerm {
@@ -98,14 +99,8 @@ fn conflict(cx: &BodyCx, a: &[Cl], b: &[Cl]) -> bool {
             {
                 return !(holds_bind(a, l) && holds_bind(b, l));
             }
-            if let (LoanKey::Site(x, s), LoanKey::Site(y, t)) = (ka, kb)
-                && x == y
-                && *s != *t
-            {
-                return !matches!(
-                    (s, t),
-                    (Turn::This, Turn::EarlierThisRun) | (Turn::EarlierThisRun, Turn::This)
-                );
+            if let (LoanKey::Site(x, s), LoanKey::Site(y, t)) = (ka, kb) {
+                return loans_overlap(cx, (*x, *s), (*y, *t));
             }
             let ((ra, sa), (rb, sb)) = (pa, pb);
             ra == rb && (sa.starts_with(sb) || sb.starts_with(sa))

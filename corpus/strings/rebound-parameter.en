@@ -1,0 +1,27 @@
+//! stdout: file
+let v = "some text".toUpperCase();
+f(&v);
+g(&v);
+h(&v);
+let t: [&string, i64[]] = [&v, [1, 2]];
+k(t);
+m(&v);
+m(null);
+loop(&v);
+console.log(v);
+private function f(let p: &string): void { p = p.slice(0, 1); console.log(p); }
+private function g(p: &string): void { let q = p; q = q.slice(0, 2); console.log(q); }
+private function h(let p: &string): void { p = &p; *p += "!"; console.log(p); }
+private function k(let t: [&string, i64[]]): void {
+  *t[0] += "?";
+  t[0] = t[0].slice(1, 3);
+  console.log(t[0], t[1]);
+}
+private function m(let p: &string | null): void {
+  if (p != null) { p = p.slice(2, 4); }
+  console.log(p);
+}
+private function loop(let p: &string): void {
+  *p += ".";
+  while (p.length() > 6) { p = p.slice(1); console.log(p); }
+}

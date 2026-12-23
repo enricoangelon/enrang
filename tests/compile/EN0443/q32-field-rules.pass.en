@@ -1,3 +1,4 @@
+//! stdout: meow\nwoof
 const quiet = new SecretDog {};
 const m = new Dog("meow");
 console.log(m.sound);

@@ -1,8 +1,8 @@
-// SPEC 8.2, `T | null`: `core/option`. Signatures with explicit marks; bodies arrive at M4 (ARCHITECTURE 10).
+// SPEC 8.2, `T | null`: `core/option`.
 // `T` ranges over value types, so on a nullable reference these are EN0703.
 extend<T> T | null {
-  public let take(): T | null;
-  public isNull(): bool;
-  public move orElse(d: () => T): T;
-  public clone(): T | null where T extends Clone;
+  public let take(): T | null { return mem.replace(this, null); }
+  @mustUse public isNull(): bool { return *this == null; }
+  public move orElse(d: () => T): T { return *this ?? d(); }
+  @mustUse public clone(): T | null where T extends Clone { return this?.clone(); }
 }

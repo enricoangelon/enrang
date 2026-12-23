@@ -1,3 +1,4 @@
+//! stdout: Grace
 let ps: Picker[] = [new Picker()];
 const x = "Ada";
 const y = "Grace";

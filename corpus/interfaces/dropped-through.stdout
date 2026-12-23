@@ -1,0 +1,6 @@
+['small 1', 'large']
+drop large t
+drop small 1
+drop small 2
+end
+drop small 3

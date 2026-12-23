@@ -1269,7 +1269,24 @@ impl Gen {
     fn block(&mut self) -> Block {
         let len = self.len(4);
         let stmts = (0..len).map(|_| self.stmt()).collect();
-        Block { stmts, span: SPAN }
+        Block {
+            stmts,
+            braces: true,
+            span: SPAN,
+        }
+    }
+
+    /// The body of an `if` or an `else`: a block, or a `return` with no braces.
+    fn if_body(&mut self) -> Block {
+        if self.chance(70) {
+            return self.block();
+        }
+        let value = self.chance(70).then(|| self.expr(17));
+        Block {
+            stmts: vec![mk_stmt(StmtKind::Return(value))],
+            braces: false,
+            span: SPAN,
+        }
     }
 
     /// A label for `break` or `continue`: one of an enclosing loop's, or none.
@@ -1411,10 +1428,10 @@ impl Gen {
 
     fn if_stmt(&mut self) -> IfStmt {
         let cond = self.expr(17);
-        let then_block = self.block();
+        let then_block = self.if_body();
         let else_branch = match self.draw(4) {
             0 | 1 => None,
-            2 => Some(ElseBranch::Block(self.block())),
+            2 => Some(ElseBranch::Block(self.if_body())),
             _ => Some(ElseBranch::If(Box::new(self.nest(|g| g.if_stmt())))),
         };
         IfStmt {
@@ -2435,7 +2452,7 @@ fn raw_bytes_check(name: &str, bytes: &[u8]) -> Result<(), String> {
         tree = Some(parse_file(
             &file,
             &mut NodeIdGen::new(),
-            ParseMode::Test,
+            ParseMode::Check,
             &mut dcx,
         ));
     };

@@ -1,0 +1,37 @@
+$ enrang test --ci toBeTrue.test.en
+[exit 1]
+[stdout]
+FAIL toBeTrue.test.en
+  toBeTrue  FAILED
+  not  FAILED
+
+fail[T0001]: `toBeTrue` does not hold
+ --> toBeTrue.test.en:1:33
+  |
+1 | test("toBeTrue", () => { expect(1 > 2).toBeTrue(); });
+  |                                 ^^^^^ actual
+  |
+  = note: expected: true
+  = note: actual: false
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test toBeTrue.test.en -t "toBeTrue"
+  = explain: run `enrang explain T0001`
+
+fail[T0001]: `not.toBeTrue` does not hold
+ --> toBeTrue.test.en:3:28
+  |
+3 | test("not", () => { expect(2 > 1).not.toBeTrue(); });
+  |                            ^^^^^ actual
+  |
+  = note: expected: not true
+  = note: actual: true
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test toBeTrue.test.en -t "not"
+  = explain: run `enrang explain T0001`
+
+Tests  2 failed, 0 passed, 2 total
+[stderr]

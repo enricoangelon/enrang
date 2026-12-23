@@ -1,4 +1,5 @@
 //! row: `h1`-`h8`, hold slots: loans on the sour
+//! stdout: []
 let q: i64[] = [1, 2];
 outer: for (const a of &q) {
   for (const b of &q) {

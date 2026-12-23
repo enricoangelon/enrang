@@ -1,3 +1,4 @@
+//! stdout: false\n...
 let units: Silent[] = [];
 units.push(new Silent {});
 const r: &Speaker | null = &units[0];

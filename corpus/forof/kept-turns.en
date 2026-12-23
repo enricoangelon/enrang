@@ -1,0 +1,27 @@
+//! stdout: [9, 9, 3]\n[1, 9, 3, 7]
+//! row: let prev: &i64 | null = null; for (const x of &xs)
+let xs: i64[] = [1, 2, 3];
+let prev: &i64 | null = null;
+for (const x of &xs) {
+  if (prev != null) {
+    *prev = 9;
+  }
+  prev = x;
+}
+console.log(xs);
+
+let q: i64[] = [1, 5, 3, 7];
+let keep: &i64 | null = null;
+for (const x of &q) {
+  if (*x > 4 && keep == null) {
+    keep = x;
+  }
+}
+use(keep);
+console.log(q);
+
+private function use(x: &i64 | null): void {
+  if (x != null) {
+    *x = 9;
+  }
+}

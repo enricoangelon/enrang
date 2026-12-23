@@ -1,0 +1,8 @@
+console.log(Signal.Stop.next() == Signal.Go);
+private enum Signal {
+  Stop,
+  Go,
+  public next(): Signal { //~ EN0100 "expected `;` between an enum's cases and its methods"
+    return this == Signal.Stop ? Signal.Go : Signal.Stop;
+  }
+}

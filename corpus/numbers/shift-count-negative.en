@@ -1,0 +1,6 @@
+//! stdout: 1
+//! panic: "shift count -1 out of range for 64 bits" at 6:13
+const x: i64 = 8;
+const n: i32 = -1;
+console.log(x >> 3);
+console.log(x >> n);

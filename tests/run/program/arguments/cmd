@@ -1,0 +1,3 @@
+enrang run --vm a.en => 0
+enrang run --vm a.en -- one 'two words' --vm => 0
+enrang run --vm a.en one => 2

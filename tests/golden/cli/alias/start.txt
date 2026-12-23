@@ -3,7 +3,7 @@ $ enrang start
 [stdout]
 [stderr]
 error[EN1302]: `start` is not an `enrang` command
-help: the command for this is `enrang run`, which arrives with milestone M4
+help: the command for this is `enrang run`
   = explain: run `enrang explain EN1302`
 
 error: aborting due to 1 previous error

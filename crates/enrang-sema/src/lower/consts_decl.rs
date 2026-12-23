@@ -15,7 +15,7 @@
 use std::collections::BTreeSet;
 
 use enrang_diag::{Code, Diagnostic, Help};
-use enrang_hir::{AdtId, AdtKind, ClassModifier, DefId, Tcx, Ty, TyKind, Vis};
+use enrang_hir::{AdtId, AdtKind, ClassModifier, DefId, Tcx, Ty, TyKind};
 
 use crate::cx::Sema;
 use crate::lower::types::lower_ty;
@@ -99,10 +99,7 @@ fn check_static(sema: &mut Sema, def: DefId, u: &enrang_syntax::ast::UnsafeLet, 
             let name = tcx.adt(adt).name;
             let class = tcx.adt(adt).as_class().expect("a class");
             if class.modifier != ClassModifier::Final {
-                let vis = match tcx.def(tcx.adt(adt).def).vis {
-                    Vis::Private => "private",
-                    _ => "public",
-                };
+                let vis = tcx.def(tcx.adt(adt).def).vis.word();
                 helps.push(format!("write `{vis} final class {name}`"));
                 helps.push(format!("or give it a value: `= new {name} {{}}`"));
             } else {

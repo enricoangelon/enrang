@@ -1,0 +1,4 @@
+//! stdout: Err { error: IoError.PermissionDenied }
+import { fs } from "os";
+const r = fs.writeFile("out.txt", "text");
+console.log(r);

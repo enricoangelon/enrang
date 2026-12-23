@@ -1,0 +1,5 @@
+//! stdout: 0
+//! panic: "conversion out of range: NaN as int" at 5:13
+const zero = 0.0;
+console.log(zero as i32);
+console.log((zero / zero) as i32);

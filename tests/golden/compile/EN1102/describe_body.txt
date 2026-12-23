@@ -1,0 +1,24 @@
+$ enrang check tests/compile/EN1102/describe_body.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN1112]: tests go in `describe_body.fail.test.en`
+ --> tests/compile/EN1102/describe_body.fail.en:1:1
+  |
+1 | describe("suite", () => { //~ EN1112
+  | ^^^^^^^^ a test outside a `*.test.en` file
+  |
+  = note: `enrang build` and `enrang run` leave a module's test part out, so the module builds the same without its tests
+help: move it to `describe_body.fail.test.en`, the test part of this module
+  = explain: run `enrang explain EN1112`
+
+error[EN1102]: a `describe` body holds only `describe`, `test`, `compileFails` and `compileOk`
+ --> tests/compile/EN1102/describe_body.fail.en:2:3
+  |
+2 |   const x = 1; //~ EN1102
+  |   ^^^^^^^^^^^^ not a test item
+  |
+help: move it into a test's body, or out of the `describe`
+  = explain: run `enrang explain EN1102`
+
+error: aborting due to 2 previous errors

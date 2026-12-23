@@ -1,0 +1,9 @@
+//! vm: panic index 2 is out of bounds for length 2
+fn main() -> int {
+  bb0: {
+    check_bounds(const 1: isize, const 2: isize);
+    check_bounds(const 2: isize, const 2: isize); //~
+    _0 = const 0: int;
+    return;
+  }
+}

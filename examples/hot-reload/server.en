@@ -1,27 +1,32 @@
 import { os } from "os";
 
-class Player {
-  name: string;
-  score: i64;
+private class Player {
+  public name: string;
+  public score: i64;
 }
 
-class Game {
-  players: Player[];
-  tick: isize;
+private class Game {
+  public players: Player[];
+  public tick: isize;
 }
 
-function step(g: &mut Game): void {
+private function step(g: &Game): void {
   g.tick += 1;
-  const who = g.tick % g.players.length;
+  const who = g.tick % g.players.length();
   g.players[who].score += 10;
   console.log(`tick ${g.tick}: ${g.players[who].name} = ${g.players[who].score}`);
 }
 
-function main(): void {
-  let game = Game { players: [Player { name: "Ada", score: 0 },
-                              Player { name: "Grace", score: 0 }], tick: 0 };
+private function main(): void {
+  let game = new Game {
+    players: [
+      new Player { name: "Ada", score: 0 },
+      new Player { name: "Grace", score: 0 },
+    ],
+    tick: 0,
+  };
   while (true) {
-    step(&mut game);
+    step(&game);
     os.sleep(1000);
   }
 }

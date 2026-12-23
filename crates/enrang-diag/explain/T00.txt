@@ -1,0 +1,231 @@
+=== T0001
+--- rule
+A matcher compared a value with what the test says it should be, and they differ. The report shows both, and for arrays and objects the place of the first differences, as in `users[1].tags`. `toBe` compares by value to any depth: two arrays are equal when their elements are, two objects when they are of one class and their fields are. A class's own `equals` is never used, so that code under test doesn't judge itself. Numbers are compared exactly; for a float that was calculated use `toBeCloseTo(value, distance)`.
+--- failing
+// file: cart.test.en
+test("adds up", () => { expect(total(&[3, 4])).toBe(7); });
+
+private function total(xs: &int[]): int { return xs.length() as int; }
+$ enrang test
+fail[T0001]: `toBe` found different values
+ --> cart.test.en:1:32
+  |
+1 | test("adds up", () => { expect(total(&[3, 4])).toBe(7); });
+  |                                ^^^^^^^^^^^^^^ actual
+  |                                                     - expected
+  |
+  = note: difference:
+          - 7   expected
+          + 2   actual
+  = note: ran on vm64, used 1053 of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test cart.test.en -t "adds up"
+  = explain: run `enrang explain T0001`
+--- fixed
+// file: cart.test.en
+test("adds up", () => { expect(total(&[3, 4])).toBe(7); });
+
+private function total(xs: &int[]): int { return xs.reduce(0, (a, x) => a + *x); }
+$ enrang test
+=== T0002
+--- rule
+The test panicked: an index outside its array, an integer that no longer fits its type, an `unreachable()`, a failed `assert`. The report has the message of the panic and the calls that led there. A failure of memory in `unsafe` code, and an `os.exit`, are T0002 as well. When the panic is what the code should do, say so with `test.panics("name", "part of the message", () => { ... })`.
+--- failing
+// file: cart.test.en
+test("the last price", () => { expect(last(&[])).toBe(0); });
+
+private function last(xs: &int[]): int { return xs[xs.length() - 1]; }
+$ enrang test
+fail[T0002]: the test panicked: index -1 is out of bounds for length 0
+ --> cart.test.en:3:49
+  |
+3 | private function last(xs: &int[]): int { return xs[xs.length() - 1]; }
+  |                                                 ^^^^^^^^^^^^^^^^^^^ panicked here
+  |
+  = note: stack:
+          last (cart.test.en:3:49)
+          <test> (cart.test.en:1:39)
+  = note: ran on vm64, used 13 of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test cart.test.en -t "the last price"
+  = explain: run `enrang explain T0002`
+--- fixed
+// file: cart.test.en
+test("the last price", () => { expect(last(&[])).toBe(0); });
+
+private function last(xs: &int[]): int { return xs.isEmpty() ? 0 : xs[xs.length() - 1]; }
+$ enrang test
+=== T0003
+--- rule
+The test did all it should, and then some of the memory it had asked for was never given back. Enrang frees each value when its owner goes away, so ordinary code can't do this: the cause is `unsafe` code that takes memory and doesn't return it, or a `forget`, which gives up a value without freeing it. The report says how many pieces are left and how large they are. A test that fails is never judged for this.
+--- failing
+// file: cart.test.en
+test("a name", () => {
+  const name = "Ada".clone();
+  expect(name).toBe("Ada");
+  mem.forget(name);
+});
+$ enrang test
+fail[T0003]: the test passed but left 1 allocation of 16 bytes
+ --> cart.test.en:2:16
+  |
+2 |   const name = "Ada".clone();
+  |                ^^^^^^^^^^^^^ 16 bytes allocated here were never freed
+  |
+  = note: ran on vm64, used 628 of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test cart.test.en -t "a name"
+  = explain: run `enrang explain T0003`
+--- fixed
+// file: cart.test.en
+test("a name", () => {
+  const name = "Ada".clone();
+  expect(name).toBe("Ada");
+});
+$ enrang test
+=== T0004
+--- rule
+A test may run for a fixed number of steps, its fuel, 200 million unless its `fuel` option says otherwise. One that uses them all is stopped with T0004: most often it has a loop that never ends. Steps are counted and not seconds, so the same test always ends the same way, on a slow machine too. For a test that needs more, write `{ fuel: 2000000000 }` after its body.
+--- failing
+// file: cart.test.en
+test("counts down", () => { expect(steps(3)).toBe(3); }, { fuel: 1000 });
+
+private function steps(from: int): int {
+  let n = from;
+  let count = 0;
+  while (n != 0) { count++; }
+  return count;
+}
+$ enrang test
+fail[T0004]: the test used all its 1000 units of fuel
+ --> cart.test.en:6:20
+  |
+6 |   while (n != 0) { count++; }
+  |                    ^^^^^^^ it was still running here
+  |
+  = note: stack:
+          steps (cart.test.en:6:20)
+          <test> (cart.test.en:1:36)
+  = note: ran on vm64, used 1000 of 1000 fuel
+help: a test that needs more can say so: `{ fuel: 2000000000 }` as its last argument
+help: rerun this test
+  |
+  | enrang test cart.test.en -t "counts down"
+  = explain: run `enrang explain T0004`
+--- fixed
+// file: cart.test.en
+test("counts down", () => { expect(steps(3)).toBe(3); }, { fuel: 1000 });
+
+private function steps(from: int): int {
+  let n = from;
+  let count = 0;
+  while (n != 0) {
+    n--;
+    count++;
+  }
+  return count;
+}
+$ enrang test
+--- typescript
+Jest stops a test after five seconds, which depends on the machine and on what else it is doing.
+=== T0005
+--- rule
+`test.panics(name, message, body)` passes when its body panics and the panic's message contains `message`. When the body ends normally, or panics with another message, the test is T0005, and the report says which of the two it was. Give enough of the message to know that it is the right panic, and nothing in it that may change.
+--- failing
+// file: cart.test.en
+test.panics("no such price", "out of bounds", () => { price(&[3, 4], 1); });
+
+private function price(xs: &int[], i: isize): int { return xs[i]; }
+$ enrang test
+fail[T0005]: the test did not panic
+ --> cart.test.en:1:13
+  |
+1 | test.panics("no such price", "out of bounds", () => { price(&[3, 4], 1); });
+  |             ^^^^^^^^^^^^^^^
+  |
+  = note: expected a message that contains 'out of bounds'
+  = note: ran on vm64, used 263 of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test cart.test.en -t "no such price"
+  = explain: run `enrang explain T0005`
+--- fixed
+// file: cart.test.en
+test.panics("no such price", "out of bounds", () => { price(&[3, 4], 2); });
+
+private function price(xs: &int[], i: isize): int { return xs[i]; }
+$ enrang test
+--- typescript
+This is Jest's `expect(() => ...).toThrow("out of bounds")`. A panic ends the program and can't be caught, so it is the whole test that panics.
+=== T0006
+--- rule
+A snapshot is the text of a value as an earlier run recorded it: `toMatchSnapshot()` keeps it in `__snapshots__/`, beside the test file, and `toMatchInlineSnapshot` in the test itself. T0006 says that the value now has another text, and shows the lines that differ. If the change is right, `enrang test -u` records the new text; read what it changed before you commit it. Under `--ci` nothing is recorded, so a value with no snapshot yet is T0006 too.
+--- failing
+// file: cart.test.en
+test("the lines", () => { expect(lines()).toMatchInlineSnapshot(raw`['bread', 'milk']`); });
+
+private function lines(): string[] { return ["bread", "eggs"]; }
+$ enrang test
+fail[T0006]: the value is not the same as its snapshot
+ --> cart.test.en:1:34
+  |
+1 | test("the lines", () => { expect(lines()).toMatchInlineSnapshot(raw`['bread', 'milk']`); });
+  |                                  ^^^^^^^ actual
+  |
+  = note: difference, `-` the snapshot and `+` the value:
+          - ['bread', 'milk']
+          + ['bread', 'eggs']
+  = note: ran on vm64, used 2161 of 200000000 fuel
+help: accept the new value
+  |
+  | enrang test cart.test.en -u
+help: rerun this test
+  |
+  | enrang test cart.test.en -t "the lines"
+  = explain: run `enrang explain T0006`
+--- fixed
+// file: cart.test.en
+test("the lines", () => { expect(lines()).toMatchInlineSnapshot(raw`['bread', 'eggs']`); });
+
+private function lines(): string[] { return ["bread", "eggs"]; }
+$ enrang test
+=== T0007
+--- rule
+The body of this test returns a `Result`, so that it can use `?` on what may fail, and it returned an `Err`. The report shows the error as the program would print it. Either the code under test fails where it shouldn't, or the failure is what you want to see, and then the test should say so: `expect(parse("x")).toBeErr()`.
+--- failing
+// file: cart.test.en
+test("the first price", (): Result<void> => { expect(price("3 euro")?).toBe(3); });
+
+private function price(text: &string): Result<i64> {
+  const n = text.parseInt();
+  if (n == null) { return Err(`no number in ${text}`); }
+  return Ok(n);
+}
+$ enrang test
+fail[T0007]: the test returned an error
+ --> cart.test.en:1:6
+  |
+1 | test("the first price", (): Result<void> => { expect(price("3 euro")?).toBe(3); });
+  |      ^^^^^^^^^^^^^^^^^
+  |
+  = note: error: no number in 3 euro
+  = note: ran on vm64, used 1412 of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test cart.test.en -t "the first price"
+  = explain: run `enrang explain T0007`
+--- fixed
+// file: cart.test.en
+test("the first price", (): Result<void> => { expect(price("3")?).toBe(3); });
+
+private function price(text: &string): Result<i64> {
+  const n = text.parseInt();
+  if (n == null) { return Err(`no number in ${text}`); }
+  return Ok(n);
+}
+$ enrang test
+--- typescript
+A test that returns a rejected promise fails in the same way.

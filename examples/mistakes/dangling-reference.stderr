@@ -9,8 +9,8 @@ error[EN0710]: cannot return a reference to local `s`
   = rule: a returned reference must borrow from a parameter, and `longest` has no reference parameters.
 help: return the owned value instead
   |
-1 | function longest(): string {
-  |                     ~~~~~~
+1 | private function longest(): string {
+  |                             ~~~~~~
 3 |   return s;
   |          ~
   = explain: run `enrang explain EN0710`

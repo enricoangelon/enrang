@@ -1,0 +1,454 @@
+module "alloc/array"
+@mustUse fn #extend0<T>::filter(_1: &Slice<T>, _2: (&T) => bool) -> T[] where T extends Clone perms(read) sources() moves(0) result none;
+@mustUse fn #extend0<T>::join(_1: &Slice<T>, _2: &string) -> string perms(read, read) sources() result none;
+@mustUse fn #extend0<T>::map<U>(_1: &Slice<T>, _2: (&T) => U) -> U[] perms(read) sources() moves(0) result none;
+@mustUse fn Array<T>::capacity(_1: &T[]) -> isize perms(read) sources() result none;
+fn Array<T>::clear(let _1: &T[]) -> void perms(write) sources() result none;
+@mustUse fn Array<T>::clone(_1: &T[]) -> T[] where T extends Clone perms(read) sources() result none;
+fn Array<T>::extend(let _1: &T[], let _2: T[]) -> void perms(write) sources() moves(1) result none;
+@lang("array_extend_cloned") fn Array<T>::extendCloned(let _1: &T[], _2: &Slice<T>) -> void where T extends Clone perms(write, read) sources() result none;
+fn Array<T>::get(_1: &T[], _2: isize) -> &T | null perms(read) sources(0) moves(0) result writable;
+fn Array<T>::insert(let _1: &T[], _2: isize, _3: T) -> void perms(write) sources() moves(0, 0) result none;
+@mustUse fn Array<T>::isEmpty(_1: &T[]) -> bool perms(read) sources() result none;
+fn Array<T>::last(_1: &T[]) -> &T | null perms(read) sources(0) result writable;
+@mustUse fn Array<T>::length(_1: &T[]) -> isize perms(read) sources() result none;
+fn Array<T>::pop(let _1: &T[]) -> T | null perms(write) sources() result none;
+@lang("array_push") fn Array<T>::push(let _1: &T[], _2: T) -> void perms(write) sources() moves(0) result none;
+fn Array<T>::remove(let _1: &T[], _2: isize) -> T perms(write) sources() moves(0) result none;
+fn Array<T>::reserve(let _1: &T[], _2: isize) -> void perms(write) sources() moves(0) result none;
+@private fn Array<T>::room(let _1: &T[], _2: usize) -> void perms(write) sources() moves(0) result none;
+@mustUse fn Array<T>::slice(const _1: &T[], _2: isize, _3: isize | null = default) -> &Slice<T> perms(read) sources(0) moves(0, 1) result writable;
+fn Array<T>::swapRemove(let _1: &T[], _2: isize) -> T perms(write) sources() moves(0) result none;
+fn Array<T>::truncate(let _1: &T[], _2: isize) -> void perms(write) sources() moves(0) result none;
+static fn Array<T>::withCapacity(_1: isize) -> T[] perms() sources() moves(0) result none;
+fn ArrayIntoIter::#dtor<T>(_1: &ArrayIntoIter<T>) -> void perms(write) sources() result none;
+static fn ArrayIntoIter<T>::from(_1: T[]) -> ArrayIntoIter<T> perms() sources() moves(1) result none;
+fn ArrayIntoIter<T>::next(let _1: &ArrayIntoIter<T>) -> T | null perms(write) sources() result none;
+
+module "alloc/box"
+fn Box<T>::#ctor(_1: &Box<T>, _2: T) -> void perms(write) sources() moves(0) result none;
+@mustUse fn Box<T>::clone(const _1: &Box<T>) -> Box<T> where T extends Clone perms(read) sources() result none;
+move fn Box<T>::unbox(_1: &Box<T>) -> T perms(own) sources() result none;
+
+module "alloc/heap"
+@private @unsafe fn FreeListHeap::__setFirst(const _1: &FreeListHeap, _2: usize) -> void perms(read) sources() moves(0) result none;
+@unsafe fn FreeListHeap::addRegion(const _1: &FreeListHeap, _2: usize, _3: usize) -> void perms(read) sources() moves(0, 0) result none;
+@unsafe fn FreeListHeap::alloc(const _1: &FreeListHeap, _2: usize, _3: usize) -> *u8 perms(read) sources() moves(0, 0) result none;
+@unsafe fn FreeListHeap::dealloc(const _1: &FreeListHeap, _2: *u8, _3: usize, _4: usize) -> void perms(read) sources() moves(0, 0, 0) result none;
+@private @unsafe fn __free(_1: usize, _2: usize, _3: usize) -> void perms() sources() moves(0, 0, 0) result none;
+@private @unsafe fn __regrow<T>(_1: *T, _2: usize, _3: usize, _4: usize) -> *T perms() sources() moves(0, 0, 0, 0) result none;
+@private fn __roundUp(_1: usize, _2: usize) -> usize perms() sources() moves(0, 0) result none;
+@lang("rt_alloc") @private @unsafe fn __rt_alloc(_1: usize, _2: usize) -> *u8 perms() sources() moves(0, 0) result none;
+@lang("rt_dealloc") @private @unsafe fn __rt_dealloc(_1: *u8, _2: usize, _3: usize) -> void perms() sources() moves(0, 0, 0) result none;
+@private @unsafe fn __setWord(_1: usize, _2: usize) -> void perms() sources() moves(0, 0) result none;
+@private @unsafe fn __word(_1: usize) -> usize perms() sources() moves(0) result none;
+
+module "alloc/string"
+@private static fn #extend0::__lossy(const _1: &Slice<u8>) -> string perms(read) sources() result none;
+@private fn #extend0::__room(let _1: &string, _2: usize) -> void perms(write) sources() moves(0) result none;
+@private fn #extend0::__shifted(const _1: &string, _2: u8, _3: int) -> string perms(read) sources() moves(0, 0) result none;
+@mustUse fn #extend0::clone(_1: &string) -> string perms(read) sources() result none;
+static fn #extend0::fromUtf8(_1: u8[]) -> string | null perms() sources() moves(1) result none;
+fn #extend0::pushByte(let _1: &string, _2: u8) -> void perms(write) sources() moves(0) result none;
+@unsafe fn #extend0::pushByteUnchecked(let _1: &string, _2: u8) -> void perms(write) sources() moves(0) result none;
+fn #extend0::pushCodePoint(let _1: &string, _2: u32) -> void perms(write) sources() moves(0) result none;
+@mustUse fn #extend0::repeat(const _1: &string, _2: isize) -> string perms(read) sources() moves(0) result none;
+@mustUse fn #extend0::replace(_1: &string, _2: &string, _3: &string) -> string perms(read, read, read) sources() result none;
+@mustUse fn #extend0::split(_1: &string, _2: &string) -> string[] perms(read, read) sources() result none;
+@mustUse fn #extend0::toLowerCase(const _1: &string) -> string perms(read) sources() result none;
+@mustUse fn #extend0::toUpperCase(const _1: &string) -> string perms(read) sources() result none;
+@mustUse fn #extend0::trim(_1: &string) -> string perms(read) sources() result none;
+static fn #extend0::withCapacity(_1: isize) -> string perms() sources() moves(0) result none;
+static fn StringBuilder::begin() -> StringBuilder perms() sources() result none;
+move fn StringBuilder::finish(_1: &StringBuilder) -> string perms(own) sources() result none;
+fn StringBuilder::formatter(let _1: &StringBuilder) -> Formatter perms(write) sources() result none;
+@private @unsafe fn __append(_1: *string, _2: *u8, _3: usize) -> void perms() sources() moves(0, 0, 0) result none;
+@private @unsafe fn __builderSink(_1: *u8, _2: *u8, _3: usize) -> void perms() sources() moves(0, 0, 0) result none;
+@private @unsafe fn __grow(_1: *string, _2: usize) -> void perms() sources() moves(0, 0) result none;
+@private fn __isSpace(_1: u8) -> bool perms() sources() moves(0) result none;
+@lang("str_append") @private fn __str_append(let _1: &string, const _2: &string) -> void perms(write, read) sources() result none;
+@lang("str_concat") @private fn __str_concat(const _1: &string, const _2: &string) -> string perms(read, read) sources() result none;
+@lang("failure_from_display") @private fn failureFromDisplay<T>(_1: &T) -> Failure perms(read) sources() result none;
+
+module "core/atomic"
+fn Atomic<T>::#ctor(_1: &Atomic<T>, _2: T) -> void perms(write) sources() moves(0) result none;
+fn Atomic<T>::fmt(_1: &Atomic<T>, let _2: &Formatter) -> void perms(read, write) sources() result none;
+fn Atomic64::#ctor(_1: &Atomic64, _2: u64) -> void perms(write) sources() moves(0) result none;
+fn Atomic64::fmt(_1: &Atomic64, let _2: &Formatter) -> void perms(read, write) sources() result none;
+
+module "core/cpu"
+fn levelOf() -> &string perms() sources() result writable;
+fn vendor() -> &string perms() sources() result writable;
+
+module "core/dragon4"
+fn Big::bits(_1: &Big) -> int perms(read) sources() result none;
+fn Big::compare(_1: &Big, _2: &Big) -> int perms(read, read) sources() result none;
+fn Big::compareSum(_1: &Big, _2: i64, _3: &Big, _4: &Big) -> int perms(read, read, read) sources() moves(0) result none;
+static fn Big::of(_1: u64) -> Big perms() sources() moves(0) result none;
+fn Big::scale(let _1: &Big, _2: u32, _3: u32) -> void perms(write) sources() moves(0, 0) result none;
+fn Big::scaleByTens(let _1: &Big, _2: int) -> void perms(write) sources() moves(0) result none;
+fn Big::shiftLeft(let _1: &Big, _2: int) -> void perms(write) sources() moves(0) result none;
+@private fn Big::shorten(let _1: &Big) -> void perms(write) sources() result none;
+fn Big::sub(let _1: &Big, _2: &Big) -> void perms(write, read) sources() result none;
+fn Decimal::put(let _1: &Decimal, _2: u8) -> void perms(write) sources() moves(0) result none;
+fn Text::flush(let _1: &Text, let _2: &Formatter) -> void perms(write, write) sources() result none;
+fn Text::put(let _1: &Text, _2: u8) -> void perms(write) sources() moves(0) result none;
+@private fn __fmtFloat(_1: f64, _2: int, _3: int, let _4: &Formatter) -> void perms(write) sources() moves(0, 0, 0) result none;
+@private fn __parseFloat(_1: &string) -> f64 | null perms(read) sources() result none;
+@private fn shortest(_1: u64, _2: int, _3: bool) -> Decimal perms() sources() moves(0, 0, 0) result none;
+
+module "core/float"
+@mustUse fn #extend0<F>::abs(_1: &F) -> F perms(read) sources() result none;
+@mustUse fn #extend0<F>::ceil(_1: &F) -> F perms(read) sources() result none;
+@mustUse fn #extend0<F>::compare(_1: &F, _2: &F) -> int perms(read, read) sources() result none;
+@mustUse fn #extend0<F>::equals(_1: &F, _2: &F) -> bool perms(read, read) sources() result none;
+@mustUse fn #extend0<F>::floor(_1: &F) -> F perms(read) sources() result none;
+fn #extend0<F>::fmt(_1: &F, let _2: &Formatter) -> void perms(read, write) sources() result none;
+@mustUse fn #extend0<F>::isFinite(_1: &F) -> bool perms(read) sources() result none;
+@mustUse fn #extend0<F>::isInfinite(_1: &F) -> bool perms(read) sources() result none;
+@mustUse fn #extend0<F>::isNaN(_1: &F) -> bool perms(read) sources() result none;
+@mustUse fn #extend0<F>::max(_1: &F, _2: F) -> F perms(read) sources() moves(0) result none;
+@mustUse fn #extend0<F>::min(_1: &F, _2: F) -> F perms(read) sources() moves(0) result none;
+@mustUse fn #extend0<F>::round(_1: &F) -> F perms(read) sources() result none;
+@mustUse fn #extend0<F>::sign(_1: &F) -> F perms(read) sources() result none;
+@mustUse fn #extend0<F>::sqrt(_1: &F) -> F perms(read) sources() result none;
+@mustUse fn #extend0<F>::trunc(_1: &F) -> F perms(read) sources() result none;
+@private fn #extend0<F>::wide(_1: &F) -> f64 perms(read) sources() result none;
+@mustUse fn #extend1::atan(_1: &f64) -> f64 perms(read) sources() result none;
+@mustUse fn #extend1::atan2(_1: &f64, _2: f64) -> f64 perms(read) sources() moves(0) result none;
+@mustUse fn #extend1::cos(_1: &f64) -> f64 perms(read) sources() result none;
+@mustUse fn #extend1::exp(_1: &f64) -> f64 perms(read) sources() result none;
+@mustUse fn #extend1::log(_1: &f64) -> f64 perms(read) sources() result none;
+@mustUse fn #extend1::log2(_1: &f64) -> f64 perms(read) sources() result none;
+@mustUse fn #extend1::pow(_1: &f64, _2: f64) -> f64 perms(read) sources() moves(0) result none;
+@mustUse fn #extend1::sin(_1: &f64) -> f64 perms(read) sources() result none;
+@mustUse fn #extend1::tan(_1: &f64) -> f64 perms(read) sources() result none;
+@private fn __floor(_1: f64) -> f64 perms() sources() moves(0) result none;
+@private fn __trunc(_1: f64) -> f64 perms() sources() moves(0) result none;
+@private fn withSign(_1: f64, _2: f64) -> f64 perms() sources() moves(0, 0) result none;
+
+module "core/fmt"
+static fn Console::begin(_1: int) -> Console perms() sources() moves(0) result none;
+fn Console::end(let _1: &Console) -> void perms(write) sources() result none;
+fn Console::formatter(let _1: &Console) -> Formatter perms(write) sources() result none;
+@unsafe static fn Formatter::fromFn(_1: unsafe fn(*u8, *u8, usize) => void, _2: *u8) -> Formatter perms() sources() moves(0, 0) result none;
+fn Formatter::write(let _1: &Formatter, const _2: &string) -> void perms(write, read) sources() result none;
+fn Formatter::writeByte(let _1: &Formatter, _2: u8) -> void perms(write) sources() moves(0) result none;
+@private @unsafe fn __consoleFlush(_1: *Console) -> void perms() sources() moves(0) result none;
+@private @unsafe fn __consoleSink(_1: *u8, _2: *u8, _3: usize) -> void perms() sources() moves(0, 0, 0) result none;
+@lang("fmt_address") @private fn __fmtAddress(_1: usize, let _2: &Formatter) -> void perms(write) sources() moves(0) result none;
+@private fn __fmtDecimal(_1: bool, _2: u64, let _3: &Formatter) -> void perms(write) sources() moves(0, 0) result none;
+@private fn __fmtHex(_1: u64, let _2: &Formatter) -> void perms(write) sources() moves(0) result none;
+@lang("fmt_quoted") @private fn __fmtQuoted(const _1: &string, let _2: &Formatter) -> void perms(read, write) sources() result none;
+@private fn __hexDigit(_1: u8, _2: bool) -> u8 perms() sources() moves(0, 0) result none;
+@private fn __writeAscii(const _1: &Slice<u8>, let _2: &Formatter) -> void perms(read, write) sources() result none;
+@lang("fmt_nested") @private fn fmtNested<T>(_1: &T, let _2: &Formatter) -> void perms(read, write) sources() result none;
+
+module "core/int"
+@mustUse fn #extend0<I>::abs(_1: &I) -> I perms(read) sources() result none;
+@mustUse fn #extend0<I>::checkedAdd(_1: &I, _2: I) -> I | null perms(read) sources() moves(0) result none;
+@mustUse fn #extend0<I>::checkedMul(_1: &I, _2: I) -> I | null perms(read) sources() moves(0) result none;
+@mustUse fn #extend0<I>::checkedNeg(_1: &I) -> I | null perms(read) sources() result none;
+@mustUse fn #extend0<I>::checkedShl(_1: &I, _2: u32) -> I | null perms(read) sources() moves(0) result none;
+@mustUse fn #extend0<I>::checkedShr(_1: &I, _2: u32) -> I | null perms(read) sources() moves(0) result none;
+@mustUse fn #extend0<I>::checkedSub(_1: &I, _2: I) -> I | null perms(read) sources() moves(0) result none;
+@mustUse fn #extend0<I>::compare(_1: &I, _2: &I) -> int perms(read, read) sources() result none;
+@mustUse fn #extend0<I>::countOnes(_1: &I) -> u32 perms(read) sources() result none;
+@mustUse fn #extend0<I>::equals(_1: &I, _2: &I) -> bool perms(read, read) sources() result none;
+fn #extend0<I>::fmt(_1: &I, let _2: &Formatter) -> void perms(read, write) sources() result none;
+@mustUse fn #extend0<I>::hex(_1: &I) -> Hex perms(read) sources() result none;
+@mustUse fn #extend0<I>::isPowerOfTwo(_1: &I) -> bool perms(read) sources() result none;
+@mustUse fn #extend0<I>::leadingZeros(_1: &I) -> u32 perms(read) sources() result none;
+@mustUse fn #extend0<I>::max(_1: &I, _2: I) -> I perms(read) sources() moves(0) result none;
+@mustUse fn #extend0<I>::min(_1: &I, _2: I) -> I perms(read) sources() moves(0) result none;
+@mustUse fn #extend0<I>::overflowingAdd(_1: &I, _2: I) -> Overflowing<I> perms(read) sources() moves(0) result none;
+@mustUse fn #extend0<I>::overflowingMul(_1: &I, _2: I) -> Overflowing<I> perms(read) sources() moves(0) result none;
+@mustUse fn #extend0<I>::overflowingNeg(_1: &I) -> Overflowing<I> perms(read) sources() result none;
+@mustUse fn #extend0<I>::overflowingShl(_1: &I, _2: u32) -> Overflowing<I> perms(read) sources() moves(0) result none;
+@mustUse fn #extend0<I>::overflowingShr(_1: &I, _2: u32) -> Overflowing<I> perms(read) sources() moves(0) result none;
+@mustUse fn #extend0<I>::overflowingSub(_1: &I, _2: I) -> Overflowing<I> perms(read) sources() moves(0) result none;
+@mustUse fn #extend0<I>::pow(_1: &I, _2: u32) -> I perms(read) sources() moves(0) result none;
+@mustUse fn #extend0<I>::rotateLeft(_1: &I, _2: u32) -> I perms(read) sources() moves(0) result none;
+@mustUse fn #extend0<I>::rotateRight(_1: &I, _2: u32) -> I perms(read) sources() moves(0) result none;
+@mustUse fn #extend0<I>::saturatingAdd(_1: &I, _2: I) -> I perms(read) sources() moves(0) result none;
+@mustUse fn #extend0<I>::saturatingMul(_1: &I, _2: I) -> I perms(read) sources() moves(0) result none;
+@mustUse fn #extend0<I>::saturatingNeg(_1: &I) -> I perms(read) sources() result none;
+@mustUse fn #extend0<I>::saturatingShl(_1: &I, _2: u32) -> I perms(read) sources() moves(0) result none;
+@mustUse fn #extend0<I>::saturatingShr(_1: &I, _2: u32) -> I perms(read) sources() moves(0) result none;
+@mustUse fn #extend0<I>::saturatingSub(_1: &I, _2: I) -> I perms(read) sources() moves(0) result none;
+@mustUse fn #extend0<I>::swapBytes(_1: &I) -> I perms(read) sources() result none;
+@mustUse fn #extend0<I>::toBits(_1: &I) -> I perms(read) sources() result none;
+@mustUse fn #extend0<I>::trailingZeros(_1: &I) -> u32 perms(read) sources() result none;
+@mustUse fn #extend0<I>::wrappingAdd(_1: &I, _2: I) -> I perms(read) sources() moves(0) result none;
+@mustUse fn #extend0<I>::wrappingMul(_1: &I, _2: I) -> I perms(read) sources() moves(0) result none;
+@mustUse fn #extend0<I>::wrappingNeg(_1: &I) -> I perms(read) sources() result none;
+@mustUse fn #extend0<I>::wrappingShl(_1: &I, _2: u32) -> I perms(read) sources() moves(0) result none;
+@mustUse fn #extend0<I>::wrappingShr(_1: &I, _2: u32) -> I perms(read) sources() moves(0) result none;
+@mustUse fn #extend0<I>::wrappingSub(_1: &I, _2: I) -> I perms(read) sources() moves(0) result none;
+@mustUse fn #extend1::equals(_1: &bool, _2: &bool) -> bool perms(read, read) sources() result none;
+fn #extend1::fmt(_1: &bool, let _2: &Formatter) -> void perms(read, write) sources() result none;
+fn Hex::fmt(_1: &Hex, let _2: &Formatter) -> void perms(read, write) sources() result none;
+@private fn __bits<I extends __Int>(_1: I) -> u64 perms() sources() moves(0) result none;
+@private fn __checked<I extends __Int>(_1: Overflowing<I>) -> I | null perms() sources() moves(0) result none;
+@private fn __max<I extends __Int>() -> I perms() sources() result none;
+@private fn __min<I extends __Int>() -> I perms() sources() result none;
+@private fn __negative<I extends __Int>(_1: I) -> bool perms() sources() moves(0) result none;
+@private fn __size<I extends __Int>(_1: I) -> u64 perms() sources() moves(0) result none;
+@private fn __times<I extends __Int>(_1: I, _2: I) -> I perms() sources() moves(0, 0) result none;
+@private fn __width<I extends __Int>() -> u32 perms() sources() result none;
+@private fn __zero<I extends __Int>() -> I perms() sources() result none;
+
+module "core/math"
+@private fn __atan(_1: f64) -> f64 perms() sources() moves(0) result none;
+@private fn __atan2(_1: f64, _2: f64) -> f64 perms() sources() moves(0, 0) result none;
+@private fn __cos(_1: f64) -> f64 perms() sources() moves(0) result none;
+@private fn __exp(_1: f64) -> f64 perms() sources() moves(0) result none;
+@private fn __log(_1: f64) -> f64 perms() sources() moves(0) result none;
+@private fn __log2(_1: f64) -> f64 perms() sources() moves(0) result none;
+@private fn __pow(_1: f64, _2: f64) -> f64 perms() sources() moves(0, 0) result none;
+@private fn __sin(_1: f64) -> f64 perms() sources() moves(0) result none;
+@private fn __sqrt(_1: f64) -> f64 perms() sources() moves(0) result none;
+@private fn __tan(_1: f64) -> f64 perms() sources() moves(0) result none;
+@private fn addProduct(_1: &Slice<u32>, _2: &Slice<u32>, let _3: &u32[8]) -> void perms(read, read, write) sources() result none;
+@private fn bitsAfter(_1: int) -> u32 perms() sources() moves(0) result none;
+@private fn bitsFrom(_1: &Slice<u32>, _2: int) -> u64 perms(read) sources() moves(0) result none;
+@private fn cosNear(_1: f64, _2: f64) -> f64 perms() sources() moves(0, 0) result none;
+@private fn expRest(_1: f64) -> f64 perms() sources() moves(0) result none;
+@private fn field(_1: f64) -> int perms() sources() moves(0) result none;
+@private fn high(_1: f64) -> f64 perms() sources() moves(0) result none;
+@private fn logRest(_1: f64) -> f64 perms() sources() moves(0) result none;
+@private fn negative(_1: f64) -> bool perms() sources() moves(0) result none;
+@private fn power(_1: f64, _2: f64) -> f64 perms() sources() moves(0, 0) result none;
+@private fn reduced(_1: f64) -> Angle perms() sources() moves(0) result none;
+@private fn scaled(_1: f64, _2: int) -> f64 perms() sources() moves(0, 0) result none;
+@private fn sinNear(_1: f64, _2: f64) -> f64 perms() sources() moves(0, 0) result none;
+@private fn split(_1: f64) -> Scale perms() sources() moves(0) result none;
+@private fn wave(_1: f64, _2: u64) -> f64 perms() sources() moves(0, 0) result none;
+
+module "core/mem"
+@lang("start") @private fn __rt_start() -> int perms() sources() result none;
+@lang("mem_replace") fn replace<T>(let _1: &T, _2: T) -> T perms(write) sources() moves(0) result none;
+@lang("mem_swap") fn swap<T>(let _1: &T, let _2: &T) -> void perms(write, write) sources() result none;
+
+module "core/option"
+@mustUse fn #extend0<T>::clone(_1: &(T | null)) -> T | null where T extends Clone perms(read) sources() result none;
+@mustUse fn #extend0<T>::isNull(_1: &(T | null)) -> bool perms(read) sources() result none;
+move fn #extend0<T>::orElse(_1: &(T | null), _2: () => T) -> T perms(own) sources() moves(0) result none;
+fn #extend0<T>::take(let _1: &(T | null)) -> T | null perms(write) sources() result none;
+
+module "core/panic"
+static fn PanicBuf::begin() -> PanicBuf perms() sources() result none;
+fn PanicBuf::end(let _1: &PanicBuf) -> never perms(write) sources() result none;
+fn PanicBuf::formatter(let _1: &PanicBuf) -> Formatter perms(write) sources() result none;
+@lang("abstract_called") @private fn __abstractCalled(const _1: &string) -> never perms(read) sources() result none;
+@private fn __indexPanic(_1: isize, _2: isize) -> never perms() sources() moves(0, 0) result none;
+@private @unsafe fn __panicSink(_1: *u8, _2: *u8, _3: usize) -> void perms() sources() moves(0, 0, 0) result none;
+
+module "core/port"
+@unsafe fn inb(_1: u16) -> u8 perms() sources() moves(0) result none;
+@unsafe fn inl(_1: u16) -> u32 perms() sources() moves(0) result none;
+@unsafe fn inw(_1: u16) -> u16 perms() sources() moves(0) result none;
+@unsafe fn ioDelay() -> void perms() sources() result none;
+@unsafe fn outb(_1: u16, _2: u8) -> void perms() sources() moves(0, 0) result none;
+@unsafe fn outl(_1: u16, _2: u32) -> void perms() sources() moves(0, 0) result none;
+@unsafe fn outw(_1: u16, _2: u16) -> void perms() sources() moves(0, 0) result none;
+
+module "core/ptr"
+@mustUse fn #extend0<T>::isNull(_1: &*T) -> bool perms(read) sources() result none;
+fn #extend0<T>::sub(_1: &*T, _2: isize) -> *T perms(read) sources() moves(0) result none;
+fn null<T>() -> *T perms() sources() result none;
+
+module "core/result"
+fn Failure::fmt(_1: &Failure, let _2: &Formatter) -> void perms(read, write) sources() result none;
+fn Ok<E extends Error>@[]() -> Result<void, E> perms() sources() result none;
+@lang("ok") fn Ok<T, E extends Error>@["T"](_1: T) -> Result<T, E> perms() sources() moves(1) result none;
+
+module "core/slice"
+fn Slice<T>::asPtr(_1: &Slice<T>) -> *T perms(read) sources() result none;
+@mustUse fn Slice<T>::every(_1: &Slice<T>, _2: (&T) => bool) -> bool perms(read) sources() moves(0) result none;
+fn Slice<T>::find(_1: &Slice<T>, _2: (&T) => bool) -> &T | null perms(read) sources(0) moves(0) result writable;
+@mustUse fn Slice<T>::findIndex(_1: &Slice<T>, _2: (&T) => bool) -> isize perms(read) sources() moves(0) result none;
+fn Slice<T>::first(_1: &Slice<T>) -> &T | null perms(read) sources(0) result writable;
+fn Slice<T>::forEach(_1: &Slice<T>, _2: (&T) => void) -> void perms(read) sources() moves(0) result none;
+fn Slice<T>::get(_1: &Slice<T>, _2: isize) -> &T | null perms(read) sources(0) moves(0) result writable;
+@mustUse fn Slice<T>::includes(_1: &Slice<T>, _2: &T) -> bool where T extends Eq perms(read, read) sources() result none;
+@mustUse fn Slice<T>::isEmpty(_1: &Slice<T>) -> bool perms(read) sources() result none;
+fn Slice<T>::last(_1: &Slice<T>) -> &T | null perms(read) sources(0) result writable;
+@mustUse fn Slice<T>::length(_1: &Slice<T>) -> isize perms(read) sources() result none;
+@mustUse fn Slice<T>::reduce<U>(_1: &Slice<T>, _2: U, _3: (U, &T) => U) -> U perms(read) sources() moves(1, 0) result none;
+fn Slice<T>::reverse(let _1: &Slice<T>) -> void perms(write) sources() result none;
+@mustUse fn Slice<T>::slice(const _1: &Slice<T>, _2: isize, _3: isize | null = default) -> &Slice<T> perms(read) sources(0) moves(0, 1) result writable;
+@mustUse fn Slice<T>::some(_1: &Slice<T>, _2: (&T) => bool) -> bool perms(read) sources() moves(0) result none;
+fn Slice<T>::sort(let _1: &Slice<T>) -> void where T extends Ord perms(write) sources() result none;
+fn Slice<T>::sortBy(let _1: &Slice<T>, _2: (&T, &T) => int) -> void perms(write) sources() moves(0) result none;
+@mustUse fn Slice<T>::splitAt(const _1: &Slice<T>, _2: isize) -> [&Slice<T>, &Slice<T>] perms(read) sources(0) moves(0) result writable;
+fn Slice<T>::swap(let _1: &Slice<T>, _2: isize, _3: isize) -> void perms(write) sources() moves(0, 0) result none;
+@private fn __clampIndex(_1: isize, _2: isize) -> isize perms() sources() moves(0, 0) result none;
+@private @unsafe fn __exchange<T>(_1: *T, _2: *T) -> void perms() sources() moves(0, 0) result none;
+@private @unsafe fn __merge<T>(_1: *T, _2: isize, _3: isize, _4: isize, _5: (&T, &T) => int) -> void perms() sources() moves(0, 0, 0, 0, 0) result none;
+@private @unsafe fn __reverse<T>(_1: *T, _2: isize, _3: isize) -> void perms() sources() moves(0, 0, 0) result none;
+@private @unsafe fn __rotate<T>(_1: *T, _2: isize, _3: isize, _4: isize) -> void perms() sources() moves(0, 0, 0, 0) result none;
+@private @unsafe fn __sort<T>(_1: *T, _2: isize, _3: (&T, &T) => int) -> void perms() sources() moves(0, 0, 0) result none;
+
+module "core/string"
+@private fn __utf8At(_1: &Slice<u8>, _2: isize) -> isize perms(read) sources() moves(0) result none;
+@private fn string::__indexFrom(_1: &string, _2: &string, _3: isize) -> isize perms(read, read) sources() moves(0) result none;
+fn string::asPtr(_1: &string) -> *u8 perms(read) sources() result none;
+@private fn string::bound(_1: &string, _2: isize) -> isize perms(read) sources() moves(0) result none;
+@mustUse fn string::byteAt(const _1: &string, _2: isize) -> u8 perms(read) sources() moves(0) result none;
+@private fn string::bytes(const _1: &string) -> &Slice<u8> perms(read) sources(0) result writable;
+@mustUse fn string::charCount(_1: &string) -> isize perms(read) sources() result none;
+@mustUse fn string::codePointAt(_1: &string, _2: isize) -> u32 perms(read) sources() moves(0) result none;
+@mustUse fn string::compare(_1: &string, _2: &string) -> int perms(read, read) sources() result none;
+@mustUse fn string::endsWith(_1: &string, _2: &string) -> bool perms(read, read) sources() result none;
+@mustUse fn string::equals(_1: &string, _2: &string) -> bool perms(read, read) sources() result none;
+fn string::fmt(_1: &string, let _2: &Formatter) -> void perms(read, write) sources() result none;
+@private fn string::holds(const _1: &string, const _2: &string, _3: isize) -> bool perms(read, read) sources() moves(0) result none;
+@mustUse fn string::includes(_1: &string, _2: &string) -> bool perms(read, read) sources() result none;
+@mustUse fn string::indexOf(_1: &string, _2: &string) -> isize perms(read, read) sources() result none;
+@mustUse fn string::isEmpty(_1: &string) -> bool perms(read) sources() result none;
+@mustUse fn string::length(_1: &string) -> isize perms(read) sources() result none;
+@mustUse fn string::parseFloat(_1: &string) -> f64 | null perms(read) sources() result none;
+@mustUse fn string::parseInt(_1: &string) -> i64 | null perms(read) sources() result none;
+@mustUse fn string::slice(const _1: &string, _2: isize, _3: isize | null = default) -> readonly &string perms(read) sources(0) moves(0, 1) result readonly(declared);
+@mustUse fn string::splitAt(_1: &string, _2: isize) -> readonly [&string, &string] perms(read) sources(0) moves(0) result readonly(declared);
+@private fn string::splits(_1: &string, _2: isize) -> bool perms(read) sources() moves(0) result none;
+@mustUse fn string::startsWith(_1: &string, _2: &string) -> bool perms(read, read) sources() result none;
+
+module "core/test"
+@private @unsafe fn ShowWriter::add(let _1: &ShowWriter, _2: *u8, _3: usize) -> void perms(write) sources() moves(0, 0) result none;
+static fn ShowWriter::begin(_1: u8, _2: u8, _3: u32) -> ShowWriter perms() sources() moves(0, 0, 0) result none;
+@private fn ShowWriter::byte(let _1: &ShowWriter, _2: u8) -> void perms(write) sources() moves(0) result none;
+fn ShowWriter::end(let _1: &ShowWriter) -> void perms(write) sources() result none;
+fn ShowWriter::formatter(let _1: &ShowWriter) -> Formatter perms(write) sources() result none;
+fn ShowWriter::mark(let _1: &ShowWriter, _2: u8) -> void perms(write) sources() moves(0) result none;
+@private fn ShowWriter::number(let _1: &ShowWriter, _2: isize, _3: u32) -> void perms(write) sources() moves(0, 0) result none;
+fn ShowWriter::open(let _1: &ShowWriter, _2: u8, _3: u32, _4: u32) -> void perms(write) sources() moves(0, 0, 0) result none;
+@unsafe fn ShowWriter::scalar(let _1: &ShowWriter, _2: u8, _3: u8, _4: *u8, _5: usize) -> void perms(write) sources() moves(0, 0, 0, 0) result none;
+fn ShowWriter::text(let _1: &ShowWriter, const _2: &string) -> void perms(write, read) sources() result none;
+fn ShowWriter::word(let _1: &ShowWriter, _2: u32) -> void perms(write) sources() moves(0) result none;
+@lang("test_eq") @private fn __eq<T>(_1: &T, _2: *u8) -> bool perms(read) sources() moves(0) result none;
+@lang("fail") @private fn __fail(let _1: &ShowWriter) -> never perms(write) sources() result none;
+@lang("test_show") @private fn __show<T>(_1: &T, let _2: &ShowWriter) -> void perms(read, write) sources() result none;
+@private @unsafe fn __showAdd(_1: *ShowWriter, _2: *u8, _3: usize) -> void perms() sources() moves(0, 0, 0) result none;
+@private @unsafe fn __showSend(_1: *ShowWriter) -> void perms() sources() moves(0) result none;
+@private @unsafe fn __showSink(_1: *u8, _2: *u8, _3: usize) -> void perms() sources() moves(0, 0, 0) result none;
+
+module "os/linux_i386/fs"
+fn readFile(const _1: &string) -> Result<string, IoError> perms(read) sources() result none;
+fn writeFile(const _1: &string, const _2: &string) -> Result<void, IoError> perms(read, read) sources() result none;
+
+module "os/linux_i386/os"
+@lang("os_args") fn args() -> string[] perms() sources() result none;
+fn env(const _1: &string) -> string | null perms(read) sources() result none;
+@lang("os_exit") fn exit(_1: int) -> never perms() sources() moves(0) result none;
+fn now() -> i64 perms() sources() result none;
+fn sleep(_1: i64) -> void perms() sources() moves(0) result none;
+
+module "os/linux_i386/rt"
+@lang("os_alloc") @private @unsafe fn __os_alloc(_1: usize, _2: usize) -> *u8 perms() sources() moves(0, 0) result none;
+@lang("os_dealloc") @private @unsafe fn __os_dealloc(_1: *u8, _2: usize, _3: usize) -> void perms() sources() moves(0, 0, 0) result none;
+@lang("os_panic") @private @unsafe fn __os_panic(_1: *u8, _2: usize) -> never perms() sources() moves(0, 0) result none;
+@lang("os_test_frame") @private @unsafe fn __os_testFrame(_1: *u8, _2: usize) -> void perms() sources() moves(0, 0) result none;
+@lang("os_write") @private @unsafe fn __os_write(_1: int, _2: *u8, _3: usize) -> isize perms() sources() moves(0, 0, 0) result none;
+
+module "os/linux_i386/stdin"
+fn readLine() -> string | null perms() sources() result none;
+
+module "os/linux_x64/fs"
+fn readFile(const _1: &string) -> Result<string, IoError> perms(read) sources() result none;
+fn writeFile(const _1: &string, const _2: &string) -> Result<void, IoError> perms(read, read) sources() result none;
+
+module "os/linux_x64/os"
+@lang("os_args") fn args() -> string[] perms() sources() result none;
+fn env(const _1: &string) -> string | null perms(read) sources() result none;
+@lang("os_exit") fn exit(_1: int) -> never perms() sources() moves(0) result none;
+fn now() -> i64 perms() sources() result none;
+fn sleep(_1: i64) -> void perms() sources() moves(0) result none;
+
+module "os/linux_x64/rt"
+@lang("os_alloc") @private @unsafe fn __os_alloc(_1: usize, _2: usize) -> *u8 perms() sources() moves(0, 0) result none;
+@lang("os_dealloc") @private @unsafe fn __os_dealloc(_1: *u8, _2: usize, _3: usize) -> void perms() sources() moves(0, 0, 0) result none;
+@lang("os_panic") @private @unsafe fn __os_panic(_1: *u8, _2: usize) -> never perms() sources() moves(0, 0) result none;
+@lang("os_test_frame") @private @unsafe fn __os_testFrame(_1: *u8, _2: usize) -> void perms() sources() moves(0, 0) result none;
+@lang("os_write") @private @unsafe fn __os_write(_1: int, _2: *u8, _3: usize) -> isize perms() sources() moves(0, 0, 0) result none;
+
+module "os/linux_x64/stdin"
+fn readLine() -> string | null perms() sources() result none;
+
+module "os/none/cpu"
+@unsafe fn enableSse() -> void perms() sources() result none;
+@unsafe fn setStackLimit(_1: usize) -> void perms() sources() moves(0) result none;
+fn withoutInterrupts(_1: () => void) -> void perms() sources() moves(0) result none;
+
+module "os/none/idt"
+fn disable() -> void perms() sources() result none;
+fn enable() -> void perms() sources() result none;
+fn init() -> void perms() sources() result none;
+fn set(_1: u8, _2: InterruptHandler) -> void perms() sources() moves(0, 0) result none;
+
+module "os/none/pic"
+fn eoi(_1: u8) -> void perms() sources() moves(0) result none;
+fn mask(_1: u8) -> void perms() sources() moves(0) result none;
+fn unmask(_1: u8) -> void perms() sources() moves(0) result none;
+
+module "os/none/pit"
+fn setHz(_1: u32) -> void perms() sources() moves(0) result none;
+
+module "os/none/prelude"
+fn halt() -> never perms() sources() result none;
+
+module "os/none/serial"
+fn init(const _1: &BootInfo) -> void perms(read) sources() result none;
+fn kind() -> UartKind perms() sources() result none;
+fn write(const _1: &BootInfo, const _2: &string) -> void perms(read, read) sources() result none;
+fn writeByte(const _1: &BootInfo, _2: u8) -> void perms(read) sources() moves(0) result none;
+
+module "os/none/vga"
+fn emergency(const _1: &string) -> void perms(read) sources() result none;
+
+module "os/vm/fs"
+@private fn failed(_1: isize) -> IoError perms() sources() moves(0) result none;
+fn readFile(const _1: &string) -> Result<string, IoError> perms(read) sources() result none;
+fn writeFile(const _1: &string, const _2: &string) -> Result<void, IoError> perms(read, read) sources() result none;
+
+module "os/vm/os"
+@lang("os_args") fn args() -> string[] perms() sources() result none;
+fn env(const _1: &string) -> string | null perms(read) sources() result none;
+@lang("os_exit") fn exit(_1: int) -> never perms() sources() moves(0) result none;
+fn now() -> i64 perms() sources() result none;
+fn sleep(_1: i64) -> void perms() sources() moves(0) result none;
+
+module "os/vm/rt"
+@lang("os_alloc") @private @unsafe fn __os_alloc(_1: usize, _2: usize) -> *u8 perms() sources() moves(0, 0) result none;
+@lang("os_dealloc") @private @unsafe fn __os_dealloc(_1: *u8, _2: usize, _3: usize) -> void perms() sources() moves(0, 0, 0) result none;
+@lang("os_panic") @private @unsafe fn __os_panic(_1: *u8, _2: usize) -> never perms() sources() moves(0, 0) result none;
+@lang("os_test_frame") @private @unsafe fn __os_testFrame(_1: *u8, _2: usize) -> void perms() sources() moves(0, 0) result none;
+@lang("os_write") @private @unsafe fn __os_write(_1: int, _2: *u8, _3: usize) -> isize perms() sources() moves(0, 0, 0) result none;
+@private fn __ownHeap() -> bool perms() sources() result none;
+@private @unsafe fn __read(_1: int, _2: *u8, _3: usize) -> isize perms() sources() moves(0, 0, 0) result none;
+@private @unsafe fn __readAll(_1: int, let _2: &u8[]) -> isize perms(write) sources() moves(0) result none;
+
+module "os/vm/stdin"
+fn readLine() -> string | null perms() sources() result none;
+
+module "os/windows/fs"
+fn readFile(const _1: &string) -> Result<string, IoError> perms(read) sources() result none;
+fn writeFile(const _1: &string, const _2: &string) -> Result<void, IoError> perms(read, read) sources() result none;
+
+module "os/windows/os"
+@lang("os_args") fn args() -> string[] perms() sources() result none;
+fn env(const _1: &string) -> string | null perms(read) sources() result none;
+@lang("os_exit") fn exit(_1: int) -> never perms() sources() moves(0) result none;
+fn now() -> i64 perms() sources() result none;
+fn sleep(_1: i64) -> void perms() sources() moves(0) result none;
+
+module "os/windows/rt"
+@lang("os_alloc") @private @unsafe fn __os_alloc(_1: usize, _2: usize) -> *u8 perms() sources() moves(0, 0) result none;
+@lang("os_dealloc") @private @unsafe fn __os_dealloc(_1: *u8, _2: usize, _3: usize) -> void perms() sources() moves(0, 0, 0) result none;
+@lang("os_panic") @private @unsafe fn __os_panic(_1: *u8, _2: usize) -> never perms() sources() moves(0, 0) result none;
+@lang("os_test_frame") @private @unsafe fn __os_testFrame(_1: *u8, _2: usize) -> void perms() sources() moves(0, 0) result none;
+@lang("os_write") @private @unsafe fn __os_write(_1: int, _2: *u8, _3: usize) -> isize perms() sources() moves(0, 0, 0) result none;
+
+module "os/windows/stdin"
+fn readLine() -> string | null perms() sources() result none;

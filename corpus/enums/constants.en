@@ -1,0 +1,22 @@
+//! stdout: file
+console.log(FIRST, LINE, PAIR.a, PAIR.b, MANY, NONE, SOME);
+for (const c of &MANY) { console.log(c); }
+public const FIRST: Color = Color.Blue;
+public const LINE: Shape = Shape.Line { n: 3 };
+public const PAIR: Pair = new Pair { a: Color.Green, b: Shape.Line { n: 4 } };
+public const MANY: Color[3] = [Color.Red, Color.Blue, Color.Green];
+public const NONE: Color | null = null;
+public const SOME: Color | null = Color.Green;
+public enum Color {
+  Red,
+  Green,
+  Blue,
+}
+public enum Shape {
+  Dot,
+  Line { n: int },
+}
+public class Pair {
+  public a: Color;
+  public b: Shape;
+}

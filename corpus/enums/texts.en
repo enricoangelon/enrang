@@ -1,0 +1,37 @@
+//! stdout: down ['down'] false 2\nSuit.Hearts [Suit.Hearts] false true\n39
+const d = turn("left", 3);
+console.log(d, [d], d == "right", code(d));
+console.log(Suit.Hearts, [Suit.Hearts], Suit.Hearts == Suit.Spades, Suit.Spades == Suit.Spades);
+console.log(Level.High as i64 - Level.Low as i64);
+
+public type Direction = "left" | "up" | "right" | "down";
+
+private function turn(from: Direction, times: i64): Direction {
+  let d = from;
+  for (let i = 0; i < times; i++) {
+    d = match (d) {
+      "left" => "up",
+      "up" => "right",
+      "right" => "down",
+      "down" => "left",
+    };
+  }
+  return d;
+}
+
+private function code(d: Direction): i64 {
+  return match (d) {
+    "left", "right" => 1,
+    "up", "down" => 2,
+  };
+}
+
+public enum Suit {
+  Hearts,
+  Spades,
+}
+
+public enum Level {
+  Low = 1,
+  High = 40,
+}

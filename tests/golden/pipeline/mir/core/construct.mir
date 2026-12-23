@@ -99,6 +99,7 @@ statements (_1: string[]) -> int {
     storage_dead(_5);
     drop(_2);
     storage_dead(_2);
+    _0 = const 0: int;
     drop(_1);
     return;
   }
@@ -192,6 +193,20 @@ fn Circle::#ctor(_1: &Circle, _2: i64) -> void {
   }
 }
 
+shim implicit_ctor(Counter) (_1: &Counter) -> void {
+  let _1: &Counter; // this
+  bb0: {
+    switch const overridden(count): bool [0: bb2, otherwise: bb1];
+  }
+  bb1: {
+    return;
+  }
+  bb2: {
+    field_init((*_1).count, const 0: i64);
+    goto bb1;
+  }
+}
+
 fn Dog::#ctor(_1: &Dog, _2: string, _3: i64) -> void {
   let _1: &Dog; // this
   let _2: string; // name
@@ -229,9 +244,56 @@ fn Leaf::#ctor(_1: &Leaf, _2: i64) -> void {
   let _1: &Leaf; // this
   let _2: i64; // v
   bb0: {
-    (*_1).v = const 0: i64;
-    (*_1).w = const 1: i64;
+    switch const overridden(v): bool [0: bb2, otherwise: bb1];
+  }
+  bb1: {
+    switch const overridden(w): bool [0: bb4, otherwise: bb3];
+  }
+  bb2: {
+    field_init((*_1).v, const 0: i64);
+    goto bb1;
+  }
+  bb3: {
     (*_1).v = copy _2;
     return;
+  }
+  bb4: {
+    field_init((*_1).w, const 1: i64);
+    goto bb3;
+  }
+}
+
+shim implicit_ctor(Point) (_1: &Point) -> void {
+  let _1: &Point; // this
+  bb0: {
+    switch const overridden(x): bool [0: bb2, otherwise: bb1];
+  }
+  bb1: {
+    switch const overridden(y): bool [0: bb4, otherwise: bb3];
+  }
+  bb2: {
+    field_init((*_1).x, const 0: i64);
+    goto bb1;
+  }
+  bb3: {
+    return;
+  }
+  bb4: {
+    field_init((*_1).y, const 7: i64);
+    goto bb3;
+  }
+}
+
+shim implicit_ctor(Shape) (_1: &Shape) -> void {
+  let _1: &Shape; // this
+  bb0: {
+    switch const overridden(tag): bool [0: bb2, otherwise: bb1];
+  }
+  bb1: {
+    return;
+  }
+  bb2: {
+    field_init((*_1).tag, const "shape": string);
+    goto bb1;
   }
 }

@@ -1,0 +1,7 @@
+enrang test --ci a.test.en => 1
+enrang test -u a.test.en => 0
+cat a.test.en
+cat b.test.en
+enrang test --ci b.test.en => 1
+enrang run --vm main.en => 0
+enrang check main.en => 1

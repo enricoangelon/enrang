@@ -490,6 +490,30 @@ fn check_site(sema: &mut Sema, decorators: &[ast::Decorator], site: Site) {
             );
             continue;
         }
+        if name == "globalAllocator" {
+            if !matches!(site.target, Target::Static) {
+                sema.err(
+                    Code::EN0825,
+                    "`@globalAllocator` can only be used on an `unsafe let`",
+                    d.span,
+                    "write `@globalAllocator private unsafe let heap: FreeListHeap;`",
+                );
+                continue;
+            }
+            if let Some(first) = sema.global_allocator {
+                sema.emit(
+                    Diagnostic::new(
+                        Code::EN0821,
+                        "a program has one `@globalAllocator`, and this is the second",
+                        d.span,
+                        "the second",
+                    )
+                    .with_secondary(first, "the first is here"),
+                );
+                continue;
+            }
+            sema.global_allocator = Some(d.span);
+        }
         let (ok, goes_on) = allowed(name, site.target);
         if !ok {
             sema.err(
@@ -891,11 +915,12 @@ fn interrupt_sig(
 }
 
 /// EN0815 and the foreign-type checks of a `declare function`. Library
-/// `@intrinsic` and `@hostCall` declarations bind the compiler or the VM, not
-/// foreign code, so neither applies to them (S:352; plan choice for EN0816).
+/// `@intrinsic`, `@hostCall` and `@lang` declarations bind the compiler, the VM or
+/// the OS layer, not foreign code, so neither applies to them (S:352; plan choice
+/// for EN0816).
 fn check_declare(sema: &mut Sema, decorators: &[ast::Decorator], d: &ast::DeclareFn, def: DefId) {
     let named = |n: &str| decorators.iter().any(|x| x.name.name.as_str() == n);
-    if named("intrinsic") || named("hostCall") {
+    if ["intrinsic", "hostCall", "lang"].into_iter().any(named) {
         return;
     }
     if !named("dll") {
@@ -970,10 +995,7 @@ fn check_layout(
     let class_def = sema.tcx.adt(adt).as_class().cloned().expect("a class");
     let class_name = sema.tcx.adt(adt).name;
     if class_def.modifier != ClassModifier::Final {
-        let vis = match sema.tcx.def(sema.tcx.adt(adt).def).vis {
-            enrang_hir::Vis::Private => "private",
-            _ => "public",
-        };
+        let vis = sema.tcx.def(sema.tcx.adt(adt).def).vis.word();
         sema.emit(
             Diagnostic::new(
                 Code::EN0827,

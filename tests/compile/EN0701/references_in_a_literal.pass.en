@@ -1,0 +1,9 @@
+//! stdout: 1 2\n1\n2\n1 1
+// A tuple may hold references, and a list can hold the places of what it names.
+let totals: int[] = [1, 2];
+const [first, second]: [&int, &int] = [&totals[0], &totals[1]];
+console.log(first, second);
+for (const i of [0, 1]) { console.log(totals[i]); }
+console.log(pick(&totals)[0], pick(&totals)[1]);
+
+private function pick(totals: &int[]): [&int, int] { return [&totals[0], 1]; }

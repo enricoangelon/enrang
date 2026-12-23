@@ -1,0 +1,14 @@
+//! vm: fault uninitialised read
+// Two of the four bytes read were set.
+fn main() -> int {
+  let _1: *u8 temp;
+  let _2: *int temp;
+  region r0: whole;
+  bb0: {
+    _1 = host_call "vm.alloc"(const 4: usize, const 4: usize, const 0: u32);
+    intrinsic MemSet(copy _1, const 0: u8, const 2: usize) @ r0;
+    _2 = cast(raw_to_raw, copy _1, *int);
+    _0 = copy *_2;
+    return;
+  }
+}

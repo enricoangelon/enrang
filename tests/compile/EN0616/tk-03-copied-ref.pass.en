@@ -1,3 +1,4 @@
+//! stdout: [1, 0, 0, 7]
 let q: i64[] = [1, 5, 3, 7];
 const p = pairBig(&q);
 if (p != null) { *p[0] = 0; *p[1] = 0; }

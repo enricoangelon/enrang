@@ -99,14 +99,17 @@ impl Sema<'_> {
     }
 }
 
-/// Every user class's and interface's declaration rules, in collection order, then
-/// each user class's field initialisers.
+/// Every class's and interface's declaration rules, in collection order, then each
+/// class's field initialisers.
 pub(crate) fn check_decls(sema: &mut Sema) {
     let items = sema.decls.items.clone();
     let mut classes = Vec::new();
     for item in &items {
-        if sema.tcx.module(item.module).library {
-            continue;
+        if let ItemAstKind::Class(adt, ..)
+        | ItemAstKind::Enum(adt, ..)
+        | ItemAstKind::Interface(adt, ..) = item.kind
+        {
+            satisfy::check_known(sema, adt);
         }
         match &item.kind {
             ItemAstKind::Class(adt, decl, members) => {
@@ -121,6 +124,9 @@ pub(crate) fn check_decls(sema: &mut Sema) {
                 classes.push(cx);
             }
             ItemAstKind::Interface(_, decl, _) => members::check_interface(sema, decl),
+            ItemAstKind::Static(decl) if sema.tcx.def(item.def).attrs.global_allocator => {
+                satisfy::check_allocator(sema, item.def, decl);
+            }
             _ => {}
         }
     }

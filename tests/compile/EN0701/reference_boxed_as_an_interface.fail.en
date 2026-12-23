@@ -1,0 +1,18 @@
+// The `T` of a `Box<Display>` is the value's own type, which may hold no reference.
+const n = 5;
+const s = "a";
+const pair: [&int, int] = [&n, 1];
+const none: &int | null = null;
+const a: Box<Display> = new Box(&s); //~ EN0701 "a `Display` can't hold a `&string`, because `&string` holds a reference"
+const b = new Box<Display>(&n); //~ EN0701 "a `Display` can't hold a `&int`, because `&int` holds a reference"
+show(new Box(pair)); //~ EN0701 "a `Display` can't hold a `[&int, int]`"
+show(new Box(none)); //~ EN0701 "a `Display` can't hold a `&int | null`"
+later(() => 1);
+
+private function later(f: () => int): void {
+  show(new Box(f)); //~ EN0701 "a `Display` can't hold a `() => int`"
+}
+
+private function show(d: Box<Display>): void {
+  console.log(d);
+}

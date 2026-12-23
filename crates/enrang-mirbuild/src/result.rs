@@ -49,7 +49,11 @@ pub fn lower_try(b: &mut Builder, e: &hir::Expr, kind: TryKind) -> Operand {
             let head = Operand::constant(ConstValue::Str(tcx.intern_str("error: ")), text);
             let done = temp(b, tcx.common().void, e.span);
             let args = vec![head, Operand::Move(shown)];
-            call(b, Callee::Form(FormCall::Error), args, done, e.span);
+            let form = Callee::FormParts {
+                form: FormCall::Error,
+                parts: vec![2],
+            };
+            call(b, form, args, done, e.span);
             let rt = b.place_ty(ret);
             let one = Operand::constant(ConstValue::Int(1, rt), rt);
             b.assign(ret, Rvalue::Use(one), e.span);

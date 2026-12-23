@@ -1,0 +1,52 @@
+$ enrang test
+[exit 0]
+[stdout]
+PASS a.test.en
+  text is not a number
+  two errors on two lines
+  on a line with two
+  a program
+  a warning
+  on another target
+  kept
+  repaired
+
+Tests  8 passed, 8 total
+Time  N ms
+[stderr]
+$ cat __snapshots__/a.test.en.snap
+// enrang snapshots 1
+
+=== kept #1
+error[EN0614]: `xs` is `const`, so `push` cannot change it
+ --> snippet.en:3:3
+  |
+2 |   const xs = [1, 2];
+  |         -- declared `const` here: immutable all the way down
+3 |   xs.push(3); //~ EN0614
+  |   ^^^^^^^^^^ `push` changes `xs`
+  |
+  = from TypeScript: a TS `const` only freezes the binding. In Enrang values have no shared identity, so `const` freezes the value.
+help: make the binding mutable
+  |
+2 |   let xs = [1, 2];
+  |   ~~~
+  = explain: run `enrang explain EN0614`
+
+error: aborting due to 1 previous error
+===
+$ enrang test --ci
+[exit 0]
+[stdout]
+PASS a.test.en
+  text is not a number
+  two errors on two lines
+  on a line with two
+  a program
+  a warning
+  on another target
+  kept
+  repaired
+
+Tests  8 passed, 8 total
+[stderr]

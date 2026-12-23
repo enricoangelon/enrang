@@ -1,0 +1,10 @@
+//! stdout: 3
+//! panic: "unexpected null" at 8:14
+const xs = [1, 2, 3];
+show(xs.get(2));
+show(xs.get(3));
+
+private function show(x: &i64 | null): void {
+  const v = x!;
+  console.log(v);
+}

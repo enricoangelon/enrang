@@ -1,0 +1,21 @@
+$ enrang check tests/compile/EN0301/arm_of_an_unknown_enum.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0301]: cannot find `Mood` in this scope
+ --> tests/compile/EN0301/arm_of_an_unknown_enum.fail.en:4:3
+  |
+4 |   Mood.Fast => 2, //~ EN0301 "cannot find `Mood` in this scope"
+  |   ^^^^ not found
+  |
+  = explain: run `enrang explain EN0301`
+
+error[EN0301]: cannot find `Mood` in this scope
+ --> tests/compile/EN0301/arm_of_an_unknown_enum.fail.en:7:3
+  |
+7 |   Mood.Slow, Mode.Fast => {}, //~ EN0301
+  |   ^^^^ not found
+  |
+  = explain: run `enrang explain EN0301`
+
+error: aborting due to 2 previous errors

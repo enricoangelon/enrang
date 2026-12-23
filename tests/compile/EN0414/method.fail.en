@@ -1,0 +1,10 @@
+let c = new Chain { link: 1 };
+c.wrap();
+
+private class Chain<T> {
+  public link: T;
+  public move wrap(): void {
+    let next = new Chain<T[]> { link: [this.link] };
+    next.wrap(); //~ EN0414 "`Chain.wrap` calls itself with ever larger types"
+  }
+}

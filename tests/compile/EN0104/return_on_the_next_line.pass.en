@@ -1,0 +1,16 @@
+public class Door {
+  public width: int = 80;
+  public open: bool = false;
+
+  public shown(long: bool): int {
+    if (long) return this.width;
+    if (this.open) return 1;
+    else return 2;
+  }
+
+  public slam(): void {
+    if (!this.open) return;
+    console.log("slam");
+    this.open = false;
+  }
+}

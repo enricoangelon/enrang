@@ -14,14 +14,6 @@ use crate::ast::{
 };
 use crate::token::{Contextual, Keyword, Punct, Reserved, Token, TokenKind};
 
-/// The span of a binding: its name, or its whole pattern.
-fn binding_span(binding: &Binding) -> Span {
-    match binding {
-        Binding::Name(name) => name.span,
-        Binding::Object { span, .. } | Binding::Tuple { span, .. } => *span,
-    }
-}
-
 impl Parser<'_> {
     /// `Block = "{" { Stmt } "}"`; the span covers both braces.
     pub(super) fn parse_block(&mut self) -> Block {
@@ -29,6 +21,7 @@ impl Parser<'_> {
         if !self.expect(Punct::LBrace) {
             return Block {
                 stmts: Vec::new(),
+                braces: true,
                 span: self.span_from(lo),
             };
         }
@@ -36,6 +29,7 @@ impl Parser<'_> {
         while !self.at(Punct::RBrace) && !self.at_eof() {
             let before = self.pos;
             if let Some(stmt) = self.parse_stmt() {
+                stmts.append(&mut self.earlier);
                 stmts.push(stmt);
             }
             if self.pos == before {
@@ -47,6 +41,7 @@ impl Parser<'_> {
         self.expect(Punct::RBrace);
         Block {
             stmts,
+            braces: true,
             span: self.span_from(lo),
         }
     }
@@ -104,13 +99,7 @@ impl Parser<'_> {
                 StmtKind::DoWhile(WhileStmt { cond, body, span })
             }
             TokenKind::Keyword(Keyword::For) => self.parse_for()?,
-            TokenKind::Keyword(Keyword::Return) => {
-                self.bump();
-                let ends = self.at(Punct::Semi) || self.at(Punct::RBrace) || self.at_eof();
-                let value = (!ends).then(|| self.parse_expr());
-                recover::expect_semi(self);
-                StmtKind::Return(value)
-            }
+            TokenKind::Keyword(Keyword::Return) => self.parse_return(false),
             TokenKind::Keyword(Keyword::Break) => {
                 let keyword = self.bump();
                 let label = self.optional_label();
@@ -157,6 +146,20 @@ impl Parser<'_> {
         Some(self.mk_stmt(kind, span))
     }
 
+    /// `return` with its value, up to its `;`. `inline`: it is the body of an `if` or
+    /// an `else`, with no braces, so its value starts on its line: a `;` missing there
+    /// must not make the next statement the value.
+    fn parse_return(&mut self, inline: bool) -> StmtKind {
+        self.bump();
+        let ends = self.at(Punct::Semi)
+            || self.at(Punct::RBrace)
+            || self.at_eof()
+            || inline && self.line_break_before(self.pos);
+        let value = (!ends).then(|| self.parse_expr());
+        recover::expect_semi(self);
+        StmtKind::Return(value)
+    }
+
     /// `"(" Expr ")"`, the condition of `if`, `while` and `do`.
     fn parse_condition(&mut self) -> Expr {
         if !self.expect(Punct::LParen) {
@@ -168,36 +171,57 @@ impl Parser<'_> {
         cond
     }
 
-    /// The braced body of `if`, `else`, `while`, `do` and `for`, after `keyword`.
-    /// Anything else is EN0104, and one statement taken as the body.
+    /// The braced body of `if`, `else`, `while`, `do` and `for`, after `keyword`; for
+    /// `if` and `else` also a `return` on the same line. Anything else is EN0104, and
+    /// one statement taken as the body.
     fn parse_body(&mut self, keyword: Token) -> Block {
         if self.at(Punct::LBrace) {
             return self.parse_block();
+        }
+        let may_return = keyword.is_keyword(Keyword::If) || keyword.is_keyword(Keyword::Else);
+        let returns = may_return && self.at_kw(Keyword::Return);
+        if returns && !self.line_break_before(self.pos) {
+            let lo = self.lo();
+            let kind = self.parse_return(true);
+            let span = self.span_from(lo);
+            return Block {
+                stmts: vec![self.mk_stmt(kind, span)],
+                braces: false,
+                span,
+            };
         }
         if self.at(Punct::RBrace) || self.at(Punct::Semi) || self.at_eof() {
             self.expected("`{`");
             self.eat(Punct::Semi);
             return Block {
                 stmts: Vec::new(),
+                braces: true,
                 span: self.here(),
             };
         }
         let head_end = self.prev_hi();
-        let stmts: Vec<Stmt> = self.parse_stmt().into_iter().collect();
+        let stmt = self.parse_stmt();
+        let mut stmts = std::mem::take(&mut self.earlier);
+        stmts.extend(stmt);
         let span = match (stmts.first(), stmts.last()) {
             (Some(first), Some(last)) => first.span.to(last.span),
             _ => self.here(),
         };
         if !stmts.is_empty() {
-            self.braces_required(keyword, head_end, span);
+            self.braces_required(keyword, head_end, span, returns);
         }
-        Block { stmts, span }
+        Block {
+            stmts,
+            braces: true,
+            span,
+        }
     }
 
     /// EN0104 at `body`, the one statement after `keyword` with no braces (SPEC
     /// 3.3). The fix-it wraps the statement and the lines after it indented under
-    /// the keyword, and the first of those lines gets a second label.
-    fn braces_required(&mut self, keyword: Token, head_end: BytePos, body: Span) {
+    /// the keyword, and the first of those lines gets a second label. `returns`: the
+    /// body is a `return` that needs no braces on the line before it.
+    fn braces_required(&mut self, keyword: Token, head_end: BytePos, body: Span, returns: bool) {
         let word = self.text(keyword.span).to_owned();
         let indent = self.indent_of(keyword.span.lo).to_owned();
         let width = indent.chars().count();
@@ -233,12 +257,11 @@ impl Parser<'_> {
             }
             line_start = line_end + 1;
         }
-        let same_line = !self
-            .text(Span {
-                lo: head_end,
-                hi: body.lo,
-            })
-            .contains('\n');
+        let gap = Span {
+            lo: head_end,
+            hi: body.lo,
+        };
+        let same_line = !self.text(gap).contains('\n');
         let close = format!("\n{indent}}}");
         let mut edits = Vec::new();
         if same_line {
@@ -267,12 +290,17 @@ impl Parser<'_> {
                     edits,
                 )
             }
+            None if returns && self.text(gap).trim().is_empty() => Help::machine(
+                "put the `return` on the line above, where it needs no braces",
+                vec![Edit::replace(gap, " ")],
+            ),
             None => Help::machine("add braces around the body", edits),
         };
         self.emit(diag.with_help(help));
     }
 
-    /// `IfStmt = "if" "(" Expr ")" Block [ "else" ( IfStmt | Block ) ]`.
+    /// `IfStmt = "if" "(" Expr ")" IfBody [ "else" ( IfStmt | IfBody ) ]`, with
+    /// `IfBody = Block | ReturnStmt`.
     fn parse_if(&mut self) -> IfStmt {
         let lo = self.lo();
         let keyword = self.bump();
@@ -303,15 +331,63 @@ impl Parser<'_> {
         let lo = self.lo();
         let mutable = self.bump().is_keyword(Keyword::Let);
         let binding = self.parse_binding();
-        self.finish_var_decl(lo, mutable, binding)
+        self.finish_var_decls(lo, mutable, binding, false)
     }
 
-    pub(super) fn finish_var_decl(
+    /// The declaration that starts at `lo` with `binding`. TypeScript's further
+    /// variables after a `,` are one EN0100, and recover as declarations of their
+    /// own: the last is returned and the others wait in `earlier`. `head`: it stands
+    /// in the head of a `for`.
+    pub(super) fn finish_var_decls(
         &mut self,
         lo: BytePos,
         mutable: bool,
         binding: Binding,
+        head: bool,
     ) -> VarDecl {
+        let mut decl = self.finish_var_decl(lo, mutable, binding);
+        let mut commas = Vec::new();
+        let mut names = Vec::new();
+        let mut earlier = Vec::new();
+        while self.at(Punct::Comma)
+            && (matches!(self.nth(1).kind, TokenKind::Ident(_))
+                || self.nth_is(1, Punct::LBracket)
+                || self.nth_is(1, Punct::LBrace))
+        {
+            commas.push(self.bump().span);
+            let span = decl.span;
+            earlier.push(self.mk_stmt(StmtKind::VarDecl(decl), span));
+            let lo = self.lo();
+            let binding = self.parse_binding();
+            names.push(self.text(binding.span()).to_owned());
+            decl = self.finish_var_decl(lo, mutable, binding);
+        }
+        if let Some(&first) = commas.first() {
+            let word = if mutable { "let" } else { "const" };
+            let help = if head {
+                Help::text(format!("declare `{}` before the loop", names.join("`, `")))
+            } else {
+                let edits = commas
+                    .iter()
+                    .map(|&comma| Edit::replace(comma, format!("; {word}")))
+                    .collect();
+                Help::suggest("give each variable a declaration of its own", edits)
+            };
+            self.emit(
+                Diagnostic::new(
+                    Code::EN0100,
+                    "expected `;`, found `,`",
+                    first,
+                    format!("one `{word}` declares one variable"),
+                )
+                .with_help(help),
+            );
+        }
+        self.earlier = earlier;
+        decl
+    }
+
+    fn finish_var_decl(&mut self, lo: BytePos, mutable: bool, binding: Binding) -> VarDecl {
         let ty = self.eat(Punct::Colon).then(|| self.parse_type());
         let init = if self.eat(Punct::Eq) {
             // `let y = undefined;`: EN0206's fix-it also gives `y` a nullable type.
@@ -362,7 +438,7 @@ impl Parser<'_> {
             Diagnostic::new(
                 Code::EN0116,
                 "a `const` needs a value",
-                binding_span(binding),
+                binding.span(),
                 label,
             )
             .with_help(Help::text("give it a value, or use `let`")),
@@ -506,7 +582,7 @@ impl Parser<'_> {
                     span: self.span_from(lo),
                 }));
             }
-            let decl = self.finish_var_decl(decl_lo, mutable, binding);
+            let decl = self.finish_var_decls(decl_lo, mutable, binding, true);
             self.expect(Punct::Semi);
             Some(ForInit::VarDecl(decl))
         } else if self.eat(Punct::Semi) {
@@ -531,6 +607,7 @@ impl Parser<'_> {
             self.expect(Punct::Semi);
             Some(ForInit::Expr(expr))
         };
+        let mut around = std::mem::take(&mut self.earlier);
         let cond = (!self.at(Punct::Semi)).then(|| self.parse_expr());
         if let Some(cond) = &cond {
             self.check_assignment(cond, "a condition");
@@ -539,12 +616,23 @@ impl Parser<'_> {
         let step = (!self.at(Punct::RParen)).then(|| self.parse_expr());
         self.expect(Punct::RParen);
         let body = self.within(Scope::Loop(label), |p| p.parse_body(for_word));
-        Some(StmtKind::For(ForStmt {
+        let span = self.span_from(lo);
+        let kind = StmtKind::For(ForStmt {
             init,
             cond,
             step,
             body,
-            span: self.span_from(lo),
+            span,
+        });
+        if around.is_empty() {
+            return Some(kind);
+        }
+        // The head's first variables, seen by the loop and nowhere else.
+        around.push(self.mk_stmt(kind, span));
+        Some(StmtKind::Block(Block {
+            stmts: around,
+            braces: true,
+            span,
         }))
     }
 

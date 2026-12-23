@@ -1,0 +1,9 @@
+const f = id; //~ EN0410 "cannot infer the type of `T` in `id`"
+console.log(twice(twice, 4)); //~ EN0410
+drop(drop); //~ EN0410
+
+private function id<T>(x: T): T { return x; }
+
+private function twice<T>(x: T, n: int): int { return n * 2; }
+
+private function drop<T>(x: T): void {}

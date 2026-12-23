@@ -57,12 +57,15 @@ use std::fs;
 
 use enrang_diag::{CURRENT_MILESTONE, Code, Milestone, Phase};
 use enrang_testkit::{
-    FixtureStatus, GateFinding, GateReport, GateRow, Harness, ROW_FAMILIES, gate_building,
-    gate_covers, parse_covers, workspace_root,
+    FixtureHeader, FixtureStatus, GateFinding, GateReport, GateRow, Harness, ROW_FAMILIES,
+    corpus_programs, gate_building, gate_covers, parse_covers, workspace_root,
 };
 
-use crate::gating::{FakeCli, Run, fake_fixture, fixture_status};
-use crate::support::{Fixture, Place, being_built, fixtures, gate_transcripts, read, run_cached};
+use crate::gating::{FakeCli, Run, fake_fixture, fixture_status, real_scenarios};
+use crate::programs::ends_as_stated;
+use crate::support::{
+    Fixture, Place, Ran, being_built, files_under, fixtures, gate_transcripts, read, run_cached,
+};
 
 /// The milestone of every `C` row: M2 types SPEC 4.5's coercions (TESTING 23).
 const C_ROWS_SINCE: Milestone = Milestone::M2;
@@ -122,10 +125,40 @@ const NOT_FIRED: &[NotFired] = &[
 /// which it is no longer excused, if any.
 pub type NotFired = (&'static str, &'static str, Option<Milestone>);
 
-/// A compile fixture, the row IDs its `//! covers:` lines claim, and the table rows
-/// its `//! row:` lines claim.
+/// The test files that each have to fail, each a scenario of its own.
+const MUST_FAIL: &str = "tests/testrun/must-fail";
+
+/// The scenarios whose `main.en` may claim a row.
+const RUN: &str = "tests/run";
+
+/// Whether the scenario of the must-fail test file, or of the `main.en`, at `path`
+/// prints what its golden says.
+fn reports_its_golden(path: &str) -> bool {
+    let name = path.strip_prefix("tests/").unwrap_or(path);
+    let name = name.strip_suffix(".test.en").unwrap_or(name);
+    let name = name.strip_suffix("/main.en").unwrap_or(name);
+    let mut played = real_scenarios().iter();
+    played.any(|(golden, same)| golden.name == name && *same)
+}
+
+/// What a claim is shown by.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Kind {
+    /// `enrang check` of a compile fixture.
+    Check,
+    /// A run of a corpus program, which ends as its header says.
+    Program,
+    /// What a scenario prints, which is its golden: the report of a must-fail test
+    /// file, or the commands of a directory of [`RUN`].
+    Report,
+}
+
+/// A compile fixture, a corpus program, a must-fail test file or a scenario's `main.en`,
+/// the row IDs its `//! covers:` lines claim, and the table rows a fixture's `//! row:`
+/// lines claim. All but a fixture are accepted, so each stands as a near-miss does.
 #[derive(Clone, Debug)]
 pub struct Claiming {
+    pub kind: Kind,
     pub fixture: Fixture,
     pub covers: Vec<String>,
     pub rows: Vec<String>,
@@ -155,24 +188,33 @@ impl Evidence<'_> {
     fn best(
         &self,
         pick: impl Fn(&Claiming) -> bool,
-        status: impl Fn(&Fixture) -> FixtureStatus,
+        status: impl Fn(&Claiming) -> FixtureStatus,
     ) -> FixtureStatus {
         self.fixtures
             .iter()
             .filter(|claiming| pick(claiming))
-            .map(|claiming| status(&claiming.fixture))
+            .map(status)
             .fold(FixtureStatus::Missing, FixtureStatus::best)
     }
 
     /// Whether a fixture does what its kind says.
-    fn works(&self, fixture: &Fixture) -> FixtureStatus {
-        fixture_status(fixture, self.run)
+    fn works(&self, claiming: &Claiming) -> FixtureStatus {
+        let path = &claiming.fixture.path;
+        let works = match claiming.kind {
+            Kind::Check => return fixture_status(&claiming.fixture, self.run),
+            Kind::Program => ends_as_stated(path, self.run),
+            Kind::Report => reports_its_golden(path),
+        };
+        match works {
+            true => FixtureStatus::Passing,
+            false => FixtureStatus::Failing,
+        }
     }
 
     /// Whether a firing fixture shows `code`: it must anchor the code and fire.
-    fn shows(&self, fixture: &Fixture, code: &str) -> FixtureStatus {
-        if anchors_code(fixture, code) {
-            self.works(fixture)
+    fn shows(&self, claiming: &Claiming, code: &str) -> FixtureStatus {
+        if anchors_code(&claiming.fixture, code) {
+            self.works(claiming)
         } else {
             FixtureStatus::Failing
         }
@@ -184,11 +226,13 @@ fn anchors_code(fixture: &Fixture, code: &str) -> bool {
     matches!(&fixture.anchors, Ok(anchors) if anchors.iter().any(|anchor| anchor.code == code))
 }
 
-/// A fixture's file name without `.fail.en` or `.pass.en`.
+/// A fixture's file name without `.fail.en`, `.pass.en`, `.test.en` or `.en`.
 pub fn stem(fixture: &Fixture) -> &str {
     let name = fixture.path.rsplit('/').next().unwrap_or(&fixture.path);
     name.strip_suffix(".fail.en")
         .or_else(|| name.strip_suffix(".pass.en"))
+        .or_else(|| name.strip_suffix(".test.en"))
+        .or_else(|| name.strip_suffix(".en"))
         .unwrap_or(name)
 }
 
@@ -256,7 +300,7 @@ pub fn gate_c_rows(
                     claiming.fixture.near_miss == near_miss
                         && claiming.covers.iter().any(|claim| claim == id)
                 },
-                |fixture| evidence.works(fixture),
+                |claiming| evidence.works(claiming),
             );
             lines.push(Line {
                 id: format!("{id} {word}"),
@@ -302,7 +346,7 @@ pub fn gate_clauses(
                     let fixture = &claiming.fixture;
                     !fixture.near_miss && fixture.code == code && stem(fixture) == name
                 },
-                |fixture| evidence.shows(fixture, code),
+                |claiming| evidence.shows(claiming, code),
             );
             lines.push(Line {
                 id: format!("{name} {code}"),
@@ -316,7 +360,7 @@ pub fn gate_clauses(
                     let fixture = &claiming.fixture;
                     fixture.near_miss && in_dirs(fixture) && stem(fixture) == name
                 },
-                |fixture| evidence.works(fixture),
+                |claiming| evidence.works(claiming),
             );
             lines.push(Line {
                 id: format!("{name} near-miss"),
@@ -751,7 +795,7 @@ fn attack_lines(
                         && ours(claiming)
                         && (fixture.code == *code || anchors_code(fixture, code))
                 },
-                |fixture| evidence.shows(fixture, code),
+                |claiming| evidence.shows(claiming, code),
             );
             lines.push(Line {
                 id: format!("{first} {code}"),
@@ -762,7 +806,7 @@ fn attack_lines(
         if let Some(since) = row.near_miss {
             let status = evidence.best(
                 |claiming| claiming.fixture.near_miss && ours(claiming),
-                |fixture| evidence.works(fixture),
+                |claiming| evidence.works(claiming),
             );
             lines.push(Line {
                 id: format!("{first} near-miss"),
@@ -1147,7 +1191,7 @@ fn table_row_lines(rows: &[TableRow], cells: &[String], evidence: &Evidence<'_>)
                         && ours(claiming)
                         && (fixture.code == *code || anchors_code(fixture, code))
                 },
-                |fixture| evidence.shows(fixture, code),
+                |claiming| evidence.shows(claiming, code),
             );
             lines.push(Line {
                 id: format!("{} {code}", row.label),
@@ -1158,7 +1202,7 @@ fn table_row_lines(rows: &[TableRow], cells: &[String], evidence: &Evidence<'_>)
         if let Some(since) = row.near_miss {
             let status = evidence.best(
                 |claiming| claiming.fixture.near_miss && ours(claiming),
-                |fixture| evidence.works(fixture),
+                |claiming| evidence.works(claiming),
             );
             lines.push(Line {
                 id: format!("{} near-miss", row.label),
@@ -1171,7 +1215,7 @@ fn table_row_lines(rows: &[TableRow], cells: &[String], evidence: &Evidence<'_>)
                 |claiming| {
                     claims_at(&claims, claiming, at) && stem_names(stem(&claiming.fixture), program)
                 },
-                |fixture| evidence.works(fixture),
+                |claiming| evidence.works(claiming),
             );
             lines.push(Line {
                 id: format!("{} program {program}", row.label),
@@ -1287,7 +1331,7 @@ fn h_row_lines(due: &[(String, Milestone)], evidence: &Evidence<'_>) -> Vec<Line
             since: *since,
             status: evidence.best(
                 |claiming| claiming.covers.iter().any(|claim| claim == id),
-                |fixture| evidence.works(fixture),
+                |claiming| evidence.works(claiming),
             ),
         })
         .collect()
@@ -1415,19 +1459,45 @@ const NOT_FIRED_M3: &[NotFired] = &[
     ("RR-06", "EN0707", None),
 ];
 
-/// The real compile fixtures, each with its claims.
+/// The real compile fixtures, corpus programs, must-fail test files and scenarios, each
+/// with its claims.
 fn real_fixtures() -> Vec<Claiming> {
-    fixtures()
+    let root = workspace_root();
+    let checked = fixtures().into_iter().map(|fixture| {
+        let bytes = fs::read(root.join(&fixture.path)).expect("a fixture");
+        let text = String::from_utf8_lossy(&bytes);
+        Claiming {
+            kind: Kind::Check,
+            covers: parse_covers(&text),
+            rows: parse_row_claims(&text),
+            fixture,
+        }
+    });
+    let ran = |kind, path: String| Claiming {
+        kind,
+        covers: parse_covers(&read(&path)),
+        rows: Vec::new(),
+        fixture: Fixture {
+            path,
+            code: String::new(),
+            near_miss: true,
+            anchors: Ok(Vec::new()),
+            target: Ok(FixtureHeader::default()),
+        },
+    };
+    let programs = corpus_programs(&root).into_iter().map(|path| {
+        let path = path.strip_prefix(&root).expect("in the workspace");
+        ran(Kind::Program, path.to_string_lossy().into_owned())
+    });
+    let reports = files_under(&root.join(MUST_FAIL))
         .into_iter()
-        .map(|fixture| {
-            let bytes = fs::read(workspace_root().join(&fixture.path)).expect("a fixture");
-            let text = String::from_utf8_lossy(&bytes);
-            Claiming {
-                covers: parse_covers(&text),
-                rows: parse_row_claims(&text),
-                fixture,
-            }
-        })
+        .map(|name| ran(Kind::Report, format!("{MUST_FAIL}/{name}")));
+    let scenarios = files_under(&root.join(RUN))
+        .into_iter()
+        .filter(|name| name.ends_with("/main.en"))
+        .map(|name| ran(Kind::Report, format!("{RUN}/{name}")));
+    (checked.chain(programs).chain(reports))
+        .chain(scenarios)
         .collect()
 }
 
@@ -1786,6 +1856,7 @@ const ATTACK_WITHOUT_NEAR_MISS: &[&str] = &[
 /// A fake fixture whose claims are read from its text, as the real ones are.
 fn fake_claiming(path: &str, text: &str) -> Claiming {
     Claiming {
+        kind: Kind::Check,
         fixture: fake_fixture(path, text),
         covers: parse_covers(text),
         rows: parse_row_claims(text),
@@ -3095,6 +3166,38 @@ pub fn register_m3(h: &mut Harness) {
                 .find(|l| l.id.ends_with("EN0707"))
                 .expect("the line");
             assert_eq!(t628.status, FixtureStatus::Missing);
+        },
+    );
+    h.case(
+        "covers/a corpus program and a must-fail test file are evidence",
+        || {
+            // H15 and H25 are shown by programs, V-ME-10-err by a test's report, and a
+            // program that ends otherwise shows nothing.
+            let fixtures = real_fixtures();
+            let evidence = |run| Evidence {
+                fixtures: &fixtures,
+                run,
+            };
+            let due = |id: &str| vec![(id.to_owned(), Milestone::M4)];
+            let quiet = |_: &Place, _: &[String]| Ran {
+                stdout: String::new(),
+                stderr: String::new(),
+                code: 0,
+            };
+            for id in ["H15", "H25"] {
+                let status = |run| h_row_lines(&due(id), &evidence(run))[0].status;
+                assert_eq!(status(&run_cached), FixtureStatus::Passing, "{id}");
+                assert_eq!(status(&quiet), FixtureStatus::Failing, "{id}");
+            }
+            let rows = real_attack_rows_m3();
+            let row = rows.iter().find(|r| r.ids[0] == "V-ME-10-err");
+            let lines = attack_lines(
+                &[row.expect("the row").clone()],
+                &evidence(&run_cached),
+                &|_, _| false,
+            );
+            let status: Vec<_> = lines.iter().map(|l| (l.id.as_str(), l.status)).collect();
+            assert_eq!(status, [("V-ME-10-err near-miss", FixtureStatus::Passing)]);
         },
     );
     h.case(

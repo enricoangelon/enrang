@@ -18,6 +18,8 @@ enrang-layout = { path = "../enrang-layout" }
 enrang-sema = { path = "../enrang-sema" }
 enrang-mir = { path = "../enrang-mir" }
 enrang-mirbuild = { path = "../enrang-mirbuild" }
+enrang-mono = { path = "../enrang-mono" }
+enrang-vm = { path = "../enrang-vm" }
 enrang-borrowck = { path = "../enrang-borrowck" }
 
 [dev-dependencies]

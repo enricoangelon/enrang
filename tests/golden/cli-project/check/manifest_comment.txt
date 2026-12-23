@@ -1,0 +1,6 @@
+$ enrang check main.en
+[exit 2]
+[stdout]
+[stderr]
+error: enrang.json is not valid JSON: line 2, column 3
+help: JSON has no comments

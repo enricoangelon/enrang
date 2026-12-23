@@ -1,3 +1,5 @@
+//! stdout: woof beep\nhello, beep\n16\nbeep\ntrue 1
+//! differs: sizeOf<&Speaker>
 const rex = new Dog {};
 const robo = new Robot {};
 console.log(pick(&rex, &robo, true).speak(), pick(&rex, &robo, false).speak());

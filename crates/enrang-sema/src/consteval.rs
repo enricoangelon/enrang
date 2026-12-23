@@ -358,7 +358,7 @@ pub(crate) fn eval(tcx: &Tcx, body: &Body, e: &Expr) -> Result<ConstTree, ConstE
 // ---------------------------------------------------------------------------------
 // Contexts (4F): the places typing hands const eval an expression.
 
-/// Evaluates every constant item of the user's modules, in declaration order (plan
+/// Evaluates every constant item, in declaration order (plan
 /// d.1 step 5): first each enum's computed case values (S:591), with `@repr`'s fit
 /// (S:1288), another enum's computed values that one reads computed first; then
 /// each `const` initialiser, whose value `Tcx` keeps (`set_const`), a constant
@@ -370,13 +370,7 @@ pub(crate) fn eval(tcx: &Tcx, body: &Body, e: &Expr) -> Result<ConstTree, ConstE
 /// complete.
 pub(crate) fn check_items(sema: &mut Sema) {
     prepare(sema);
-    let items: Vec<ItemAst> = sema
-        .decls
-        .items
-        .iter()
-        .filter(|item| !sema.program.modules[sema.res.index(item.module)].library)
-        .cloned()
-        .collect();
+    let items: Vec<ItemAst> = sema.decls.items.clone();
     for item in &items {
         if let ItemAstKind::Enum(adt, decl, _) = &item.kind {
             pend_cases(sema, *adt, decl);
@@ -2714,24 +2708,11 @@ fn float_text(fty: Option<FloatTy>, bits: u64) -> String {
 }
 
 /// A payload-free enum case's discriminant: its written integer, or the one after
-/// the case before, from 0 (S:591); `None` for a payload or text enum.
+/// the case before, from 0 (S:591); `None` for a payload or text enum. Delegates
+/// to `hir::EnumDef::discriminant` (a.1), the one rule shared by layout, `tag_value`
+/// and sema's `as` fold.
 fn discriminant(tcx: &Tcx, adt: AdtId, variant: VariantIdx) -> Option<i128> {
-    let en = tcx.adt(adt).as_enum()?;
-    if !en.is_payload_free() || en.values == EnumValues::Texts {
-        return None;
-    }
-    let mut next: i128 = 0;
-    for (index, case) in en.variants.iter().enumerate() {
-        let value = match case.value {
-            Some(VariantValue::Int(value)) => value,
-            _ => next,
-        };
-        if index == variant.0 as usize {
-            return Some(value);
-        }
-        next = value.checked_add(1)?;
-    }
-    None
+    tcx.adt(adt).as_enum()?.discriminant(variant)
 }
 
 /// The number of nodes in a tree.

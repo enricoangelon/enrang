@@ -1,0 +1,5 @@
+test("first", () => { expect(1).toBe(2); });
+
+test("two\nlines", () => { expect(1).toBe(2); });
+
+test("right", () => { expect(1).toBe(1); });

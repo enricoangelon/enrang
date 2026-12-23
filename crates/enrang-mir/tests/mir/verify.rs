@@ -425,6 +425,16 @@ fn mutants() -> Vec<Mutant> {
         ),
         (Rule::NoParams, "a parameter", "generic", &[], Some(mono)),
         (
+            Rule::RefPlaces,
+            "an array of references in a tuple",
+            "valid",
+            &[(
+                "  let _17: Box<Dog> temp;\n",
+                "  let _17: Box<Dog> temp;\n  let _18: [i64, (&i64)[]] temp;\n",
+            )],
+            None,
+        ),
+        (
             Rule::CheckRuns,
             "a statement after a run",
             "valid",

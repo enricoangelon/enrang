@@ -1,0 +1,8 @@
+//! stdout: 999
+//! allocs: 0
+let units: Unit[] = [];
+for (let i = 0; i < 1000; i++) { units.push(new Unit()); }
+units.pop();
+console.log(units.length());
+
+private final class Unit {}

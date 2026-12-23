@@ -1,0 +1,105 @@
+$ enrang test --ci EN1107.test.en
+[exit 1]
+[stdout]
+FAIL EN1107.test.en
+  no anchor  FAILED
+  nothing is reported  FAILED
+  another code, on another line  FAILED
+  another message  FAILED
+  an error  FAILED
+  an anchor on an error  FAILED
+  no such target  FAILED
+  a bad anchor  FAILED
+
+fail[EN1107]: this `compileFails` and its anchors do not agree
+ --> EN1107.test.en:1:27
+  |
+1 | compileFails("no anchor", raw`const x = 1;`);
+  |                           ^^^^^^^^^^^^^^^^^ nothing here says which error to expect: `//~` and a code, on its line
+  |
+help: rerun this test
+  |
+  | enrang test EN1107.test.en -t "no anchor"
+  = explain: run `enrang explain EN1107`
+
+fail[EN1107]: this `compileFails` and its anchors do not agree
+ --> EN1107.test.en:6:21
+  |
+6 |   const x: i64 = 1; //~ EN0401
+  |                     ^^^^^^^^^^ EN0401 is not reported here
+  |
+help: rerun this test
+  |
+  | enrang test EN1107.test.en -t "nothing is reported"
+  = explain: run `enrang explain EN1107`
+
+fail[EN1107]: this `compileFails` and its anchors do not agree
+  --> EN1107.test.en:13:16
+   |
+13 |   const x = 1; //~ EN0401
+   |                ^^^^^^^^^^ EN0401 is not reported here
+14 |   const y: string = 1;
+   |                     - no anchor for EN0401: mismatched types: expected `string`, found `int`
+   |
+help: rerun this test
+   |
+   | enrang test EN1107.test.en -t "another code, on another line"
+   = explain: run `enrang explain EN1107`
+
+fail[EN1107]: this `compileFails` and its anchors do not agree
+  --> EN1107.test.en:21:24
+   |
+21 |   const y: string = 1; //~ EN0401 "expected a banana"
+   |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the message is: mismatched types: expected `string`, found `int`
+   |
+help: rerun this test
+   |
+   | enrang test EN1107.test.en -t "another message"
+   = explain: run `enrang explain EN1107`
+
+fail[EN1107]: this `compileOk` and its anchors do not agree
+  --> EN1107.test.en:28:21
+   |
+28 |   const y: string = 1;
+   |                     ^ no anchor for EN0401: mismatched types: expected `string`, found `int`
+   |
+help: rerun this test
+   |
+   | enrang test EN1107.test.en -t "an error"
+   = explain: run `enrang explain EN1107`
+
+fail[EN1107]: this `compileOk` and its anchors do not agree
+  --> EN1107.test.en:32:61
+   |
+32 | compileOk("an anchor on an error", raw`const y: string = 1; //~ EN0401`);
+   |                                                             ^^^^^^^^^^ `compileOk` holds no error: this takes `compileFails`
+   |
+help: rerun this test
+   |
+   | enrang test EN1107.test.en -t "an anchor on an error"
+   = explain: run `enrang explain EN1107`
+
+fail[EN1107]: this `compileFails` and its anchors do not agree
+  --> EN1107.test.en:37:3
+   |
+37 |   //! target: pdp11
+   |   ^^^^^^^^^^^^^^^^^ unknown target `pdp11`
+   |
+help: rerun this test
+   |
+   | enrang test EN1107.test.en -t "no such target"
+   = explain: run `enrang explain EN1107`
+
+fail[EN1107]: this `compileFails` and its anchors do not agree
+  --> EN1107.test.en:42:55
+   |
+42 | compileFails("a bad anchor", raw`const y: string = 1; //~ EN0401 expected`);
+   |                                                       ^^^^^^^^^^^^^^^^^^^ an anchor is a code and maybe a piece of its message in double quotes
+   |
+help: rerun this test
+   |
+   | enrang test EN1107.test.en -t "a bad anchor"
+   = explain: run `enrang explain EN1107`
+
+Tests  8 failed, 0 passed, 8 total
+[stderr]

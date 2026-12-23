@@ -1,0 +1,8 @@
+//! stdout: 19900
+//! allocs: 200
+let total = 0;
+for (let i = 0; i < 200; i++) {
+  const b = new Box(i);
+  total += *b;
+}
+console.log(total);

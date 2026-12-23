@@ -5,17 +5,18 @@
 //! decides (a type, an operation), and [`IntrinsicName`], the payload-free name that
 //! `@intrinsic("Kind")` binds, with `ALL`, the name table and the safety bit: set for
 //! a kind a safe declaration names, as `SizeOf` is, or that mirbuild emits in safe
-//! code, as `AllocArray` is; clear for `SliceFromRaw`, the memory, volatile and
+//! code, as `AllocArray` is; clear for the two `FromRaw`s, the memory, volatile and
 //! unaligned kinds and `DivWideU32`, which only an `unsafe` declaration names. The
 //! MIR verifier reads the bit, and a meta-test compares it with every `@intrinsic`
 //! declaration of the library.
 //!
 //! `AtomicAlu(AluOp)` and `AtomicBitTest(bool)` carry a parameter that an
-//! `@intrinsic("...")` string cannot name (plan doc gap G13): the name binds the
-//! kind, and the declaration that uses it decides the payload.
+//! `@intrinsic("...")` string cannot name (plan doc gap G13): the string binds the
+//! kind, and the name of the member that uses it decides the payload.
 
 use std::fmt;
 
+use enrang_base::Symbol;
 use enrang_target::Feature;
 
 use crate::ids::FieldIdx;
@@ -78,6 +79,12 @@ macro_rules! define_intrinsics {
 }
 
 define_intrinsics! {
+    // The value at a pointer, whose place is left as it is, and one stored with no
+    // drop of the old: `read` and `write`.
+    MemRead = false,
+    MemWrite = false,
+    // (p: *T, n: isize) -> *T: `n` elements on, which stays in its allocation.
+    PtrAdd = true,
     VolatileRead = false,
     VolatileWrite = false,
     ReadUnaligned = false,
@@ -104,6 +111,20 @@ define_intrinsics! {
     ToBitsCanon = true,
     FromBits = true,
     SliceFromRaw(Ty) = false,
+    // (p: *u8, n: usize) -> &string: a part of a string, which is only read.
+    StrFromRaw = false,
+    // The low bits of an integer at another integer type's width ([K15]).
+    IntWrap = true,
+    // Two integers of one type, with no overflow check: what a library body generic
+    // in the integer type cannot write.
+    IntAdd = true,
+    IntSub = true,
+    IntMul = true,
+    IntShl = true,
+    IntShr = true,
+    IntLess = true,
+    // A float at another float type, rounded when that is narrower.
+    FloatCast = true,
 }
 
 impl IntrinsicName {
@@ -114,12 +135,79 @@ impl IntrinsicName {
             .copied()
             .find(|k| k.name() == name)
     }
+
+    /// The kind this name makes at a call whose first type argument is `first`: the
+    /// payload-free kinds, the kinds whose payload is that type, and the atomic ones,
+    /// where the member's own name, `member`, says which operation it is. `cpu.has`
+    /// and `offsetOf` are compiler forms, so no declaration names their kinds.
+    pub fn kind(self, member: Option<Symbol>, first: Option<Ty>) -> Option<IntrinsicKind> {
+        use IntrinsicName as N;
+        let member = member.map_or("", Symbol::as_str);
+        Some(match self {
+            N::MemRead => IntrinsicKind::MemRead,
+            N::MemWrite => IntrinsicKind::MemWrite,
+            N::PtrAdd => IntrinsicKind::PtrAdd,
+            N::VolatileRead => IntrinsicKind::VolatileRead,
+            N::VolatileWrite => IntrinsicKind::VolatileWrite,
+            N::ReadUnaligned => IntrinsicKind::ReadUnaligned,
+            N::WriteUnaligned => IntrinsicKind::WriteUnaligned,
+            N::MemCopy => IntrinsicKind::MemCopy,
+            N::MemCopyOverlap => IntrinsicKind::MemCopyOverlap,
+            N::MemSet => IntrinsicKind::MemSet,
+            N::AtomicLoad => IntrinsicKind::AtomicLoad,
+            N::AtomicStore => IntrinsicKind::AtomicStore,
+            N::AtomicExchange => IntrinsicKind::AtomicExchange,
+            N::AtomicFence => IntrinsicKind::AtomicFence,
+            N::AtomicCompareExchange => IntrinsicKind::AtomicCompareExchange,
+            N::AtomicFetchAdd => IntrinsicKind::AtomicFetchAdd,
+            N::MulWideU32 => IntrinsicKind::MulWideU32,
+            N::DivWideU32 => IntrinsicKind::DivWideU32,
+            N::ToBitsCanon => IntrinsicKind::ToBitsCanon,
+            N::FromBits => IntrinsicKind::FromBits,
+            N::StrFromRaw => IntrinsicKind::StrFromRaw,
+            N::IntWrap => IntrinsicKind::IntWrap,
+            N::IntAdd => IntrinsicKind::IntAdd,
+            N::IntSub => IntrinsicKind::IntSub,
+            N::IntMul => IntrinsicKind::IntMul,
+            N::IntShl => IntrinsicKind::IntShl,
+            N::IntShr => IntrinsicKind::IntShr,
+            N::IntLess => IntrinsicKind::IntLess,
+            N::FloatCast => IntrinsicKind::FloatCast,
+            N::SizeOf => IntrinsicKind::SizeOf(first?),
+            N::AlignOf => IntrinsicKind::AlignOf(first?),
+            N::AllocArray => IntrinsicKind::AllocArray(first?),
+            N::SliceFromRaw => IntrinsicKind::SliceFromRaw(first?),
+            N::AtomicAlu => IntrinsicKind::AtomicAlu(match member {
+                "add" => AluOp::Add,
+                "sub" => AluOp::Sub,
+                "and" => AluOp::And,
+                "or" => AluOp::Or,
+                "xor" => AluOp::Xor,
+                _ => return None,
+            }),
+            N::AtomicIncDecTest => IntrinsicKind::AtomicIncDecTest(member == "incAndTestZero"),
+            N::AtomicBitTest => IntrinsicKind::AtomicBitTest(member == "testAndSet"),
+            N::CpuHas | N::OffsetOf => return None,
+        })
+    }
 }
 
 impl IntrinsicKind {
     /// Whether the kind's safety bit is set.
     pub fn is_safe(&self) -> bool {
         self.name().is_safe()
+    }
+
+    /// The type the kind is of.
+    pub fn ty_mut(&mut self) -> Option<&mut Ty> {
+        match self {
+            IntrinsicKind::SizeOf(t)
+            | IntrinsicKind::AlignOf(t)
+            | IntrinsicKind::OffsetOf(t, _)
+            | IntrinsicKind::AllocArray(t)
+            | IntrinsicKind::SliceFromRaw(t) => Some(t),
+            _ => None,
+        }
     }
 
     /// `CpuHas` of the feature spelled `feature` (`sse2`), for a reader that cannot

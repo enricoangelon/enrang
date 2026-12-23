@@ -1,3 +1,4 @@
+//! stdout: 6\n[7, 7, 7] [1, 0, 0, 0]
 let sector: u8[4] = [0; 4];
 read(0, &sector);
 let b: Box<u8[]> = new Box([0, 0, 0]);

@@ -1,0 +1,12 @@
+//! stdout: 10 0\n10 10\ntrue 11 10\ntrue 0
+//! allocs: 2
+let xs = i64[].withCapacity(10);
+console.log(xs.capacity(), xs.length());
+for (let i = 0; i < 10; i++) {
+  xs.push(i);
+}
+console.log(xs.capacity(), xs.length());
+xs.push(10);
+console.log(xs.capacity() >= 11, xs.length(), xs[10]);
+xs.clear();
+console.log(xs.capacity() >= 11, xs.length());

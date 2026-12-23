@@ -25,7 +25,7 @@
 //! A type that an error made is `Error`, which absorbs every later check.
 
 use enrang_base::Span;
-use enrang_diag::{Code, Diagnostic, Help};
+use enrang_diag::{Code, Diagnostic, Edit, Help};
 use enrang_hir::{
     Abi, AdtKind, AliasDef, DefId, DefKind, FnPtrSig, LangItem, Mark, PrimTy, Res, Shape, Ty,
     TyKind,
@@ -128,11 +128,12 @@ fn lower_in(sema: &mut Sema, at: ScopeAt, t: &ast::TypeExpr, place: Place) -> Ty
                 } else {
                     "not a parameter's type"
                 };
-                sema.err(
-                    Code::EN0705,
-                    "a closure type can be written only as a parameter's type",
-                    t.span,
-                    label,
+                let message = "a closure type can be written only as a parameter's type";
+                let help =
+                    "use a function pointer: an arrow that uses no outer variable becomes one";
+                sema.dcx.emit(
+                    Diagnostic::new(Code::EN0705, message, t.span, label)
+                        .with_help(Help::suggest(help, vec![Edit::insert(t.span.lo, "fn")])),
                 );
                 return error;
             }

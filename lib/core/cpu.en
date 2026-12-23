@@ -1,5 +1,6 @@
-// SPEC 10.3, `cpu`: `core/cpu`. Signatures with explicit marks; bodies arrive at M4 (ARCHITECTURE 10).
-// `cpu.has("f")` is a compiler form (SPEC 6).
+// SPEC 10.3, `cpu`: `core/cpu`. `cpu.has("f")` is a compiler form (SPEC 6).
+// What the processor says of itself. The VM has none, so a program that reaches one of these runs natively only
+// (EN1201); the detection of ARCHITECTURE 8.3 comes with the first native target.
 public function vendor(): &string { unreachable(); }
 
 public function levelOf(): &string { unreachable(); }

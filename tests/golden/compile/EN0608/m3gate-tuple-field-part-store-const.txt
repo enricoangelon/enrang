@@ -2,15 +2,16 @@ $ enrang check tests/compile/EN0608/m3gate-tuple-field-part-store-const.fail.en
 [exit 1]
 [stdout]
 [stderr]
-error[EN0608]: cannot change `this.t[0]`, because `TABLE` is a top-level `const`
+error[EN0608]: `this.t[0]` may be written through, so it can't take a read-only reference
   --> tests/compile/EN0608/m3gate-tuple-field-part-store-const.fail.en:9:5
    |
- 9 |     this.t[0] = &TABLE; //~ EN0608 "cannot change `this.t[0]`, because `TABLE`"
-   |     ^^^^^^^^^^^^^^^^^^ written here
+ 9 |     this.t[0] = &TABLE; //~ EN0608 "`this.t[0]` may be written through"
+   |     ^^^^^^^^^^^^^^^^^^ stored here
 ...
 13 | private const TABLE: i64[3] = [1, 2, 3];
    |               ----- declared `const` here
    |
+   = note: it comes from `TABLE`, a top-level `const`
    = explain: run `enrang explain EN0608`
 
 error: aborting due to 1 previous error

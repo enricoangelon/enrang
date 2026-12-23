@@ -1,4 +1,5 @@
 //! covers: H37
+//! stdout: 1
 let buf: u8[] = [1];
 let t: [&u8[], i32] = [&buf, 1];
 const r = &t;

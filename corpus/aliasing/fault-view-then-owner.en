@@ -1,0 +1,10 @@
+//! fault: aliasing
+let xs: i64[] = [1, 2, 3];
+unsafe {
+  const all = Slice<i64>.fromRaw(xs.asPtr(), 3);
+  all[0] = 5;
+  const p = &xs[0] as *i64;
+  const seen = &*p;
+  all[0] = 6;
+  console.log(seen);
+}

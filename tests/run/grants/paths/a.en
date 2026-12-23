@@ -1,0 +1,8 @@
+import { fs } from "os";
+
+// The code of each refusal is the system's.
+for (const p of ["", "notes.txt/", "notes.txt/x", "no/", ".", "a\0b"]) {
+  const read = fs.readFile(&p);
+  const written = fs.writeFile(&p, "x");
+  console.log([p], read, written);
+}

@@ -1,3 +1,4 @@
+//! stdout: val\nslot\n[2, 2]\n[6]
 let xs: i64[] = [1, 2];
 const v = val(&xs);
 *slot(&xs) = v;

@@ -1,0 +1,8 @@
+//! stdout: 10 2 1\n12
+//! allocs: 3
+let a = new Box(1);
+const b = new Box(2);
+const c = a.clone();
+*a = 10;
+console.log(*a, *b, *c);
+console.log(a.unbox() + b.unbox());

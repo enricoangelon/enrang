@@ -15,6 +15,7 @@ error[EN0706]: `s2` cannot change while `a` still points into it
    |              - `a` is used again here
    |
    = rule: a value has many shared borrows or one exclusive borrow, never both.
+help: keep a copy: const a = *x.peek();
    = explain: run `enrang explain EN0706`
 
 error[EN0706]: `s2` cannot change while `a` still points into it
@@ -32,6 +33,7 @@ error[EN0706]: `s2` cannot change while `a` still points into it
    |              - `a` is used again here
    |
    = rule: a value has many shared borrows or one exclusive borrow, never both.
+help: keep a copy: const a = *x.peek();
    = explain: run `enrang explain EN0706`
 
 error[EN0706]: `s2` cannot change while `a` still points into it
@@ -47,6 +49,7 @@ error[EN0706]: `s2` cannot change while `a` still points into it
    |              - `a` is used again here
    |
    = rule: a value has many shared borrows or one exclusive borrow, never both.
+help: keep a copy: const a = *x.peek();
    = explain: run `enrang explain EN0706`
 
 error[EN0706]: `s2` cannot change while `a` still points into it
@@ -61,6 +64,7 @@ error[EN0706]: `s2` cannot change while `a` still points into it
    |              - `a` is used again here
    |
    = rule: a value has many shared borrows or one exclusive borrow, never both.
+help: keep a copy: const a = *x.peek();
    = explain: run `enrang explain EN0706`
 
 error: aborting due to 4 previous errors

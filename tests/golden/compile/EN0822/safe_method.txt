@@ -1,0 +1,18 @@
+$ enrang check tests/compile/EN0822/safe_method.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0822]: `Bump` does not satisfy `GlobalAllocator`: `alloc` is not `unsafe`
+ --> tests/compile/EN0822/safe_method.fail.en:7:43
+  |
+4 |   public alloc(size: usize, align: usize): *u8 { return ptr.null<u8>(); }
+  |          ----- `Bump.alloc` is not `unsafe`
+5 |   public unsafe dealloc(p: *u8, size: usize, align: usize): void {}
+6 | }
+7 | @globalAllocator private unsafe let heap: Bump; //~ EN0822
+  |                                           ^^^^ required by `@globalAllocator`
+  |
+help: the library's `FreeListHeap` is one, or write a class that `implements GlobalAllocator`
+  = explain: run `enrang explain EN0822`
+
+error: aborting due to 1 previous error

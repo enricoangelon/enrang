@@ -1,0 +1,38 @@
+$ enrang explain T0001
+[exit 0]
+[stdout]
+T0001: value matcher found different values
+
+A matcher compared a value with what the test says it should be, and they differ. The report shows both, and for arrays and objects the place of the first differences, as in `users[1].tags`. `toBe` compares by value to any depth: two arrays are equal when their elements are, two objects when they are of one class and their fields are. A class's own `equals` is never used, so that code under test doesn't judge itself. Numbers are compared exactly; for a float that was calculated use `toBeCloseTo(value, distance)`.
+
+Failing:
+
+    // file: cart.test.en
+    test("adds up", () => { expect(total(&[3, 4])).toBe(7); });
+
+    private function total(xs: &int[]): int { return xs.length() as int; }
+    $ enrang test
+    fail[T0001]: `toBe` found different values
+     --> cart.test.en:1:32
+      |
+    1 | test("adds up", () => { expect(total(&[3, 4])).toBe(7); });
+      |                                ^^^^^^^^^^^^^^ actual
+      |                                                     - expected
+      |
+      = note: difference:
+              - 7   expected
+              + 2   actual
+      = note: ran on vm64, used 1053 of 200000000 fuel
+    help: rerun this test
+      |
+      | enrang test cart.test.en -t "adds up"
+      = explain: run `enrang explain T0001`
+
+Fixed:
+
+    // file: cart.test.en
+    test("adds up", () => { expect(total(&[3, 4])).toBe(7); });
+
+    private function total(xs: &int[]): int { return xs.reduce(0, (a, x) => a + *x); }
+    $ enrang test
+[stderr]

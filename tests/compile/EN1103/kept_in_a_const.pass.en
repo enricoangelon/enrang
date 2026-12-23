@@ -1,0 +1,5 @@
+// This `expect` is a function of the file's own, so its result is a value.
+const e = expect(1);
+console.log(e, expect(2));
+
+private function expect(n: int): int { return n + 1; }

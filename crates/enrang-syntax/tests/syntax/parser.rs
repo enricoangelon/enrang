@@ -27,7 +27,7 @@ impl Parsed {
     pub fn new(name: &str, text: &str) -> Parsed {
         let file = source(name, text);
         let mut dcx = DiagCtx::new();
-        let tree = parse_file(&file, &mut NodeIdGen::new(), ParseMode::Test, &mut dcx);
+        let tree = parse_file(&file, &mut NodeIdGen::new(), ParseMode::Check, &mut dcx);
         let diags = dcx.take();
         Parsed { file, tree, diags }
     }
@@ -1493,6 +1493,30 @@ fn register_structure(h: &mut Harness) {
             panic!("a test");
         };
         assert!(matches!(panics.extra, Some(TestExtra::Message(_))));
+    });
+    h.case("parser/structure/a `test.each` as Jest writes it", || {
+        let help = |text: &str| {
+            let parsed = Parsed::new("s.test.en", text);
+            let [one] = &parsed.diags[..] else {
+                panic!("{}", parsed.listing());
+            };
+            assert_eq!(parsed.tree.items.len(), 2, "the next test is still read");
+            let help = one.helps.first().expect("a help").message.clone();
+            (one.message.clone(), help)
+        };
+        let next = "test(\"b\", () => {});\n";
+        let (message, _) = help(&format!(
+            "test.each(\"a\", [1, 2], (n: &int) => {{ f(n); }});\n{next}"
+        ));
+        assert_eq!(message, "the cases of a `test.each` are made by a function");
+        let (message, help) = help(&format!(
+            "test.each([1, 2])(\"a\", (n: &int) => {{ f(n); }});\n{next}"
+        ));
+        assert_eq!(message, "the name of a `test.each` comes before its cases");
+        assert!(
+            help.starts_with("write `test.each(\"name\", () => [...]"),
+            "{help}"
+        );
     });
     h.case("parser/structure/destructuring nests", || {
         let parsed = Parsed::new(

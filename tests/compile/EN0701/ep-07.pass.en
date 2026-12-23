@@ -1,3 +1,4 @@
+//! stdout: Lexer { src: 'let x', pos: 0 }
 const source = "let x";
 let lx = new Lexer(&source);
 const b = lx.toString();

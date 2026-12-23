@@ -1,0 +1,37 @@
+private class Animal {
+  public constructor(public name: string) {}
+}
+
+private class Dog extends Animal {
+  public tricks: int = 2;
+
+  public constructor(name: string) { super(name); }
+}
+
+private function parse(s: &string): Result<int> {
+  if (s == "") { return Err("nothing here"); }
+  return Ok(1);
+}
+
+test("integers of two types", () => {
+  const small: i32 = -7;
+  const wide: i64 = -5;
+  const big: u64 = 18446744073709551615;
+  expect(small).toBeLessThan(wide);
+  expect(wide).toBeGreaterThan(small);
+  expect(wide).toBeGreaterThanOrEqual(small);
+  expect(small).toBeLessThan(big);
+  expect(big).toBeGreaterThan(wide);
+  expect(big).toBeGreaterThan(5 as u8);
+  expect(small).not.toBeLessThanOrEqual(-8 as i16);
+});
+
+test("an error by its text", () => {
+  expect(parse("")).toBeErr("nothing here");
+  expect(parse("")).not.toBeErr("nothing");
+});
+
+test("an object of a class that extends another", () => {
+  const dog: Box<Animal> = new Box(new Dog("rex"));
+  expect(dog).toBe(new Box(new Animal("rex")));
+});

@@ -167,6 +167,29 @@ private class Pair<A, B> {
 }
 --- typescript
 TypeScript reports this as TS2314, unless the missing parameters have defaults. Enrang type parameters have no defaults, so each one is written, or each one is inferred.
+=== EN0310
+--- rule
+A program for a system with processes, or for the VM, starts in one file, and that file says what runs: its statements at the top level, in order, or its function `main`. A file that has neither only declares things, so running it would do nothing, and it is EN0310. Write what the program does at the top level, or in a `main`, which may also return an `i32`, the program's exit status, or a `Result<void>`. `enrang check` accepts such a file, since another file may import what it declares.
+--- failing
+// file: shapes.en
+public function area(w: f64, h: f64): f64 { return w * h; }
+$ enrang run --vm shapes.en
+error[EN0310]: `shapes.en` has no top-level statements and no `main`
+ --> shapes.en:1:1
+  |
+1 | public function area(w: f64, h: f64): f64 { return w * h; }
+  | ^ nothing in this file runs
+  |
+help: write what the program does at the top level, or in `function main(): void`
+  = explain: run `enrang explain EN0310`
+--- fixed
+// file: shapes.en
+console.log(area(2, 3));
+
+public function area(w: f64, h: f64): f64 { return w * h; }
+$ enrang run --vm shapes.en
+--- typescript
+Node runs any file, and one that only exports functions ends at once without a word. Enrang says that nothing in the file runs.
 === EN0311
 --- rule
 `import { x } from "p"` binds only a `public` item of `p`, or one that `p` re-exports. Importing a `private` item is EN0311, and so is naming one through a namespace, as `u.Helper` does after `import * as u from "./user";`. A `private` item belongs to its module and its `.test.en` part; make it `public` if other modules need it.
@@ -254,3 +277,97 @@ public function main(): void {
 }
 --- typescript
 TypeScript has no entry function: a module's top-level code is the program. Enrang takes either form, top-level statements or a `main`, so a file holding both is likely a mistake.
+=== EN0315
+--- rule
+A module can be shared without its source, as the interface file that `enrang check` writes for it: `out/interfaces/lib.eni` in a project, put where `lib.en` would be. The file holds the module's compiled code, made by one version of the compiler for one target, and against the modules it imports as they were then. When one of these has changed in a way that the code depends on, or the file is damaged, it is EN0315, and the note says what differs. Only its source can make it again: get a file made for this program, or the source. A module that has its source is always compiled from it, so it is never out of date.
+--- failing
+// file: main.en
+import { twice } from "./lib";
+
+console.log(twice(4));
+
+// file: lib.eni
+enrang-interface 1
+compiler enrang 0.0.9 77e1c5ad0b3f9d24
+target x86_64-linux
+content 90d3be1a7c42f658
+
+[declarations 1]
+public function twice(n: i64): i64 {}
+$ enrang check main.en
+error[EN0315]: `lib.eni` is out of date, and there is no `lib.en` to make it again from
+ --> main.en:1:23
+  |
+1 | import { twice } from "./lib";
+  |                       ^^^^^^^ this module has only its interface file
+  |
+  = note: it is in the format `enrang-interface 1`, and this compiler reads `enrang-interface 2`
+help: get a `lib.eni` made for this program by `enrang check`, or the module's source
+  = explain: run `enrang explain EN0315`
+--- fixed
+// file: main.en
+import { twice } from "./lib";
+
+console.log(twice(4));
+
+// file: lib.en
+public function twice(n: i64): i64 { return n * 2; }
+$ enrang check main.en
+--- typescript
+A package shares its compiled `.js` beside a `.d.ts` that describes it, and nothing checks that the two agree, or that they fit the version of a package they import. An interface file holds both, and the compiler checks that it fits before the program runs.
+=== EN0316
+--- rule
+An interface file holds the compiled code of a module that has no source here, and the compiler checks that code as it checks its own: its types, its moves and borrows, and that each function does to its arguments what the file says it does. Code that fails while nothing it depends on has changed did not come from this compiler, or was changed afterwards, and it is EN0316. Get the file again from whoever shares the module, or get its source. The check finds mistakes and is no protection from the file's author, whose code may hold `unsafe` like any other: use the files of people you trust.
+--- failing
+// file: main.en
+import { reset } from "./lib";
+
+let count = 3;
+reset(&count);
+console.log(count);
+
+// file: lib.eni
+enrang-interface 2
+compiler ...
+target x86_64-linux
+content ...
+
+[declarations 1]
+public function reset(x: &i64): void {}
+
+[contracts 1]
+::reset perms(read) sources() result none
+
+[bodies 7]
+fn ::reset {
+  let _1: &i64; // x
+  bb0: {
+    *_1 = const 0: i64;
+    return;
+  }
+}
+
+[places 1]
+1:1-49 1:1-49 1:23-24 1:40-46 1:48-49
+$ enrang check main.en
+error[EN0316]: the interface file of `lib.en` says `reset` only reads `x`, but its code changes it
+ --> main.en:1:23
+  |
+1 | import { reset } from "./lib";
+  |                       ^^^^^^^ this module has only its interface file
+  |
+  = note: the file was not written by this compiler, or it was changed afterwards
+  = explain: run `enrang explain EN0316`
+--- fixed
+// file: main.en
+import { reset } from "./lib";
+
+let count = 3;
+reset(&count);
+console.log(count);
+
+// file: lib.en
+public function reset(x: &i64): void { *x = 0; }
+$ enrang check main.en
+--- typescript
+TypeScript believes a `.d.ts` file, so one that describes its `.js` wrongly is found when the program runs, if at all. Enrang compares what an interface file says with the code in it.

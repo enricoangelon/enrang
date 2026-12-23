@@ -1,0 +1,19 @@
+import { mem } from "core";
+// A raw pointer to a function value keeps what the function may write.
+const add: fn(let n: &i64) => void = (let n: &i64) => { *n += 1; };
+let first: fn(n: &i64) => void = show;
+unsafe {
+  const from = &add as *(fn(let n: &i64) => void);
+  const at = &first as *(fn(n: &i64) => void);
+  mem.copy(at, from, 1); //~ EN0615 "`from` holds a `fn(let &i64) => void` where a `fn(&i64) => void` is expected"
+  mem.copyOverlapping(at, from, 1); //~ EN0615
+  const next: *(fn(n: &i64) => void) = from.add(0); //~ EN0615 "`from.add(0)` holds a `fn(let &i64) => void`"
+  const part: &Slice<fn(n: &i64) => void> = Slice.fromRaw(from, 1); //~ EN0615
+  const whole: &Slice<fn(n: &i64) => void> = Slice<fn(let n: &i64) => void>.fromRaw(from, 1); //~ EN0615
+  const same: *(fn(n: &i64) => void) = from; //~ EN0615
+  console.log(next == same, part.length(), whole.length());
+}
+
+private function show(n: &i64): void {
+  console.log(n);
+}

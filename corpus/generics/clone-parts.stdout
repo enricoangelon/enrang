@@ -1,0 +1,4 @@
+['one', null, 'three'] ['one', 'two', 'three']
+[['x', [1, 2]]] [['x!', null]]
+['a', null, 'c'] [null, null, 'c']
+['deep'] ['deeper']

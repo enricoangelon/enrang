@@ -1,0 +1,7 @@
+let seat: Seat | null = { row: 1 };
+seat?.row = 2; //~ EN0114 "cannot assign to an optional member access"
+first()?.row += 1; //~ EN0114 "cannot assign to an optional member access"
+console.log(seat?.row);
+
+private type Seat = { row: i64 };
+private function first(): Seat | null { return null; }

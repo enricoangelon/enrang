@@ -1,0 +1,3 @@
+import { IoError } from "os/fs";
+
+console.log(IoError.NotFound);

@@ -20,6 +20,17 @@ pub enum Vis {
     Protected,
 }
 
+impl Vis {
+    /// The accessor as the source writes it.
+    pub fn word(self) -> &'static str {
+        match self {
+            Vis::Public => "public",
+            Vis::Private => "private",
+            Vis::Protected => "protected",
+        }
+    }
+}
+
 /// What a definition is.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Ord, PartialOrd, Hash)]
 pub enum DefKind {
@@ -179,7 +190,7 @@ pub struct ModuleInfo {
     /// Part of the embedded library.
     pub library: bool,
     pub file: FileId,
-    /// The `.test.en` part, loaded in `ParseMode::Test` only.
+    /// The `.test.en` part, when loaded.
     pub test_part: Option<FileId>,
     /// The import closure `extend` lookup reads (A:886): the modules whose `extend`
     /// blocks this module sees. Empty until resolution fills it.

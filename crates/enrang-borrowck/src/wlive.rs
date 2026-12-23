@@ -13,7 +13,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use enrang_base::{BitSet, Idx};
+use enrang_base::{BitSet, Idx, Span};
 use enrang_hir::{self as hir, AdtId, Perm, RetSources, Tcx, TyKind};
 use enrang_mir::{
     AggregateKind, Bodies, Body, BodyOwner, ClosureFn, DataflowAnalysis, ForOfLoop, Local, Operand,
@@ -25,6 +25,7 @@ use crate::cx::{BodyCx, SccState};
 use crate::declared::{call_info, operand_ty, perm_slots, ref_parts};
 use crate::held::HeldResults;
 use crate::loans::{LoanId, LoanKind};
+use crate::moves::span_at;
 
 /// Each loan's mode.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -125,6 +126,20 @@ enum At {
     Through(Local, Vec<u32>),
 }
 
+/// The arrow `arrow` made in the body of `of`.
+pub(crate) fn arrow_owner(tcx: &Tcx, of: BodyOwner, arrow: hir::ArrowId) -> Option<BodyOwner> {
+    Some(BodyOwner::Arrow(of.source(tcx)?, arrow))
+}
+
+/// A write through a closure's capture, by environment field.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct CaptureWrite {
+    pub field: u32,
+    /// Through a reference that the captured value keeps, as `t[0]` of a tuple, or one
+    /// that may be.
+    pub kept: bool,
+}
+
 /// A witness's seed: one point, and at a call one argument (`usize::MAX`: the
 /// destination's write-through), or all of the point's direct writes.
 pub type Seed = (Point, Option<usize>);
@@ -192,8 +207,12 @@ impl<'a> WLive<'a> {
         self.slots().under(l, path).iter().any(|w| e.contains(*w))
     }
 
-    /// Whether a part of `dest` (below `part`) is write-live just after `p`.
+    /// Whether a part of `dest` (below `part`) is write-live just after `p`. What a
+    /// field or a tuple behind a reference holds is, by rule (e): it is in no wslot.
     pub fn dest_live(&self, p: Point, dest: Place, part: &[u32]) -> bool {
+        if self.res.analysis.writes_through(dest) {
+            return true;
+        }
         let Some(At::Slot(l, mut path)) = self.res.analysis.resolve(dest) else {
             return false;
         };
@@ -310,7 +329,7 @@ impl Wl<'_> {
     /// Rule (e): a store into `dest` lands in a borrowing value whose class writes
     /// through its fields (not into a `readonly &` field itself), or in a
     /// borrowing tuple behind a reference.
-    pub(crate) fn writes_through(&self, dest: Place) -> bool {
+    fn writes_through(&self, dest: Place) -> bool {
         let tcx = self.tcx;
         let projs = self.body.projs(dest);
         let mut pt = PlaceTy::of(self.body.locals[dest.local].ty);
@@ -355,20 +374,14 @@ impl Wl<'_> {
         }
     }
 
-    /// Whether `arrow` of this body's HIR owner writes through its environment.
-    /// The captures, by environment field, that arrow `arrow` writes through:
-    /// none when its environment is not write-live at its entry, else each field
-    /// written through, or read into a slot that is write-live or stores it; every
-    /// field when the environment itself is used so.
-    fn arrow_writes(&self, arrow: hir::ArrowId) -> Vec<u32> {
-        let parent = match self.body.owner {
-            BodyOwner::Fn(d) => hir::BodyOwner::Fn(d),
-            BodyOwner::Test(d) => hir::BodyOwner::Test(d),
-            BodyOwner::Statements(m) => hir::BodyOwner::Statements(m),
-            BodyOwner::Arrow(p, _) => p,
-            BodyOwner::Shim(_) => return Vec::new(),
-        };
-        let Some(ab) = self.bodies.get(&BodyOwner::Arrow(parent, arrow)) else {
+    /// The captures, by environment field, that arrow `arrow` of this body's HIR
+    /// owner writes through, each with where it first does: none when its environment
+    /// is not write-live at its entry, else each field written through, or read into a
+    /// slot that is write-live or stores it; every field when the environment itself
+    /// is used so.
+    fn arrow_writes(&self, arrow: hir::ArrowId) -> Vec<(CaptureWrite, Span)> {
+        let owner = arrow_owner(self.tcx, self.body.owner, arrow);
+        let Some(ab) = owner.and_then(|owner| self.bodies.get(&owner)) else {
             return Vec::new();
         };
         let w = WLive::compute(self.tcx, ab, self.bodies, self.scc, None);
@@ -381,28 +394,37 @@ impl Wl<'_> {
                 TyKind::Tuple(parts) => self.tcx.list(parts).len(),
                 _ => 0,
             });
-        let all = || (0..count as u32).collect::<Vec<u32>>();
-        // The environment field a place reaches through `_1`: `Some(Some(k))` for
-        // `(*_1).k...`, `Some(None)` for the environment as a whole.
-        let field = |p: Place| -> Option<Option<u32>> {
+        let any = |field| CaptureWrite { field, kept: true };
+        let all = || (0..count as u32).map(|k| (any(k), ab.span)).collect();
+        // The environment field a place reaches through `_1`: `Some(Some(_))` for
+        // `(*_1).k...`, `Some(None)` for the environment as a whole. `carried` for a
+        // place whose value is read, which hands on the references it keeps.
+        let field = |p: Place, carried: bool| -> Option<Option<CaptureWrite>> {
             (p.local == Local(1)).then(|| match ab.projs(p) {
-                [Proj::Deref, Proj::Field(k), ..] => Some(k.0),
+                [Proj::Deref, Proj::Field(k), rest @ ..] => {
+                    let past = rest.get(1..).unwrap_or(&[]).contains(&Proj::Deref);
+                    let keeps = |t: PlaceTy| crate::slots::keeps_refs(self.tcx, t.ty);
+                    let kept = past || carried && ab.place_ty(self.tcx, p).is_some_and(keeps);
+                    Some(CaptureWrite { field: k.0, kept })
+                }
                 _ => None,
             })
         };
-        let mut out = BTreeSet::new();
-        let mut take = |f: Option<u32>| -> bool {
-            match f {
-                Some(k) => {
-                    out.insert(k);
-                    true
-                }
-                None => false,
-            }
+        let mut out = BTreeMap::new();
+        let mut take = |f: Option<CaptureWrite>, at: Point| -> bool {
+            f.is_some_and(|w| {
+                out.entry(w).or_insert_with(|| span_at(ab, at));
+                true
+            })
         };
         let kept = |p: Point, dest: Place| match w.res.analysis.resolve(dest) {
             Some(At::Slot(..)) => w.dest_live(p, dest, &[]),
             _ => true,
+        };
+        // A number or another value copied out of a capture hands on no reference.
+        let refs = |q: &Place| {
+            let ty = ab.place_ty(self.tcx, *q);
+            ty.is_none_or(|t| !self.tcx.is_value_type(t.ty))
         };
         for (bb, block) in ab.blocks.iter_enumerated() {
             for i in 0..=block.stmts.len() {
@@ -410,8 +432,8 @@ impl Wl<'_> {
                 // (a) a write through a capture.
                 for dest in crate::init::point_dests(ab, p) {
                     let through = ab.projs(dest).iter().skip(2).any(|q| *q == Proj::Deref);
-                    match field(dest) {
-                        Some(f) if through && !take(f) => return all(),
+                    match field(dest, false) {
+                        Some(f) if through && !take(f, p) => return all(),
                         _ => {}
                     }
                 }
@@ -425,9 +447,11 @@ impl Wl<'_> {
                                 ps.push(*place)
                             }
                             Rvalue::ClosureValue { env, .. } => ps.push(*env),
-                            Rvalue::Use(op) | Rvalue::Convert(_, op) => ps.extend(op.place()),
+                            Rvalue::Use(op) | Rvalue::Convert(_, op) => {
+                                ps.extend(op.place().filter(refs))
+                            }
                             Rvalue::Aggregate(_, ops) => {
-                                ps.extend(ops.iter().filter_map(Operand::place))
+                                ps.extend(ops.iter().filter_map(Operand::place).filter(refs))
                             }
                             _ => {}
                         }
@@ -437,20 +461,17 @@ impl Wl<'_> {
                     None => match &block.term.kind {
                         TerminatorKind::Call { args, .. } => (args.iter())
                             .filter_map(Operand::place)
-                            .filter(|q| {
-                                (ab.place_ty(self.tcx, *q))
-                                    .is_none_or(|t| !self.tcx.is_value_type(t.ty))
-                            })
+                            .filter(refs)
                             .map(|q| (q, None))
                             .collect(),
                         _ => Vec::new(),
                     },
                 };
                 for (q, dest) in read {
-                    let Some(f) = field(q) else {
+                    let Some(f) = field(q, true) else {
                         continue;
                     };
-                    if dest.is_none_or(|d| kept(p, d)) && !take(f) {
+                    if dest.is_none_or(|d| kept(p, d)) && !take(f, p) {
                         return all();
                     }
                 }
@@ -481,6 +502,22 @@ impl Wl<'_> {
             })
             .map(|(k, _)| k as u32)
             .collect()
+    }
+
+    /// The captures, by environment field, that the closure of `func` made at `at`
+    /// writes through, and where: a local function as a closure (C12, c.16) captures
+    /// its hidden arguments, and is seen to write them where it is made.
+    pub(crate) fn closure_writes(&self, func: ClosureFn, at: Point) -> Vec<(CaptureWrite, Span)> {
+        match func {
+            ClosureFn::Arrow(a) => self.arrow_writes(a),
+            ClosureFn::Named(f) => {
+                let span = span_at(self.body, at);
+                (self.named_writes(f.def).into_iter())
+                    .map(|field| (CaptureWrite { field, kept: true }, span))
+                    .collect()
+            }
+            _ => Vec::new(),
+        }
     }
 
     /// The gens of a write of `rv` into `dest` at `at`, against the state after.
@@ -542,22 +579,9 @@ impl Wl<'_> {
                     }
                 }
             }
-            Rvalue::ClosureValue {
-                func: ClosureFn::Arrow(a),
-                env,
-            } => {
-                for k in self.arrow_writes(*a) {
-                    gens.extend(self.place_at(*env, &[k]));
-                }
-            }
-            // A local function as a closure (C12, c.16): its env's captures are
-            // its hidden arguments, each written when it writes through it.
-            Rvalue::ClosureValue {
-                func: ClosureFn::Named(f),
-                env,
-            } => {
-                for k in self.named_writes(f.def) {
-                    gens.extend(self.place_at(*env, &[k]));
+            Rvalue::ClosureValue { func, env } => {
+                for (w, _) in self.closure_writes(*func, at) {
+                    gens.extend(self.place_at(*env, &[w.field]));
                 }
             }
             _ => {}

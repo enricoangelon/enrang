@@ -1,0 +1,7 @@
+//! stdout: [1, 2, 3, 7] ab--
+let v: i64[] = [1, 2, 3];
+v.push(v.length() as i64);
+v[v.length() - 1] += v.length() as i64;
+let s = "ab";
+s += "-".repeat(s.length());
+console.log(v, s);

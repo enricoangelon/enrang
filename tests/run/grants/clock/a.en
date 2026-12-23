@@ -1,0 +1,11 @@
+import { os } from "os";
+
+const start = os.now();
+os.sleep(1500);
+console.log(start, os.now() - start >= 1500, start > 1700000000000);
+
+// The clock stops at the last time there is.
+os.sleep(-5);
+os.sleep(i64.MAX);
+os.sleep(i64.MAX);
+console.log(os.now() == i64.MAX);

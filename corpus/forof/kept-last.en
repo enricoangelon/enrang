@@ -1,0 +1,15 @@
+//! stdout: [1, 5, 3, 0]
+//! row: let keep: &i64 | null = null; for (const x of &q) { keep = x; } use(keep);
+let q: i64[] = [1, 5, 3, 7];
+let keep: &i64 | null = null;
+for (const x of &q) {
+  keep = x;
+}
+use(keep);
+console.log(q);
+
+private function use(x: &i64 | null): void {
+  if (x != null) {
+    *x = 0;
+  }
+}

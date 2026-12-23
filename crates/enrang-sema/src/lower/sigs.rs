@@ -18,7 +18,7 @@ use std::collections::BTreeMap;
 use enrang_base::{Span, intern};
 use enrang_hir::{
     Abi, Bound, BoundId, DefId, DefKind, FnSig, Generics, GenericsId, Implicit, ItemPath, LangItem,
-    Mark, ParamSig, Receiver, Ty, TyKind, TyParamDef,
+    Mark, ParamSig, Receiver, STATIC_OVERLOAD, Ty, TyKind, TyParamDef,
 };
 use enrang_syntax::ast;
 
@@ -539,7 +539,10 @@ fn where_bounds(
 /// Names each overload by its parameter types (ARCHITECTURE 6.8): every group of
 /// functions, methods or constructors sharing a path gets `ItemPath.overload`, each
 /// type spelled with its classes' own paths (`Tcx::ty_path_string`), so overloads
-/// over two same-named classes of two modules get two paths.
+/// over two same-named classes of two modules get two paths. A function that is the
+/// only one of its name in the module itself is no overload: a namesake in the test
+/// part takes a path of its own beside it, so the module's compiled code never depends
+/// on its tests.
 pub(crate) fn overload_paths(sema: &mut Sema) {
     let mut groups: BTreeMap<ItemPath, Vec<DefId>> = BTreeMap::new();
     for (def, data) in sema.tcx.defs() {
@@ -548,14 +551,20 @@ pub(crate) fn overload_paths(sema: &mut Sema) {
         }
     }
     for defs in groups.into_values().filter(|defs| defs.len() > 1) {
-        for def in defs {
-            let params: Vec<String> = sema
-                .tcx
-                .sig(def)
-                .params
-                .iter()
-                .map(|p| sema.tcx.ty_path_string(p.ty))
-                .collect();
+        let own = |def: &DefId| !sema.tcx.def(*def).test_part;
+        let alone = defs.iter().copied().filter(own).count() == 1;
+        let named: Vec<DefId> = (defs.into_iter())
+            .filter(|def| !(alone && own(def)))
+            .collect();
+        let is_static = |def| sema.tcx.sig(def).receiver == Some(Receiver::Static);
+        let sides = named.iter().any(|&d| is_static(d)) && named.iter().any(|&d| !is_static(d));
+        let marked: Vec<(DefId, bool)> =
+            named.iter().map(|&d| (d, sides && is_static(d))).collect();
+        for (def, marked) in marked {
+            let params = sema.tcx.sig(def).params.iter();
+            let params = params.map(|p| sema.tcx.ty_path_string(p.ty));
+            let mark = marked.then(|| STATIC_OVERLOAD.to_owned());
+            let params: Vec<String> = mark.into_iter().chain(params).collect();
             let path = sema.tcx.def(def).path.clone().with_overload(params);
             sema.tcx.def_mut(def).path = path;
         }

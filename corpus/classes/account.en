@@ -1,0 +1,40 @@
+//! stdout: Ok { value: 70 } 30 90\nErr { error: 'Ada has only 30' } 30 90\nErr { error: 'Bob can\\'t withdraw -5' }\nAccount { log: ['-70'], owner: 'Ada', cents: 30 } Account { log: ['+70'], owner: 'Bob', cents: 90 }
+let a = new Account("Ada", 100);
+let b = new Account("Bob", 20);
+console.log(transfer(&a, &b, 70), a.balance(), b.balance());
+console.log(transfer(&a, &b, 70), a.balance(), b.balance());
+console.log(transfer(&b, &a, -5));
+console.log(a, b);
+
+private function transfer(from: &Account, to: &Account, amount: i64): Result<i64> {
+  const taken = from.withdraw(amount)?;
+  to.deposit(taken);
+  return Ok(taken);
+}
+
+public final class Account {
+  private log: string[] = [];
+
+  public constructor(private readonly owner: string, private cents: i64) {}
+
+  public balance(): i64 {
+    return this.cents;
+  }
+
+  public deposit(amount: i64): void {
+    this.cents += amount;
+    this.log.push(`+${amount}`);
+  }
+
+  public withdraw(amount: i64): Result<i64> {
+    if (amount <= 0) {
+      return Err(`${this.owner} can't withdraw ${amount}`);
+    }
+    if (amount > this.cents) {
+      return Err(`${this.owner} has only ${this.cents}`);
+    }
+    this.cents -= amount;
+    this.log.push(`-${amount}`);
+    return Ok(amount);
+  }
+}

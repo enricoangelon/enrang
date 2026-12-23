@@ -1,0 +1,13 @@
+$ enrang check tests/compile/EN0825/allocator_target.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0825]: `@globalAllocator` can only be used on an `unsafe let`
+ --> tests/compile/EN0825/allocator_target.fail.en:1:1
+  |
+1 | @globalAllocator //~ EN0825
+  | ^^^^^^^^^^^^^^^^ write `@globalAllocator private unsafe let heap: FreeListHeap;`
+  |
+  = explain: run `enrang explain EN0825`
+
+error: aborting due to 1 previous error

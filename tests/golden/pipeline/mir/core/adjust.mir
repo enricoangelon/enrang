@@ -6,7 +6,7 @@ fn "alloc/box"::Box<T>::#ctor(_1: &Box<T>, _2: T) -> void;
   private ptr: *T;
   private len: usize;
 }
-fn "core/slice"::Slice<T>::length(_1: &Slice<T>) -> isize;
+@mustUse fn "core/slice"::Slice<T>::length(_1: &Slice<T>) -> isize;
 class Animal {
   name: string = default;
 }
@@ -194,8 +194,23 @@ statements (_1: string[]) -> int {
     storage_dead(_8);
     drop(_2);
     storage_dead(_2);
+    _0 = const 0: int;
     drop(_1);
     return;
+  }
+}
+
+shim implicit_ctor(Animal) (_1: &Animal) -> void {
+  let _1: &Animal; // this
+  bb0: {
+    switch const overridden(name): bool [0: bb2, otherwise: bb1];
+  }
+  bb1: {
+    return;
+  }
+  bb2: {
+    field_init((*_1).name, const "a": string);
+    goto bb1;
   }
 }
 

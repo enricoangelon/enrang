@@ -1,3 +1,4 @@
+//! stdout: [1, 5, 3, 0]\n[2, 3, 4]\n[2, 3, 4]
 let b = new Bag(); b.items = [1, 5, 3, 7];
 let keep: &i64 | null = null; if (b.items != null) { for (const x of &b.items) { if (*x > 2) { keep = x; } } } if (keep != null) { *keep = 0; } console.log(b.items);
 

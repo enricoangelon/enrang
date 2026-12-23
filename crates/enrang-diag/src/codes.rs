@@ -30,7 +30,7 @@ pub enum Milestone {
 /// The last milestone closed. The commit closing a milestone bumps it, and
 /// meta-tests enforce only rows with `since <= CURRENT_MILESTONE`; the milestone
 /// after it is the one being built.
-pub const CURRENT_MILESTONE: Milestone = Milestone::M3;
+pub const CURRENT_MILESTONE: Milestone = Milestone::M4;
 
 impl fmt::Display for Milestone {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -552,7 +552,7 @@ define_codes! {
     EN1106 Error phase(0) owner(testrun) since(M4) fixture(TestRun) "`test.only` under `--ci`",
     EN1107 Error phase(0) owner(testrun) since(M4) fixture(TestRun) "compile-test anchor mismatch",
     EN1108 Error phase(2) owner(sema) since(M4) fixture(Compile) "unknown matcher",
-    EN1109 Error phase(2) owner(sema) since(M4) fixture(Compile) "duplicate test ID",
+    EN1109 Error phase(2) owner(sema) since(M4) fixture(Cli) "duplicate or empty test ID",
     EN1110 Error phase(2) owner(sema) since(M4) fixture(Compile) "test declared inside a function",
     EN1111 Error phase(0) owner(testrun) since(M4) fixture(TestRun) "`allow` names a path outside the project root",
     EN1112 Error phase(1) owner(syntax) since(M4) fixture(Compile) "test outside a `*.test.en` file",
@@ -601,8 +601,8 @@ mod tests {
         define_codes! {
             FAKE1 Error phase(1) owner(syntax) since(M0) fixture(Compile) "reached, passing",
             FAKE2 Warning phase(R) owner(dev) since(M0) fixture(Reload) "reached, no fixture",
-            FAKE3 Fail phase(0) owner(testrun) since(M4) fixture(TestRun) "not reached, passing",
-            FAKE4 Error phase(5) owner(mono) since(M4) fixture(Cli) "not reached, no fixture",
+            FAKE3 Fail phase(0) owner(testrun) since(M10) fixture(TestRun) "not reached, passing",
+            FAKE4 Error phase(5) owner(mono) since(M10) fixture(Cli) "not reached, no fixture",
         }
     }
 
@@ -635,7 +635,7 @@ mod tests {
         assert_eq!(Code::FAKE2.severity(), crate::Severity::Warning);
         assert_eq!(Code::FAKE3.severity(), crate::Severity::Fail);
         assert!(Code::FAKE1.reached(), "since M0 at {CURRENT_MILESTONE}");
-        assert!(!Code::FAKE3.reached(), "since M4 at {CURRENT_MILESTONE}");
+        assert!(!Code::FAKE3.reached(), "since M10 at {CURRENT_MILESTONE}");
         assert_eq!(Code::FAKE2.phase().to_string(), "R");
         assert_eq!(Code::FAKE3.phase().to_string(), "0");
         assert_eq!(Code::FAKE4.owner().to_string(), "mono");
@@ -662,7 +662,7 @@ mod tests {
             (Milestone::M1, vec!["FAKE2"], vec!["FAKE3"]),
             (Milestone::M2, vec!["FAKE2"], vec!["FAKE3"]),
             (Milestone::M3, vec!["FAKE2"], vec!["FAKE3"]),
-            (Milestone::M4, vec!["FAKE2", "FAKE4"], vec![]),
+            (Milestone::M9, vec!["FAKE2"], vec!["FAKE3"]),
             (Milestone::M10, vec!["FAKE2", "FAKE4"], vec![]),
         ] {
             let report = gate(&gate_rows(), &current);

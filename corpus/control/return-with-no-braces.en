@@ -1,0 +1,30 @@
+//! stdout: file
+// A `return` on the line of its `if` or `else` needs no braces.
+const sizes: isize[] = [length(null), length("four")];
+console.log(sizes, sign(-7), sign(0), sign(7));
+greet(null);
+greet("Ada");
+const lamp = new Lamp { name: "desk", watts: 40 };
+console.log(lamp.shown(true), lamp.shown(false));
+private function length(s: &string | null): isize {
+  if (s == null) return 0;
+  return s.length();
+}
+private function sign(n: int): string {
+  if (n < 0) return "minus";
+  else if (n == 0) return "zero";
+  else return "plus";
+}
+private function greet(name: &string | null): void {
+  const text = "hello ".toString();
+  if (name == null) return;
+  console.log(text + name);
+}
+private class Lamp {
+  public name: string;
+  public watts: int;
+  public shown(long: bool): string {
+    if (long) return `${this.name}, ${this.watts} W`;
+    return this.name.clone();
+  }
+}

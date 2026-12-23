@@ -1,0 +1,7 @@
+$ enrang explain EN0910
+[exit 0]
+[stdout]
+EN0910: atomic operation or `Atomic64` above the level
+
+No explain page yet: it arrives with milestone M5, and this is milestone M4.
+[stderr]

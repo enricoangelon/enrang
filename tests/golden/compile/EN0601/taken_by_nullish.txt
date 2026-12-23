@@ -1,0 +1,20 @@
+$ enrang check tests/compile/EN0601/taken_by_nullish.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0601]: `user.nick` was moved
+ --> tests/compile/EN0601/taken_by_nullish.fail.en:3:13
+  |
+2 | console.log(user.nick ?? "?");
+  |             --------- `user.nick` moves here
+3 | console.log(user.nick); //~ EN0601 "`user.nick` was moved"
+  |             ^^^^^^^^^ used here, after the move
+  |
+  = note: `??` takes the value out of its left side
+help: to keep your own, take a copy: `user.nick.clone()`
+  |
+2 | console.log(user.nick.clone() ?? "?");
+  |                      ++++++++
+  = explain: run `enrang explain EN0601`
+
+error: aborting due to 1 previous error

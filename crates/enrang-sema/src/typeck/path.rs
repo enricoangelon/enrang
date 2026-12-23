@@ -137,12 +137,12 @@ impl FnCtxt<'_, '_> {
         };
         let want = self.shallow(want);
         let tcx = &*self.sema.tcx;
-        let TyKind::Ref(object) = tcx.kind(self.shallow(this.ty)) else {
+        let TyKind::Ref(object) = self.kind(this.ty) else {
             return this;
         };
         let object = self.shallow(object);
         if object != want
-            || !matches!(tcx.kind(object), TyKind::Adt(..))
+            || !matches!(self.kind(object), TyKind::Adt(..))
             || tcx.is_copy(object, &self.env)
         {
             return this;
@@ -234,7 +234,8 @@ impl FnCtxt<'_, '_> {
     }
 
     /// A function named as a value: `Const(FnAddr)` of its `fn` type (C11 converts it
-    /// at its site, 4C). Of an overload set, the overload whose `fn` type the context
+    /// at its site, 4C), a generic one at type arguments that its uses decide. Of an
+    /// overload set, the overload whose `fn` type the context
     /// expects; with none expected, EN0410 (S:734). `owner_args` are the arguments of
     /// a static method's class.
     pub(crate) fn fns_value(
@@ -248,7 +249,7 @@ impl FnCtxt<'_, '_> {
             [] => return self.error_expr(ident.span),
             [one] => *one,
             many => {
-                let expected = ex.ty().map(|t| match self.sema.tcx.kind(t) {
+                let expected = ex.ty().map(|t| match self.kind(t) {
                     TyKind::Nullable(inner) => inner,
                     _ => t,
                 });
@@ -266,10 +267,7 @@ impl FnCtxt<'_, '_> {
                     [one] => *one,
                     // An expected `fn` type that no overload fits is a mismatch, not
                     // a choice left open (S:829).
-                    [] if expected.is_some_and(|t| {
-                        matches!(self.sema.tcx.kind(self.shallow(t)), TyKind::FnPtr(..))
-                    }) =>
-                    {
+                    [] if expected.is_some_and(|t| matches!(self.kind(t), TyKind::FnPtr(..))) => {
                         let want = self.ty_str(expected.expect("an expected type"));
                         let mut diag = Diagnostic::new(
                             Code::EN0401,
@@ -325,11 +323,11 @@ impl FnCtxt<'_, '_> {
         };
         let ty = self.fn_ptr_ty(chosen, owner_args);
         let args = self.fn_ref_args(chosen, owner_args);
-        self.mk_expr(
-            ty,
-            ident.span,
-            ExprKind::Const(ConstValue::FnAddr(FnRef { def: chosen, args })),
-        )
+        let f = FnRef { def: chosen, args };
+        let kind = ExprKind::Const(ConstValue::FnAddr(f));
+        let mut e = self.mk_expr(ty, ident.span, kind);
+        self.instantiate_fn_value(&mut e, chosen, ex);
+        e
     }
 
     /// The `fn` type of function `def`, its owner's parameters replaced by
@@ -376,7 +374,7 @@ impl FnCtxt<'_, '_> {
     fn same_fn_shape(&self, mine: Ty, t: Ty) -> bool {
         let tcx = &*self.sema.tcx;
         let (TyKind::FnPtr(_, a), TyKind::FnPtr(_, b) | TyKind::Closure(b)) =
-            (tcx.kind(mine), tcx.kind(t))
+            (self.kind(mine), self.kind(t))
         else {
             return false;
         };
@@ -767,7 +765,7 @@ impl FnCtxt<'_, '_> {
             ),
         };
         let mut names: Vec<Symbol> = Vec::new();
-        if let TyKind::Adt(adt, _) = tcx.kind(ty)
+        if let TyKind::Adt(adt, _) = self.kind(ty)
             && let Some(e) = tcx.adt(adt).as_enum()
         {
             names.extend(e.variants.iter().map(|v| v.name));
@@ -804,7 +802,7 @@ impl FnCtxt<'_, '_> {
     pub(crate) fn owner_args_of(&mut self, tb: TypeBase, ex: Expect) -> Vec<Ty> {
         let tcx = &*self.sema.tcx;
         let Some(adt) = tb.infer else {
-            return match tcx.kind(tb.ty) {
+            return match self.kind(tb.ty) {
                 TyKind::Adt(_, args) => tcx.list(args).to_vec(),
                 _ => tcx
                     .lang_class_of(tb.ty)
@@ -813,11 +811,11 @@ impl FnCtxt<'_, '_> {
             };
         };
         if let Some(t) = ex.ty() {
-            let t = match tcx.kind(t) {
+            let t = match self.kind(t) {
                 TyKind::Nullable(inner) => inner,
                 _ => t,
             };
-            if let TyKind::Adt(a, args) = tcx.kind(t)
+            if let TyKind::Adt(a, args) = self.kind(t)
                 && a == adt
             {
                 return tcx.list(args).to_vec();
@@ -844,7 +842,7 @@ impl FnCtxt<'_, '_> {
         ex: Expect,
     ) -> Option<hir::Expr> {
         let tcx = &*self.sema.tcx;
-        let adt = match (tb.infer, tcx.kind(tb.ty)) {
+        let adt = match (tb.infer, self.kind(tb.ty)) {
             (Some(adt), _) | (None, TyKind::Adt(adt, _)) => adt,
             _ => return None,
         };
@@ -883,7 +881,7 @@ impl FnCtxt<'_, '_> {
 
     /// The names of the built-in constants of a primitive type (plan doc gap G7).
     fn prim_const_names(&self, ty: Ty) -> &'static [&'static str] {
-        match self.sema.tcx.kind(ty) {
+        match self.kind(ty) {
             TyKind::Int(_) => &["MIN", "MAX"],
             TyKind::Float(_) => &["PI", "E", "INFINITY", "NAN"],
             _ => &[],
@@ -895,7 +893,7 @@ impl FnCtxt<'_, '_> {
     /// `INFINITY` and `NAN` of each float, at its width.
     pub(crate) fn prim_const(&self, ty: Ty, name: Symbol) -> Option<ConstValue> {
         let tcx = &*self.sema.tcx;
-        match tcx.kind(ty) {
+        match self.kind(ty) {
             TyKind::Int(int) => {
                 let width = int.bits(u32::from(tcx.target().layout.ptr_bytes) * 8);
                 let all = match width {

@@ -17,7 +17,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use enrang_base::{BitSet, Span, Symbol};
-use enrang_diag::{Code, Diagnostic};
+use enrang_diag::{Code, Diagnostic, Help};
 use enrang_hir::{DefKind, ModuleId, ModulePath, Res, Vis};
 use enrang_syntax::ast;
 
@@ -220,11 +220,15 @@ fn try_bind(sema: &mut Sema, p: &Pending, report: bool) -> bool {
                     .cloned()
                     .unwrap_or_default();
                 if !defs.is_empty() {
+                    // The library is one body of code: what one of its modules
+                    // declares `private` is private to the library.
+                    let modules = &sema.program.modules;
+                    let library = modules[p.module].library && modules[target].library;
                     let public: Vec<_> = defs
                         .iter()
                         .copied()
                         .filter(|&d| {
-                            sema.tcx.def(d).vis == Vis::Public
+                            (library || sema.tcx.def(d).vis == Vis::Public)
                                 && sema.tcx.def(d).kind != DefKind::LocalFn
                         })
                         .collect();
@@ -275,7 +279,7 @@ fn try_bind(sema: &mut Sema, p: &Pending, report: bool) -> bool {
         return true;
     }
     if report {
-        sema.err(
+        let mut diag = Diagnostic::new(
             Code::EN0305,
             format!(
                 "`{}` is neither an item nor a module of `{}`",
@@ -284,9 +288,36 @@ fn try_bind(sema: &mut Sema, p: &Pending, report: bool) -> bool {
             wanted.span,
             "not found",
         );
+        if let Some(own) = inside(sema, p.target, wanted.name) {
+            let from = format!("{}/{own}", p.spec);
+            diag = diag.with_help(Help::text(format!(
+                "`{from}` has it: `import {{ {} }} from \"{from}\";`",
+                wanted.name
+            )));
+        }
+        sema.emit(diag);
         failed(sema, p, local);
     }
     report
+}
+
+/// The module of the folder `target` that has a `public` item `name`, as `os/fs` has
+/// `IoError`.
+fn inside(sema: &Sema, target: &ImportTarget, name: Symbol) -> Option<String> {
+    let folder = match target {
+        ImportTarget::Folder(path) => path.as_str(),
+        ImportTarget::Module(index) => sema.program.modules[*index].path.as_str(),
+    };
+    let public = |index: usize| {
+        let defs = sema.res.scopes[index].names.get(&name);
+        defs.is_some_and(|d| d.iter().any(|&d| sema.tcx.def(d).vis == Vis::Public))
+    };
+    let modules = sema.program.modules.iter().enumerate();
+    let mut modules = modules.filter_map(|(i, m)| {
+        let own = m.path.as_str().strip_prefix(folder)?.strip_prefix('/')?;
+        (!own.contains('/') && public(i)).then(|| own.to_owned())
+    });
+    modules.next()
 }
 
 /// Whether the module at `index` is a file with top-level statements, which no
@@ -316,23 +347,29 @@ fn private(sema: &mut Sema, name: ast::Ident, target: usize) {
 
 /// Each module's import closure, which `extend` lookup reads (A:886; plan choice):
 /// for a user module, itself, every library module, and every module its imports
-/// reach, transitively; for a library module, the modules its imports and the
-/// preludes it sees reach, transitively.
+/// reach, transitively; for a library module, its own layer and the ones below.
 fn closures(sema: &mut Sema) {
     let program = sema.program;
     let count = sema.tcx.module_count();
     let library: Vec<usize> = (0..program.modules.len())
         .filter(|&i| program.modules[i].library)
         .collect();
-    let preludes: Vec<Option<usize>> = vec![
-        program.index_of("core/prelude"),
-        program.index_of("alloc/prelude"),
-        program.index_of(&format!("{}/prelude", program.os_folder)),
-    ];
+    // `core` is below `alloc`, and both are below the target's layer.
+    let layer = |i: usize| {
+        let path = program.modules[i].path.as_str();
+        ["core/", "alloc/"]
+            .iter()
+            .position(|l| path.starts_with(l))
+            .unwrap_or(2)
+    };
     let edges: Vec<Vec<usize>> = program
         .modules
         .iter()
-        .map(|m| {
+        .enumerate()
+        .map(|(i, m)| {
+            if m.folder {
+                return program.inside(m.path).map(|(_, m)| m).collect();
+            }
             let mut out: Vec<usize> = m
                 .imports
                 .iter()
@@ -346,15 +383,7 @@ fn closures(sema: &mut Sema) {
                 })
                 .collect();
             if m.library {
-                let path = m.path.as_str();
-                let layers = if path.starts_with("core/") {
-                    1
-                } else if path.starts_with("alloc/") {
-                    2
-                } else {
-                    3
-                };
-                out.extend(preludes[..layers].iter().flatten().copied());
+                out.extend(library.iter().filter(|&&l| layer(l) <= layer(i)));
             }
             out
         })

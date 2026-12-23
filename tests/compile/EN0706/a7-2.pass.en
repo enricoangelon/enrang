@@ -1,3 +1,4 @@
+//! stdout: 1
 import { Atomic } from "core/atomic";
 
 let q: Atomic<u32>[] = [new Atomic<u32>(1)];

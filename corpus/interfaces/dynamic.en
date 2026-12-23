@@ -1,0 +1,42 @@
+//! stdout: RexX barks RexX barksRexX barks\nbeep beepbeep\n[Dog { name: 'RexX' }, Robot { id: 8 }]
+let all: Box<Speaker>[] = [];
+all.push(new Box(new Dog { name: "Rex" }));
+all.push(new Box(new Robot { id: 7 }));
+for (const s of &all) {
+  s.rename("X");
+  console.log(s.speak(), twice(s));
+}
+console.log(all);
+
+private function twice(s: &Speaker): string {
+  return s.speak() + s.speak();
+}
+
+public interface Speaker {
+  speak(): string;
+  let rename(to: &string): void;
+}
+
+public final class Dog implements Speaker {
+  public name: string;
+
+  public speak(): string {
+    return `${this.name} barks`;
+  }
+
+  public rename(to: &string): void {
+    this.name += to;
+  }
+}
+
+public final class Robot implements Speaker {
+  public id: i64;
+
+  public speak(): string {
+    return "beep";
+  }
+
+  public rename(to: &string): void {
+    this.id += to.length() as i64;
+  }
+}

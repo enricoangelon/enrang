@@ -82,6 +82,8 @@ pub fn register(h: &mut Harness) {
     });
     h.case("tables/safety bits", || {
         let unsafe_kinds = [
+            "MemRead",
+            "MemWrite",
             "VolatileRead",
             "VolatileWrite",
             "ReadUnaligned",
@@ -91,6 +93,7 @@ pub fn register(h: &mut Harness) {
             "MemSet",
             "DivWideU32",
             "SliceFromRaw",
+            "StrFromRaw",
         ];
         for &kind in IntrinsicName::ALL {
             assert_eq!(

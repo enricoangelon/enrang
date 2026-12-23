@@ -1,0 +1,5 @@
+test("a letter", () => { expect(letter(0x1E)).toBe("a"); });
+
+test("the port", () => { expect(scancode()).toBe(0); });
+
+test("the processor", () => { pause(); });

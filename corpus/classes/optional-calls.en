@@ -1,0 +1,70 @@
+//! stdout: file
+// `?.` on a value a `Box` holds, on a number whose type is still open, and on the
+// members the compiler writes itself: `toString`, `clone` and `equals`.
+const boxed: Box<P>[] = [new Box(new P { a: "x" })];
+console.log(boxed.first()?.hello(), boxed.first()?.toString(), boxed.first()?.clone());
+const twice: Box<Box<P>> | null = new Box(new Box(new P { a: "y" }));
+console.log(twice?.hello(), twice?.a?.length());
+const animals: Box<Animal>[] = [new Box(new Dog())];
+console.log(animals.first()?.name(), animals.first()?.base());
+const speakers: Box<Speaker>[] = [new Box(new Dog())];
+console.log(speakers.first()?.speak());
+const lists: Box<int[]>[] = [new Box([1, 2, 3])];
+console.log(lists.first()?.length(), lists.first()?.first());
+
+const numbers: int[] = [1, 2];
+const none: int[] = [];
+console.log(numbers.first()?.toString() ?? "none", none.first()?.toString() ?? "none");
+const open = [-1, 2];
+console.log(open.first()?.abs() ?? 0, [-3, 2].first()?.abs() ?? 0);
+
+const own: Named | null = new Named { a: "z" };
+console.log(own?.toString());
+if (own != null) { console.log(own.toString(), own?.toString()); }
+const plain: P[] = [new P { a: "x" }];
+const copy = plain.first()?.clone();
+console.log(copy, plain.first()?.toString());
+const pairs: Box<Q>[] = [new Box(new Q { a: 1 })];
+const one = new Q { a: 1 };
+console.log(pairs.first()?.equals(&one), pairs.first()?.equals(&new Q { a: 2 }));
+
+const deep = new Node { v: 1, next: new Box(new Node { v: 2, next: null }) };
+console.log(deep.next?.next?.toString() ?? "end", deep.next?.v.toString());
+
+const nothing: Result<int | null> = Ok(null);
+const some: Result<int | null> = Ok(4);
+console.log(found(true)?, found(false)?, nothing? ?? -1, some? ?? -1);
+
+function found(it: bool): Result<int | null> {
+  if (it) { return Ok(7); }
+  return Ok(null);
+}
+
+private class P {
+  public a: string;
+  public hello(): string { return `P ${this.a}`; }
+}
+private class Animal {
+  public constructor() {}
+  public name(): string { return "animal"; }
+  public base(): string { return "base"; }
+}
+private final class Dog extends Animal {
+  public constructor() { super(); }
+  public override name(): string { return "dog"; }
+  public speak(): string { return "woof"; }
+}
+private interface Speaker {
+  speak(): string;
+}
+private class Named {
+  public a: string;
+  public toString(): string { return `my ${this.a}`; }
+}
+private class Q implements Eq {
+  public a: int;
+}
+private class Node {
+  public v: int;
+  public next: Box<Node> | null;
+}

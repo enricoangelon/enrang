@@ -6,7 +6,7 @@ public class H {
   private t: [&Slice<i64>, i32];
   public constructor(o: &Slice<i64>) { this.t = [o, 0]; }
   public put(): void {
-    this.t[0] = &TABLE; //~ EN0608 "cannot change `this.t[0]`, because `TABLE`"
+    this.t[0] = &TABLE; //~ EN0608 "`this.t[0]` may be written through"
     this.t[0][0] = 9;
   }
 }

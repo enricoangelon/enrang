@@ -1,0 +1,7 @@
+//! stdout: 2147483648
+//! panic: "shift count 32 out of range for 32 bits" at 7:13
+let n: i32 = 31;
+const one: u32 = 1;
+console.log(one << n);
+n++;
+console.log(one << n);

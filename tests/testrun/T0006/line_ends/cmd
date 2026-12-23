@@ -1,0 +1,4 @@
+enrang test -u => 0
+enrang test --ci => 0
+cat a.test.en
+cat __snapshots__/a.test.en.snap

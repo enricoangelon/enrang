@@ -38,6 +38,12 @@ define_ids! {
     ProjId "proj";
     /// An `unsafe` region of one body (`Body::unsafe_regions`).
     RegionId "r";
+    /// A monomorphised instance of a generic body; mono names instances by id,
+    /// and `Mono` bodies reach callees and constants by `InstanceId` ([D37]).
+    InstanceId "inst";
+    /// A static of a mono program: a string literal, a top-level const, or a
+    /// literal view made static (D37).
+    StaticId "static";
 }
 
 impl Local {

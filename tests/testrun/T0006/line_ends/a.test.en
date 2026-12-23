@@ -1,0 +1,10 @@
+private class Page implements Display {
+  public title: string;
+
+  public fmt(let f: &Formatter): void { f.write(&`${this.title}\r\n--\rend`); }
+}
+
+test("windows\nlines", () => {
+  expect(new Page { title: "a" }).toMatchSnapshot();
+  expect(new Page { title: "b" }).toMatchInlineSnapshot(raw``);
+});

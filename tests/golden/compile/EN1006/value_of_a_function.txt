@@ -1,0 +1,15 @@
+$ enrang check tests/compile/EN1006/value_of_a_function.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN1006]: an interface type by value outside a parameter is not supported yet
+ --> tests/compile/EN1006/value_of_a_function.fail.en:2:11
+  |
+2 | const f = introduce; //~ EN1006
+  |           ^^^^^^^^^ `introduce` takes `s`, a `Speaker`, by value
+  |
+  = note: `introduce` has a copy per class passed as `s`, and none an `fn` could name
+help: take `s: &Speaker`, which one copy serves through the method table
+  = explain: run `enrang explain EN1006`
+
+error: aborting due to 1 previous error

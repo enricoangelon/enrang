@@ -1,0 +1,10 @@
+test("text", (): Result<void> => { return Err("disk, full"); });
+
+test("rejects", (): Result<void> => { return Err(AgeError.Negative); });
+
+private enum AgeError {
+  NotANumber = "not a number",
+  Negative = "negative age";
+
+  public fmt(let f: &Formatter): void { f.write("invalid age"); }
+}

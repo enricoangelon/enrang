@@ -67,7 +67,7 @@ statements (_1: string[]) -> int {
     _10 = &*_6 [reborrow];
     _11 = const "a": string;
     _12 = &_11 [temp-arg];
-    _13 = "core/prelude"::Eq<&string>::equals(move _10, move _12) -> bb10;
+    _13 = "core/prelude"::Eq<string>::equals(move _10, move _12) -> bb10;
   }
   bb8: {
     _15 = &_2 [auto-borrow];

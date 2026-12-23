@@ -1,0 +1,2 @@
+enrang test --ci => 1
+enrang test --ci wrong.fail.en => 0

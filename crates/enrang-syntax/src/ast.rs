@@ -617,10 +617,12 @@ pub struct TypedParam {
 // ---------------------------------------------------------------------------------
 // SPEC 3.3: statements.
 
-/// `Block = "{" { Stmt } "}"`; the span covers both braces.
+/// `Block = "{" { Stmt } "}"`; the span covers both braces. After `if` and `else` it
+/// may be one `return` with no braces, and the span is the statement's.
 #[derive(Clone, Eq, PartialEq, Debug)]
 pub struct Block {
     pub stmts: Vec<Stmt>,
+    pub braces: bool,
     pub span: Span,
 }
 
@@ -753,6 +755,16 @@ pub enum Binding {
         elems: Vec<Binding>,
         span: Span,
     },
+}
+
+impl Binding {
+    /// Its name, or its whole pattern.
+    pub fn span(&self) -> Span {
+        match self {
+            Binding::Name(name) => name.span,
+            Binding::Object { span, .. } | Binding::Tuple { span, .. } => *span,
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------

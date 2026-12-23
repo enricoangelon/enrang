@@ -1,0 +1,242 @@
+// `T | null`, `Result`, `Box`, `mem`, `ptr`, `Atomic` and what prints a value (SPEC 8.2 and 8.3).
+import { Atomic, Atomic64 } from "core/atomic";
+
+describe("T | null", () => {
+  test("take leaves null", () => {
+    let name: string | null = "Ada".clone();
+    expect(name.isNull()).toBeFalse();
+    expect(name.take()).toBe("Ada");
+    expect(name.isNull()).toBeTrue();
+    expect(name.take()).toBeNull();
+  });
+  test("orElse asks only when there is nothing", () => {
+    let asked = 0;
+    const some: string | null = "a".clone();
+    expect(
+      some.orElse(() => {
+        asked++;
+        return "b".clone();
+      }),
+    ).toBe("a");
+    const none: string | null = null;
+    expect(
+      none.orElse(() => {
+        asked++;
+        return "b".clone();
+      }),
+    ).toBe("b");
+    expect(asked).toBe(1);
+  });
+  test("a clone is another value", () => {
+    let one: string[] | null = ["a"];
+    const two = one.clone();
+    one?.push("b");
+    expect(one).toBe(["a", "b"]);
+    expect(two).toBe(["a"]);
+    const none: string | null = null;
+    expect(none.clone()).toBeNull();
+  });
+});
+
+describe("Result", () => {
+  test("Ok and Err", () => {
+    expect(half(6)).toBeOk(3);
+    expect(half(7)).toBeErr("7 is odd");
+    expect(checked(2)).toBeOk();
+    expect(checked(3)).toBeErr("3 is odd");
+  });
+  test("a failure prints its text", () => {
+    const r = half(5);
+    match (r) {
+      Result.Ok => unreachable(),
+      Result.Err => { expect(`${r.error}`).toBe("5 is odd"); },
+    }
+  });
+  test("an error of another type becomes a failure with its text", () => {
+    expect(passed(true)).toBeOk();
+    expect(passed(false)).toBeErr("the lid is stuck");
+  });
+});
+
+describe("Box", () => {
+  test("holds, clones and gives back", () => {
+    let one = new Box("a".clone());
+    const two = one.clone();
+    *one += "!";
+    expect(one.unbox()).toBe("a!");
+    expect(two.unbox()).toBe("a");
+  });
+  test("of a value of no size", () => {
+    const b = new Box(new Empty {});
+    const e = b.unbox();
+  });
+});
+
+describe("mem", () => {
+  test("swap and replace", () => {
+    let a = "a".clone();
+    let b = "b".clone();
+    mem.swap(&a, &b);
+    expect(a).toBe("b");
+    expect(mem.replace(&a, "c".clone())).toBe("b");
+    expect(a).toBe("c");
+  });
+  test("copy, copyOverlapping and set", () => {
+    let xs: u8[6] = [1, 2, 3, 4, 5, 6];
+    let ys: u8[6] = [0; 6];
+    unsafe {
+      const p = xs.asPtr();
+      mem.copy(ys.asPtr(), p, 6);
+      mem.copyOverlapping(p.add(2), p, 4);
+      mem.set(p, 9, 1);
+    }
+    expect(xs).toBe([9, 2, 1, 2, 3, 4]);
+    expect(ys).toBe([1, 2, 3, 4, 5, 6]);
+  });
+});
+
+describe("ptr", () => {
+  test("null", () => {
+    expect(ptr.null<int>().isNull()).toBeTrue();
+    let x = 1;
+    expect((&x as *int).isNull()).toBeFalse();
+  });
+  test("steps, reads and writes", () => {
+    let xs: u32[4] = [1, 2, 3, 4];
+    unsafe {
+      const p = xs.asPtr();
+      expect(p.add(3).sub(1).read()).toBe(3);
+      p.add(1).write(20);
+      const device = p.add(3);
+      device.writeVolatile(device.readVolatile() + 1);
+    }
+    expect(xs).toBe([1, 20, 3, 5]);
+  });
+  test("a place that is not aligned", () => {
+    let bytes: u8[8] = [0; 8];
+    unsafe {
+      const p = bytes.asPtr().add(1) as *u32;
+      p.writeUnaligned(0x01020304);
+      expect(p.readUnaligned()).toBe(0x01020304);
+    }
+    expect(bytes.slice(1, 5)).toBe([4, 3, 2, 1]);
+  });
+});
+
+describe("Atomic", () => {
+  test("numbers", () => {
+    const n = new Atomic<u32>(5);
+    n.add(3);
+    n.sub(1);
+    expect(n.load()).toBe(7);
+    expect(n.fetchAdd(2)).toBe(7);
+    expect(n.exchange(12)).toBe(9);
+    n.and(10);
+    n.or(1);
+    n.xor(3);
+    expect(n.load()).toBe(10);
+    n.store(1);
+    expect(n.decAndTestZero()).toBeTrue();
+    expect(n.incAndTestZero()).toBeFalse();
+    expect(n.testAndSet(4)).toBeFalse();
+    expect(n.testAndSet(4)).toBeTrue();
+    expect(n.testAndClear(4)).toBeTrue();
+    expect(n.compareExchange(1, 40)).toBe(1);
+    expect(n.compareExchange(1, 50)).toBe(40);
+    n.fence();
+    expect(`${n}`).toBe("40");
+  });
+  test("64 bits", () => {
+    const n = new Atomic64(u64.MAX);
+    expect(n.fetchAdd(2)).toBe(u64.MAX);
+    expect(n.load()).toBe(1);
+    n.store(7);
+    expect(n.exchange(8)).toBe(7);
+    expect(n.compareExchange(8, 9)).toBe(8);
+    expect(`${n}`).toBe("9");
+  });
+});
+
+describe("FreeListHeap", () => {
+  test("a region too small for a block, up to the last address", () => {
+    unsafe {
+      spare.addRegion(usize.MAX - 20, 21);
+      expect(spare.alloc(1, 1).isNull()).toBeTrue();
+    }
+  });
+  test("a region it was given", () => {
+    let room: u64[16] = [0; 16];
+    unsafe {
+      spare.addRegion(room.asPtr() as usize, 128);
+      expect(spare.alloc(8, 4096).isNull()).toBeTrue();
+      const p = spare.alloc(8, 8);
+      expect(p.isNull()).toBeFalse();
+      spare.dealloc(p, 8, 8);
+      expect(spare.alloc(8, 8) == p).toBeTrue();
+    }
+  });
+});
+
+describe("printing", () => {
+  test("a string inside a value is quoted", () => {
+    expect(`${["it's", "a\\b", "\n\t\r\0\x1F\x7F", "à"]}`).toBe(
+      "['it\\'s', 'a\\\\b', '\\n\\t\\r\\0\\x1F\\x7F', 'à']",
+    );
+  });
+  test("a `fmt` of one's own", () => {
+    const p = new Point { x: 1, y: -2 };
+    expect(`${p}`).toBe("(1;-2)");
+    expect(`${[p.clone(), p]}`).toBe("[(1;-2), (1;-2)]");
+  });
+  test.panics("a byte that is no character of its own", "invalid byte 233 for a string", () => {
+    console.log(new Raw { byte: 0xE9 });
+  });
+  test("a byte that is", () => { expect(`${new Raw { byte: 65 }}`).toBe("A"); });
+  test("bytes, booleans and addresses", () => {
+    expect(`${true} ${false}`).toBe("true false");
+    expect(`${(0x1F as usize) as *u8}`).toBe("0x1f");
+  });
+  test("equality of booleans", () => {
+    expect(true.equals(&true)).toBeTrue();
+    expect(true.equals(&false)).toBeFalse();
+  });
+});
+
+private function half(n: int): Result<int> {
+  if (n % 2 != 0) { return Err(`${n} is odd`); }
+  return Ok(n / 2);
+}
+
+private function checked(n: int): Result<void> { half(n)?; }
+
+private final class Stuck implements Error {
+  public what: string;
+  public fmt(let f: &Formatter): void { f.write(&`the ${this.what} is stuck`); }
+}
+
+private function opened(good: bool): Result<void, Stuck> {
+  if (good) { return Ok(); }
+  return Err(new Stuck { what: "lid" });
+}
+
+private unsafe let spare: FreeListHeap;
+
+private function passed(good: bool): Result<void> { opened(good)?; }
+
+private final class Empty {}
+
+private class Raw {
+  public byte: u8;
+  public fmt(let f: &Formatter): void { f.writeByte(this.byte); }
+}
+
+private class Point implements Clone {
+  public x: int;
+  public y: int;
+  public clone(): Point { return new Point { x: this.x, y: this.y }; }
+  public fmt(let f: &Formatter): void {
+    f.writeByte(40);
+    writeTo(f, `${this.x};${this.y}`);
+    f.write(")");
+  }
+}

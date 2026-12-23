@@ -80,7 +80,7 @@ fn walk_stmt(s: &StmtKind, f: &mut dyn FnMut(&Expr)) {
             for arg in &x.args {
                 match arg {
                     ExpectArg::Expr(e) => walk_expr(e, f),
-                    ExpectArg::Arm(v) => walk_arm_value(v, f),
+                    ExpectArg::Arm(v, _) => walk_arm_value(v, f),
                 }
             }
         }

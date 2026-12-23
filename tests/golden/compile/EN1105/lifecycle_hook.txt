@@ -1,0 +1,25 @@
+$ enrang check tests/compile/EN1105/lifecycle_hook.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN1112]: tests go in `lifecycle_hook.fail.test.en`
+ --> tests/compile/EN1105/lifecycle_hook.fail.en:1:1
+  |
+1 | describe("suite", () => { //~ EN1112
+  | ^^^^^^^^ a test outside a `*.test.en` file
+  |
+  = note: `enrang build` and `enrang run` leave a module's test part out, so the module builds the same without its tests
+help: move it to `lifecycle_hook.fail.test.en`, the test part of this module
+  = explain: run `enrang explain EN1112`
+
+error[EN1105]: `beforeAll` does not exist in Enrang
+ --> tests/compile/EN1105/lifecycle_hook.fail.en:2:3
+  |
+2 |   beforeAll(() => {}); //~ EN1105
+  |   ^^^^^^^^^ each test runs on its own
+  |
+  = from TypeScript: a hook runs hidden code around every test; an Enrang test calls what it needs, so it reads on its own.
+help: turn it into a helper function after the `describe`, and call it at the start of each test that needs it
+  = explain: run `enrang explain EN1105`
+
+error: aborting due to 2 previous errors

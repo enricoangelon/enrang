@@ -1,0 +1,15 @@
+test("toBeGreaterThan", () => { expect(3).toBeGreaterThan(3); });
+
+test("not toBeGreaterThan", () => { expect(4).not.toBeGreaterThan(3); });
+
+test("toBeGreaterThanOrEqual", () => { expect(2.5).toBeGreaterThanOrEqual(3.0); });
+
+test("not toBeGreaterThanOrEqual", () => { expect(3).not.toBeGreaterThanOrEqual(3); });
+
+test("toBeLessThan", () => { expect("b").toBeLessThan("a"); });
+
+test("not toBeLessThan", () => { expect("a").not.toBeLessThan("b"); });
+
+test("toBeLessThanOrEqual", () => { expect(-1).toBeLessThanOrEqual(-2); });
+
+test("not toBeLessThanOrEqual", () => { expect(-2).not.toBeLessThanOrEqual(-2); });

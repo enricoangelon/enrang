@@ -1,0 +1,8 @@
+//! stdout: [1, 5, 3, 0]
+let nums = [1, 5, 3, 7];
+let kept: &i64 | null = null;
+for (const n of &nums) {
+  if (*n == 7) { kept = n; }
+}
+if (kept != null) { *kept = 0; }
+console.log(nums);

@@ -1,3 +1,4 @@
+//! stdout: hi!\n3
 let msg: string = "hi";
 run(shout, &msg);
 run(show, &msg);

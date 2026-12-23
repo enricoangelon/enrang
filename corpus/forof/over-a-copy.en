@@ -1,0 +1,22 @@
+//! stdout: 1\n2\n3\n[]\n1\n2\n3\n[7, 8, 9]\n1\n2\n3\n[7, 8, 9]
+//! row: let q = [1, 2, 3]; for (const x of &q) { console.log(x); q = []; }
+let q = [1, 2, 3];
+for (const x of q.clone()) {
+  console.log(x);
+  q = [];
+}
+console.log(q);
+
+let r = [1, 2, 3];
+for (const x of r.clone()) {
+  console.log(x);
+  r = [7, 8, 9];
+}
+console.log(r);
+
+let s = [1, 2, 3];
+for (const x of [...s]) {
+  console.log(x);
+  s = [7, 8, 9];
+}
+console.log(s);

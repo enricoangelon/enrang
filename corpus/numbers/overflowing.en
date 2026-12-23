@@ -1,0 +1,10 @@
+//! stdout: file
+const a: u8 = 250;
+console.log(a.overflowingAdd(10));
+console.log(a.overflowingAdd(5));
+const low = i64.MIN;
+const r = low.overflowingSub(1);
+console.log(r.value, r.overflowed);
+const big: i64 = 4611686018427387904;
+console.log(big.overflowingMul(2));
+console.log(big.overflowingMul(-2));

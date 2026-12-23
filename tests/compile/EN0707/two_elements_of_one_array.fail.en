@@ -1,0 +1,3 @@
+let xs: string[] = ["a", "b"];
+mem.swap(&xs[0], &xs[1]); //~ EN0707 "cannot borrow `xs[1]` as exclusive twice at the same time"
+console.log(xs);

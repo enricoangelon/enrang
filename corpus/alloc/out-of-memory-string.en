@@ -1,0 +1,5 @@
+//! cells: vm
+//! max-memory: 1MB
+//! panic: "out of memory" at 5:16
+let s = "x".toString();
+while (true) { s += s.clone(); }

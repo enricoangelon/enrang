@@ -1,0 +1,35 @@
+//! stdout: 25 5\nhi Ada\nhi Bo
+// A data interface and an object type take any class with their fields.
+console.log(length2(&new Point { x: 3, y: 4, tag: "a" }), length2(&new Pixel { y: 1, colour: 0, x: 2 }));
+greet(&new User { age: 36, name: "Ada" });
+greet(&{ name: "Bo" });
+
+public interface Spot {
+  x: i64;
+  y: i64;
+}
+
+private function length2(p: &Spot): i64 {
+  return p.x * p.x + p.y * p.y;
+}
+
+private function greet(x: &{ name: string }): void {
+  console.log(`hi ${x.name}`);
+}
+
+public final class Point implements Spot {
+  public x: i64;
+  public y: i64;
+  public tag: string;
+}
+
+public final class Pixel implements Spot {
+  public y: i64;
+  public colour: u8;
+  public x: i64;
+}
+
+public final class User {
+  public age: i64;
+  public name: string;
+}

@@ -1,0 +1,62 @@
+$ enrang test --ci
+[exit 1]
+[stdout]
+FAIL list.test.en
+  a panic in another module  FAILED
+  an expect in a helper  FAILED
+  a panic in an arrow  FAILED
+
+fail[T0002]: the test panicked: index 3 is out of bounds for length 3
+ --> deep/nth.en:1:57
+  |
+1 | public function nth(xs: &i32[], i: isize): i32 { return xs[i]; }
+  |                                                         ^^^^^ panicked here
+  |
+  = note: stack:
+          nth (deep/nth.en:1:57)
+          Bag.at (list.en:8:37)
+          <test> (list.test.en:11:3)
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test list.test.en -t "a panic in another module"
+  = explain: run `enrang explain T0002`
+
+fail[T0001]: `toBe` found different values
+ --> list.test.en:7:71
+  |
+7 | private function check(bag: &Bag, i: isize, want: i32): void { expect(bag.at(i)).toBe(want); }
+  |                                                                       ^^^^^^^^^ actual
+  |                                                                                       ---- expected
+  |
+  = note: difference:
+          - 2   expected
+          + 1   actual
+  = note: stack:
+          check (list.test.en:7:64)
+          <test> (list.test.en:14:39)
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test list.test.en -t "an expect in a helper"
+  = explain: run `enrang explain T0001`
+
+fail[T0002]: the test panicked: index -1 is out of bounds for length 3
+ --> deep/nth.en:1:57
+  |
+1 | public function nth(xs: &i32[], i: isize): i32 { return xs[i]; }
+  |                                                         ^^^^^ panicked here
+  |
+  = note: stack:
+          nth (deep/nth.en:1:57)
+          Bag.at (list.en:8:37)
+          <arrow> (list.test.en:17:35)
+          <test> (list.test.en:18:3)
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test list.test.en -t "a panic in an arrow"
+  = explain: run `enrang explain T0002`
+
+Tests  3 failed, 0 passed, 3 total
+[stderr]

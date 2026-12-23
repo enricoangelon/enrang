@@ -250,13 +250,13 @@ pub fn register(h: &mut Harness) {
                         "os/linux_x64/prelude",
                         "os/linux_i386/prelude",
                         "os/windows/prelude",
-                        "os/vm/prelude",
                     ],
                 ),
                 (
                     "`os/none` (freestanding only):",
                     vec!["os/none/prelude", "os/uefi/prelude"],
                 ),
+                ("`os/vm` (the VM only):", vec!["os/vm/prelude"]),
             ];
             let starts: Vec<usize> = markers
                 .iter()
@@ -428,6 +428,43 @@ pub fn register(h: &mut Harness) {
             for name in &exact {
                 assert!(seen.contains(name), "no method `{name}` in lib/");
             }
+        },
+    );
+    h.case(
+        "api/a method that only reads its receiver and gives a new value is @mustUse",
+        || {
+            let of_values = [
+                "core/int",
+                "core/float",
+                "core/slice",
+                "core/string",
+                "core/option",
+                "alloc/array",
+                "alloc/string",
+                "alloc/box",
+            ];
+            let mut seen = 0;
+            for (key, source) in all_modules() {
+                if !of_values.contains(&&*key) {
+                    continue;
+                }
+                for line in source.lines() {
+                    let Some(member) = line.strip_prefix("  public ") else {
+                        seen += usize::from(line.starts_with("  @mustUse "));
+                        continue;
+                    };
+                    let words = ["static ", "let ", "move ", "constructor(", "destructor("];
+                    let method =
+                        member.contains('(') && !words.iter().any(|w| member.starts_with(w));
+                    // A reference is a part of the receiver, and no value of its own.
+                    let new = !["): void", "): &T | null"]
+                        .iter()
+                        .any(|r| member.contains(r));
+                    let own = !member.contains("): *");
+                    assert!(!(method && new && own), "{key}: `{member}` is not @mustUse");
+                }
+            }
+            assert!(seen > 100, "{seen}");
         },
     );
 }

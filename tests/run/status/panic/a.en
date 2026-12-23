@@ -1,0 +1,5 @@
+import { third } from "./list";
+
+console.log("before");
+console.log(third(&[1, 2, 3]));
+console.log(third(&[1, 2]));

@@ -1,0 +1,25 @@
+//! stdout: 7 7\n8 8\n9 9
+let v: i64[] = [1];
+const x: i64 = 7;
+const other = &x;
+const r = pick(&v, &x);
+console.log(other, r);
+const xs: i64[] = [8, 9];
+const first = &xs[0];
+const q = pick(&v, &xs[0]);
+console.log(first, q);
+const seen = &xs[1];
+const last = second(&v, &xs);
+console.log(seen, last);
+
+private function pick(let w: &i64[], k: &i64): &i64 {
+  w.push(1);
+  if (w.length() > 9) { return &w[0]; }
+  return k;
+}
+
+private function second(let w: &i64[], from: &i64[]): &i64 {
+  w.push(1);
+  if (w.length() > 9) { return &w[1]; }
+  return &from[1];
+}

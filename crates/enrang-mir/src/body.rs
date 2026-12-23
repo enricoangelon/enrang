@@ -13,14 +13,14 @@
 
 use std::collections::BTreeMap;
 
-use enrang_base::{IdVec, Span, Symbol};
+use enrang_base::{BytePos, IdVec, Span, Symbol};
 use enrang_hir::{
     self as hir, Abi, AdtId, ArrowId, CastKind, ConstTree, ConstValue, ConvKind, DefId, Fact,
-    FactId, FieldIdx, FnRef, HostCallId, IntrinsicKind, ItemPath, LoopId, ModuleId, PathStep,
-    RecordKind, ShapeId, Ty, TyList, VariantIdx,
+    FactId, FieldIdx, FnRef, HostCallId, IntrinsicKind, ItemPath, LoopId, Matcher, ModuleId,
+    PathStep, RecordKind, ShapeId, Tcx, Ty, TyKind, TyList, VariantIdx,
 };
 
-use crate::ids::{BlockId, Local, Point, ProjId, RegionId};
+use crate::ids::{BlockId, InstanceId, Local, Point, ProjId, RegionId, StaticId};
 use crate::proj::ProjTable;
 
 /// How far a body has come (A:452).
@@ -43,18 +43,75 @@ pub enum BodyOwner {
     Shim(ShimKind),
 }
 
+impl BodyOwner {
+    /// The source body this is, or is an arrow of: for a class's implicit constructor,
+    /// the class's initialisers. None for any other shim.
+    pub fn source(self, tcx: &Tcx) -> Option<hir::BodyOwner> {
+        match self {
+            BodyOwner::Fn(d) => Some(hir::BodyOwner::Fn(d)),
+            BodyOwner::Arrow(parent, _) => Some(parent),
+            BodyOwner::Statements(m) => Some(hir::BodyOwner::Statements(m)),
+            BodyOwner::Test(d) => Some(hir::BodyOwner::Test(d)),
+            BodyOwner::Shim(ShimKind::ImplicitCtor { class }) => match tcx.kind(class) {
+                TyKind::Adt(adt, _) => Some(hir::BodyOwner::Const(tcx.adt(adt).def)),
+                _ => None,
+            },
+            BodyOwner::Shim(_) => None,
+        }
+    }
+
+    /// The definition whose source this is; none for a program's statements and for a
+    /// shim.
+    pub fn def(self, tcx: &Tcx) -> Option<DefId> {
+        match self.source(tcx)? {
+            hir::BodyOwner::Fn(d) | hir::BodyOwner::Const(d) | hir::BodyOwner::Test(d) => Some(d),
+            hir::BodyOwner::Statements(_) => None,
+        }
+    }
+
+    /// The module whose source this is; none for a shim.
+    pub fn module(self, tcx: &Tcx) -> Option<ModuleId> {
+        match self.source(tcx)? {
+            hir::BodyOwner::Statements(m) => Some(m),
+            _ => self.def(tcx).map(|d| tcx.def(d).module),
+        }
+    }
+}
+
 /// The glue and adapter bodies of ARCHITECTURE 2.6 (A:615-624). M3 builds none.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Ord, PartialOrd, Hash)]
 pub enum ShimKind {
     DropGlue(Ty),
     CloneGlue(Ty),
     EqGlue(Ty),
-    ShowGlue(Ty),
     DisplayGlue(Ty),
     FnAsClosure(FnRef),
     StringForm(FnRef),
-    StringFormEnv { from: Ty, to: Ty },
+    StringFormEnv {
+        from: Ty,
+        to: Ty,
+    },
     NamedFill(Ty),
+    /// [D29] The entry wrapper that runs the level check and the entry
+    /// (mono synthesises it, section b.5).
+    Start,
+    /// What the runner starts for one test: its body, on one element of a
+    /// `test.each`, and how it ended (M4 plan b.6.1).
+    Test(DefId),
+    /// [D29] A class's implicit constructor: its field initialisers and type
+    /// defaults, each behind a `Switch` on `Overridden(f)`, then the base's
+    /// implicit constructor through `super` (b.5).
+    ImplicitCtor {
+        class: Ty,
+    },
+    /// [D29] A shim that points at a stub which panics (A:638).
+    AbstractStub(FnRef),
+    /// [D29] The closure that calls the `fn` value held in env field 0 with the
+    /// closure's arguments (C12).
+    FnValueAsClosure(Ty),
+    /// A non-capturing arrow as an `fn` value: its body called with an empty
+    /// environment. `Mono` only.
+    ArrowAsFn(hir::BodyOwner, ArrowId),
 }
 
 /// One module's bodies, keyed for lookup; output walks them in owner `ItemPath`
@@ -107,6 +164,23 @@ impl Body {
             literals: Vec::new(),
             meta: PhaseMeta::default(),
         }
+    }
+
+    /// Every span of the body, in one fixed order: an interface file stores them
+    /// beside the body's text, which has none.
+    pub fn spans_mut(&mut self) -> Vec<&mut Span> {
+        let mut out = vec![&mut self.span];
+        out.extend(self.locals.iter_mut().map(|l| &mut l.span));
+        out.extend(self.captures.iter_mut().map(|c| &mut c.span));
+        out.extend(self.unsafe_regions.iter_mut().map(|r| &mut r.span));
+        out.extend(self.meta.loops.iter_mut().map(|l| &mut l.span));
+        out.extend(self.meta.facts.iter_mut().map(|f| &mut f.span));
+        out.extend(self.meta.records.iter_mut().map(|r| &mut r.span));
+        for block in self.blocks.iter_mut() {
+            out.extend(block.stmts.iter_mut().map(|s| &mut s.span));
+            out.push(&mut block.term.span);
+        }
+        out
     }
 
     /// The return type: `_0`'s.
@@ -386,6 +460,10 @@ pub struct Constant {
 pub enum ConstKind {
     Value(ConstValue),
     LiteralAddr(u32),
+    /// [D37] The address of an instance's code: `FnAddr`, `ArrowFn`, a `FnAsClosure` target.
+    Inst(InstanceId),
+    /// [D37] A static: `StaticAddr`, `LiteralAddr`, a method table's address.
+    Static(StaticId),
 }
 
 /// Why a loan was made (A:476-479).
@@ -486,10 +564,12 @@ pub enum UnOp {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Rvalue {
     Use(Operand),
-    /// Every loan site; phase 3 decides shared or exclusive (N4).
+    /// Every loan site; phase 3 decides shared or exclusive (N4). `excl` is set
+    /// by elaboration ([D27], D28) and is always `false` in `Built` MIR (V19).
     Ref {
         place: Place,
         origin: BorrowOrigin,
+        excl: bool,
     },
     /// A raw pointer, no loan.
     AddrOf(Place),
@@ -522,6 +602,9 @@ pub enum ClosureFn {
     Named(FnRef),
     /// The `fn` value in the env's field 0, called with the closure's arguments.
     FnValue,
+    /// [D37] The address of an instance's code: an arrow's, `FnAsClosure`'s or
+    /// `FnValueAsClosure`'s.
+    Inst(InstanceId),
 }
 
 /// What an `Aggregate` builds (A:495 names it).
@@ -559,7 +642,35 @@ pub struct Statement {
     pub region: Option<RegionId>,
 }
 
+impl Rvalue {
+    /// Whether computing it may panic: arithmetic and conversions that are checked.
+    pub fn can_panic(&self) -> bool {
+        matches!(
+            self,
+            Rvalue::Checked(..)
+                | Rvalue::CheckedNeg(_)
+                | Rvalue::Cast(CastKind::IntToInt | CastKind::FloatToInt, ..)
+        )
+    }
+}
+
 impl Statement {
+    /// Where a panic in it is reported: at the `!` of an `x!` (SPEC 9.1), whose tag
+    /// check has the span of the whole `x!`, and at its start otherwise.
+    pub fn panic_span(&self) -> Span {
+        match self.kind {
+            StatementKind::CheckTag { variant, .. }
+                if variant == hir::VariantIdx::PRESENT && self.span.hi > self.span.lo =>
+            {
+                Span {
+                    lo: BytePos(self.span.hi.0 - 1),
+                    hi: self.span.hi,
+                }
+            }
+            _ => self.span,
+        }
+    }
+
     pub fn new(kind: StatementKind, span: Span) -> Statement {
         Statement {
             kind,
@@ -659,6 +770,9 @@ pub enum Callee {
     ImplicitCtor {
         class: Ty,
     },
+    /// [D37] Every direct call mono resolves: a function or method instance, a
+    /// per-class or dynamic copy, a constructor with its override set, every shim.
+    Inst(InstanceId),
 }
 
 /// A foreign function and its convention (A:524 names it).
@@ -697,7 +811,7 @@ pub enum FormCall {
     IntoFailure,
     Concat,
     Append,
-    Expect { matcher: Symbol, negated: bool },
+    Expect { matcher: Matcher, negated: bool },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

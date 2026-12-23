@@ -1,0 +1,32 @@
+$ enrang check tests/compile/EN0605/part_of_a_narrowed_box.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0605]: cannot move out of `head.next.v`
+ --> tests/compile/EN0605/part_of_a_narrowed_box.fail.en:3:13
+  |
+3 |   const v = head.next.v; //~ EN0605 "cannot move out of `head.next.v`"
+  |             ^^^^^^^^^^^ the contents of a `Box` can't be moved out
+  |
+help: take the value with `head.next.unbox()` first: `head.next.unbox().v`
+  = explain: run `enrang explain EN0605`
+
+error[EN0605]: cannot move out of `*head.next`
+ --> tests/compile/EN0605/part_of_a_narrowed_box.fail.en:7:17
+  |
+7 |   const { v } = *head.next; //~ EN0605 "cannot move out of `*head.next`"
+  |                 ^^^^^^^^^^ the contents of a `Box` can't be moved out
+  |
+help: take the value with `head.next.unbox()`
+  = explain: run `enrang explain EN0605`
+
+error[EN0605]: cannot move out of `head.next`
+  --> tests/compile/EN0605/part_of_a_narrowed_box.fail.en:11:16
+   |
+11 |   const rest = head.next; //~ EN0605 "cannot move out of `head.next`"
+   |                ^^^^^^^^^ the contents of a `Box` can't be moved out
+   |
+help: take the value with `head.unbox()` first: `head.unbox().next`
+   = explain: run `enrang explain EN0605`
+
+error: aborting due to 3 previous errors

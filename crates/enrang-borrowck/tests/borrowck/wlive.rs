@@ -31,7 +31,7 @@ fn modes(text: &str) -> Result<(), String> {
         for (bb, blk) in b.blocks.iter_enumerated() {
             for (i, st) in blk.stmts.iter().enumerate() {
                 let StatementKind::Assign {
-                    value: Rvalue::Ref { place, origin },
+                    value: Rvalue::Ref { place, origin, .. },
                     ..
                 } = &st.kind
                 else {

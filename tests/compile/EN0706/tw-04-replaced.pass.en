@@ -1,0 +1,13 @@
+//! stdout: [1, 2]
+let xs = [1];
+let p = new Pen(&xs);
+p.add(2);
+p = new Pen(p.list());
+console.log(xs);
+
+private class Pen {
+  private to: &i64[];
+  public constructor(to: &i64[]) { this.to = to; }
+  public add(n: i64): void { this.to.push(n); }
+  public list(): &i64[] { return this.to; }
+}

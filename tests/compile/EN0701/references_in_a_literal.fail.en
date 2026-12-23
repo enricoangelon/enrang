@@ -1,0 +1,16 @@
+// A literal with no written type makes its own, so what it holds is checked there.
+let totals: int[] = [1, 2];
+const { first } = { first: &totals[0] }; //~ EN0701 "an object type can't hold a `&int`, because `&int` is a reference"
+const second = [&totals[1]][0]; //~ EN0701 "an array can't hold a `&int`, because `&int` is a reference"
+for (const t of [&totals[0], &totals[1]]) { console.log(t); } //~ EN0701 "an array can't hold a `&int`"
+const [pair] = [{ line: new Line(&totals) }]; //~ EN0701 "an object type can't hold a `Line`, because `Line` holds a reference"
+const both: [&int, int] = [&totals[0], 1];
+const rows = [[both]]; //~ EN0701 "an array can't hold a `[&int, int]`"
+const pick = () => ({ total: &totals[0] }); //~ EN0701 "an object type can't hold a `&int`"
+totals.push(3);
+console.log(first, second);
+
+private class Line {
+  private totals: &int[];
+  public constructor(totals: &int[]) { this.totals = totals; }
+}

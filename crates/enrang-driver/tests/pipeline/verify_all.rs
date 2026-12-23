@@ -10,8 +10,13 @@
 //! still has its bodies built and checked, so a firing fixture's MIR is verified
 //! too, elaborated included: elaboration reads the init dataflow, which a use
 //! after a move or a borrow error leaves well defined.
+//!
+//! The functions of a program with no error also pass `enrang_mir::check_stored`, what
+//! is asked of code read from an interface file, and use no temporary before it holds a
+//! value: a rule that refuses code this compiler builds would refuse a file it wrote.
 
-use enrang_mir::verify;
+use enrang_hir::{BodyOwner as Parent, DefKind};
+use enrang_mir::{BodyOwner, check_stored, verify};
 use enrang_testkit::{Harness, catch_panic};
 
 use crate::no_panic::{Input, groups, runnable, through_phase3};
@@ -24,6 +29,7 @@ fn verify_input(input: &Input) -> Result<Option<usize>, String> {
         return Ok(None);
     };
     // Phase 3's own report stays in the session; this suite reads only the MIR.
+    let honest = !session.dcx.has_errors();
     let _ = std::mem::take(&mut session.dcx);
     let tcx = &typed.tcx;
     let mut bodies = 0;
@@ -32,6 +38,22 @@ fn verify_input(input: &Input) -> Result<Option<usize>, String> {
             let built = &out.mir[owner];
             if let Err(errors) = verify(tcx, built) {
                 return Err(format!("{}: {owner:?} as built: {errors:?}", input.name));
+            }
+            // A local function stands among a program's statements, so in no file.
+            let function = match owner {
+                BodyOwner::Fn(d) | BodyOwner::Arrow(Parent::Fn(d), _) => {
+                    let data = tcx.def(*d);
+                    !tcx.module(data.module).library && data.kind != DefKind::LocalFn
+                }
+                _ => false,
+            };
+            if honest && function {
+                if let Err(what) = check_stored(tcx, built, &out.mir) {
+                    return Err(format!("{}: {owner:?} {what}", input.name));
+                }
+                if enrang_borrowck::unset_temporary(tcx, built) {
+                    return Err(format!("{}: {owner:?} uses an unset value", input.name));
+                }
             }
             let facts = &out.facts[owner];
             let elaborated = enrang_borrowck::elaborate_drops(tcx, built.clone(), facts);

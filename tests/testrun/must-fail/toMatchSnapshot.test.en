@@ -1,0 +1,9 @@
+test("toMatchSnapshot", () => { expect([1, 2]).toMatchSnapshot(); });
+
+test("toMatchInlineSnapshot", () => {
+  expect(["one", "two"]).toMatchInlineSnapshot(raw`['one', 'three']`);
+});
+
+test("not", () => { expect("x").not.toMatchInlineSnapshot(raw`'x'`); });
+
+test("not, and nothing to differ from", () => { expect("x").not.toMatchSnapshot(); });

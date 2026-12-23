@@ -1,0 +1,128 @@
+$ enrang run --help
+[exit 0]
+[stdout]
+Run a program in the VM, with `--vm`; M5 runs it natively.
+
+Usage: enrang run --vm [file] [flags] [-- args]
+
+With no file, `run` takes the entry of `enrang.json` in this directory. What follows `--`
+goes to the program. It reaches its standard streams and nothing else, but for what
+the flags below grant.
+
+Flags:
+  --vm                     Run in the VM, which checks every memory access
+  --allow-read[=<paths>]   Let the program read these paths, or all
+  --allow-write[=<paths>]  Let it write these paths, or all
+  --allow-env[=<names>]    Let it read these environment variables, or all
+  --allow-clock            Give it the real time, not one that starts at 0
+  --allow-net[=<hosts>]    Let it use the network, once Enrang has an API for that
+  --deny-read[=<paths>]    Refuse these paths, whatever is allowed
+  --deny-write[=<paths>]   The same for writing
+  --deny-env[=<names>]     The same for environment variables
+  --deny-clock             Keep the clock that starts at 0
+  --deny-net[=<hosts>]     Refuse these hosts, whatever is allowed
+  -A                       Allow everything above
+  --layout=<layout>        vm64 or vm32
+  --allocator=<which>      host, which catches every misuse, or enrang, the library's own
+  --oracle                 Check every use of a reference against its borrow
+  --fuel=<n>               Stop after this many MIR statements
+  --max-memory=<size>      The memory it may use, 1G unless given
+  --max-stack=<size>       The stack it may use, 8M unless given
+  --color=<when>           auto, always or never
+  --error-format=<format>  human or json, for what compiling reports
+  -h, --help               Print this help
+[stderr]
+$ enrang run -h
+[exit 0]
+[stdout]
+Run a program in the VM, with `--vm`; M5 runs it natively.
+
+Usage: enrang run --vm [file] [flags] [-- args]
+
+With no file, `run` takes the entry of `enrang.json` in this directory. What follows `--`
+goes to the program. It reaches its standard streams and nothing else, but for what
+the flags below grant.
+
+Flags:
+  --vm                     Run in the VM, which checks every memory access
+  --allow-read[=<paths>]   Let the program read these paths, or all
+  --allow-write[=<paths>]  Let it write these paths, or all
+  --allow-env[=<names>]    Let it read these environment variables, or all
+  --allow-clock            Give it the real time, not one that starts at 0
+  --allow-net[=<hosts>]    Let it use the network, once Enrang has an API for that
+  --deny-read[=<paths>]    Refuse these paths, whatever is allowed
+  --deny-write[=<paths>]   The same for writing
+  --deny-env[=<names>]     The same for environment variables
+  --deny-clock             Keep the clock that starts at 0
+  --deny-net[=<hosts>]     Refuse these hosts, whatever is allowed
+  -A                       Allow everything above
+  --layout=<layout>        vm64 or vm32
+  --allocator=<which>      host, which catches every misuse, or enrang, the library's own
+  --oracle                 Check every use of a reference against its borrow
+  --fuel=<n>               Stop after this many MIR statements
+  --max-memory=<size>      The memory it may use, 1G unless given
+  --max-stack=<size>       The stack it may use, 8M unless given
+  --color=<when>           auto, always or never
+  --error-format=<format>  human or json, for what compiling reports
+  -h, --help               Print this help
+[stderr]
+$ enrang test --help
+[exit 0]
+[stdout]
+Run tests in the VM; M5 runs them natively too.
+
+Usage: enrang test [paths] [flags]
+
+A path is a `.test.en` file, a module that has one, or a directory; with none, the
+whole project is searched. Each test runs alone, and reaches nothing outside it but
+what its `allow` or the flags below grant.
+
+Flags:
+  -t <pattern>             Run the tests whose ID holds this text, `*` standing for any other
+  --only-failed            Run the tests that failed in the last run
+  --bail                   Stop at the first failure
+  -u                       Update the snapshots
+  --ci                     Refuse `test.only`, write no new snapshot, print grants and no time
+  --strict                 Fail the tests that only a native run can run
+  --reporter=<format>      pretty, dots, json or junit
+  --fuel=<n>               The MIR statements a test may run, 200000000 unless it says
+  --allow-read[=<paths>]   Let tests read these paths, or all
+  --allow-write[=<paths>]  Let tests write these paths, or all
+  --layout=<layout>        vm64 or vm32
+  --oracle                 Check every use of a reference against its borrow
+  --jobs=<n>               Threads to use, one for each core unless given
+  --shuffle=<seed>         Run the tests in another order
+  --color=<when>           auto, always or never
+  --error-format=<format>  human or json, for what compiling reports
+  -h, --help               Print this help
+[stderr]
+$ enrang test -h
+[exit 0]
+[stdout]
+Run tests in the VM; M5 runs them natively too.
+
+Usage: enrang test [paths] [flags]
+
+A path is a `.test.en` file, a module that has one, or a directory; with none, the
+whole project is searched. Each test runs alone, and reaches nothing outside it but
+what its `allow` or the flags below grant.
+
+Flags:
+  -t <pattern>             Run the tests whose ID holds this text, `*` standing for any other
+  --only-failed            Run the tests that failed in the last run
+  --bail                   Stop at the first failure
+  -u                       Update the snapshots
+  --ci                     Refuse `test.only`, write no new snapshot, print grants and no time
+  --strict                 Fail the tests that only a native run can run
+  --reporter=<format>      pretty, dots, json or junit
+  --fuel=<n>               The MIR statements a test may run, 200000000 unless it says
+  --allow-read[=<paths>]   Let tests read these paths, or all
+  --allow-write[=<paths>]  Let tests write these paths, or all
+  --layout=<layout>        vm64 or vm32
+  --oracle                 Check every use of a reference against its borrow
+  --jobs=<n>               Threads to use, one for each core unless given
+  --shuffle=<seed>         Run the tests in another order
+  --color=<when>           auto, always or never
+  --error-format=<format>  human or json, for what compiling reports
+  -h, --help               Print this help
+[stderr]

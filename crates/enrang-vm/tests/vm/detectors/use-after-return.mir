@@ -1,0 +1,21 @@
+//! vm: fault use after free
+// A pointer to a local of a function that returned.
+fn local() -> *int {
+  let _1: int temp;
+  bb0: {
+    _1 = const 1: int;
+    _0 = addr_of _1;
+    return;
+  }
+}
+
+fn main() -> int {
+  let _1: *int temp;
+  bb0: {
+    _1 = local() -> bb1;
+  }
+  bb1: {
+    _0 = copy *_1; //~
+    return;
+  }
+}

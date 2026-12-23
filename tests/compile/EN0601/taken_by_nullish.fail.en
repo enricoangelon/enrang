@@ -1,0 +1,6 @@
+const user = new User();
+console.log(user.nick ?? "?");
+console.log(user.nick); //~ EN0601 "`user.nick` was moved"
+private class User {
+  public nick: string | null = null;
+}

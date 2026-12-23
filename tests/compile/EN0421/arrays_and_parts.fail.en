@@ -1,0 +1,8 @@
+const xs = [1, 2];
+const t: [int, string] = [1, "a"];
+console.log(xs == [1, 2]); //~ EN0421
+console.log(t == [1, "a"]); //~ EN0421
+console.log({ a: 1 } == { a: 1 }); //~ EN0421
+console.log(same(1, 1));
+
+private function same<T>(a: T, b: T): bool { return a == b; } //~ EN0421

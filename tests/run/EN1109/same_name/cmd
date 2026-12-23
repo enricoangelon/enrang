@@ -1,0 +1,4 @@
+enrang check stock.test.en => 1
+enrang test --ci stock.test.en => 1
+cp other.test.en stock.test.en
+enrang test --ci stock.test.en => 0

@@ -1,0 +1,50 @@
+$ enrang check tests/compile/EN0701/reference_boxed_as_an_interface.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0701]: a `Display` can't hold a `&string`, because `&string` holds a reference
+ --> tests/compile/EN0701/reference_boxed_as_an_interface.fail.en:6:33
+  |
+6 | const a: Box<Display> = new Box(&s); //~ EN0701 "a `Display` can't hold a `&string`, because `&string` holds a reference"
+  |                                 ^^ `&string` holds a reference
+  |
+  = note: an interface declares no loans and no stores, so only a value type becomes one
+  = explain: run `enrang explain EN0701`
+
+error[EN0701]: a `Display` can't hold a `&int`, because `&int` holds a reference
+ --> tests/compile/EN0701/reference_boxed_as_an_interface.fail.en:7:28
+  |
+7 | const b = new Box<Display>(&n); //~ EN0701 "a `Display` can't hold a `&int`, because `&int` holds a reference"
+  |                            ^^ `&int` holds a reference
+  |
+  = note: an interface declares no loans and no stores, so only a value type becomes one
+  = explain: run `enrang explain EN0701`
+
+error[EN0701]: a `Display` can't hold a `[&int, int]`, because `[&int, int]` holds a reference
+ --> tests/compile/EN0701/reference_boxed_as_an_interface.fail.en:8:14
+  |
+8 | show(new Box(pair)); //~ EN0701 "a `Display` can't hold a `[&int, int]`"
+  |              ^^^^ `[&int, int]` holds a reference
+  |
+  = note: an interface declares no loans and no stores, so only a value type becomes one
+  = explain: run `enrang explain EN0701`
+
+error[EN0701]: a `Display` can't hold a `&int | null`, because `&int | null` holds a reference
+ --> tests/compile/EN0701/reference_boxed_as_an_interface.fail.en:9:14
+  |
+9 | show(new Box(none)); //~ EN0701 "a `Display` can't hold a `&int | null`"
+  |              ^^^^ `&int | null` holds a reference
+  |
+  = note: an interface declares no loans and no stores, so only a value type becomes one
+  = explain: run `enrang explain EN0701`
+
+error[EN0701]: a `Display` can't hold a `() => int`, because `() => int` holds a reference
+  --> tests/compile/EN0701/reference_boxed_as_an_interface.fail.en:13:16
+   |
+13 |   show(new Box(f)); //~ EN0701 "a `Display` can't hold a `() => int`"
+   |                ^ `() => int` holds a reference
+   |
+   = note: an interface declares no loans and no stores, so only a value type becomes one
+   = explain: run `enrang explain EN0701`
+
+error: aborting due to 5 previous errors

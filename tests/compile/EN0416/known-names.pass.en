@@ -1,0 +1,31 @@
+//! stdout: [page a] low\n[page copy] true\nbase true
+
+const pages = [new Page { title: "a" }];
+console.log(&pages, Level.Low);
+console.log(pages.clone(), pages[0] == new Page { title: "a" });
+console.log(new Child(), Pair.equals(1, 1));
+
+private class Page {
+  public title: string;
+
+  public fmt(let f: &Formatter): void { f.write(&`page ${this.title}`); }
+  public clone(): Page { return new Page { title: "copy" }; }
+  public equals(other: &Page): bool { return this.title == other.title; }
+}
+
+private enum Level {
+  Low,
+  High;
+
+  public fmt(let f: &Formatter): void { f.write("low"); }
+}
+
+private class Base {
+  public fmt(let f: &Formatter): void { f.write("base"); }
+}
+
+private class Child extends Base {}
+
+private class Pair {
+  public static equals(a: int, b: int): bool { return a == b; }
+}

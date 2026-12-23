@@ -1,0 +1,29 @@
+//! stdout: b!\n['cd!']\nabc?!
+//! row: S2-22-string
+let s: string = "a".toString();
+const r = reset(&s);
+s += r;
+console.log(s);
+let names: string[] = ["ab".toString()];
+const r2 = take(&names);
+names[0] += r2;
+console.log(names);
+let g: string = "abc".toString();
+*grown(&g) += "!";
+console.log(g);
+
+private function reset(t: &string): &string {
+  *t = "b".toString();
+  return "!";
+}
+
+private function take(xs: &string[]): &string {
+  xs.clear();
+  xs.push("cd".toString());
+  return "!";
+}
+
+private function grown(t: &string): &string {
+  *t += "?";
+  return t;
+}

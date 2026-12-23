@@ -20,7 +20,7 @@ statements (_1: string[]) -> int {
     _3 = total(move _5) -> bb1;
   }
   bb1: {
-    _7 = &_2 [explicit];
+    _7 = &_2 [explicit] excl;
     _8 = convert(array_to_slice, move _7);
     _6 = bump(move _8) -> bb2;
   }
@@ -32,6 +32,7 @@ statements (_1: string[]) -> int {
     drop_glue(_9);
     storage_dead(_9);
     storage_dead(_2);
+    _0 = const 0: int;
     drop_glue(_1);
     return;
   }
@@ -57,7 +58,7 @@ statements (_1: string[]) -> int {
   bb2: {
     storage_live(_5);
     check_bounds(copy _2, copy _3);
-    _5 = &(*_1)[_2] [for-of-element];
+    _5 = &(*_1)[_2] [for-of-element] excl;
     _2 = add(copy _2, const 1: isize);
     goto bb6;
   }

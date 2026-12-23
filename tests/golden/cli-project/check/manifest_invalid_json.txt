@@ -3,3 +3,4 @@ $ enrang check main.en
 [stdout]
 [stderr]
 error: enrang.json is not valid JSON: line 3, column 1
+help: JSON takes no comma after the last value

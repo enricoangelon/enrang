@@ -36,6 +36,7 @@ use crate::lower::{BodyAst, ItemAstKind};
 use crate::resolve::ScopeAt;
 use crate::resolve::scope::lookup_value;
 use crate::resolve::suggest::{NameKind, unresolved_with};
+use crate::typeck::expr::strip_parens;
 
 /// One top-level variable.
 #[derive(Clone, Debug)]
@@ -311,6 +312,39 @@ struct Walked {
     calls: Vec<(ScopeAt, DefId, Span)>,
 }
 
+/// The case and the names of an arm value that looks like a pattern: `Err(e)`,
+/// `Shape.Circle(r)` or `Shape.Circle { r }`. It is an error (EN0504), and its names stand
+/// for the arm, so that reading them is none.
+pub(crate) fn arm_names(v: &ast::ArmValue) -> Option<(Vec<ast::Ident>, Vec<ast::Ident>)> {
+    let ast::ArmValue::Value(e) = v else {
+        return None;
+    };
+    let name = |e: &ast::Expr| match e.kind {
+        ast::ExprKind::Ident(name) => Some(ast::Ident { name, span: e.span }),
+        _ => None,
+    };
+    match &strip_parens(e).kind {
+        ast::ExprKind::Call { callee, args, .. } if !args.is_empty() => {
+            let mut path = Vec::new();
+            let mut at = callee;
+            while let ast::ExprKind::Member { base, name, .. } = &at.kind {
+                path.insert(0, *name);
+                at = base;
+            }
+            path.insert(0, name(at)?);
+            Some((path, args.iter().map(name).collect::<Option<_>>()?))
+        }
+        ast::ExprKind::CaseLit { path, fields, .. } => {
+            let names = fields.iter().map(|f| match &f.value {
+                Some(value) => name(value),
+                None => Some(f.name),
+            });
+            Some((path.clone(), names.collect::<Option<_>>()?))
+        }
+        _ => None,
+    }
+}
+
 /// The names a binding declares, in order.
 fn binding_names(b: &ast::Binding, out: &mut Vec<Ident>) {
     match b {
@@ -374,6 +408,8 @@ fn walk_all(sema: &mut Sema, out: &mut Walked) {
                     };
                     let mut w = Walker::new(sema, at, out);
                     match &member.kind {
+                        // Its parameters' defaults are in its compiled code.
+                        ast::ClassMemberKind::Constructor(_) if w.stored => {}
                         ast::ClassMemberKind::Field(f) => {
                             if let Some(e) = &f.default {
                                 w.expr(e);
@@ -430,9 +466,6 @@ fn walk_all(sema: &mut Sema, out: &mut Walked) {
                 if let Some(BodyAst::Test(arrow)) = sema.decls.body_ast(BodyOwner::Test(item.def)) {
                     Walker::new(sema, at, out).arrow(arrow);
                 }
-                if let Some(arrow) = sema.decls.test_cases.get(&item.def).copied() {
-                    Walker::new(sema, at, out).arrow(arrow);
-                }
             }
             ItemAstKind::Interface(..)
             | ItemAstKind::FieldsInterface(_)
@@ -450,6 +483,8 @@ struct Walker<'w, 'a> {
     at: ScopeAt,
     /// The local function whose body this is.
     local_fn: Option<DefId>,
+    /// The module has no source: a function's names are in its compiled code.
+    stored: bool,
     frames: Vec<Vec<(Symbol, Span)>>,
     out: &'w mut Walked,
 }
@@ -457,7 +492,9 @@ struct Walker<'w, 'a> {
 impl<'w, 'a> Walker<'w, 'a> {
     fn new(sema: &'w mut Sema<'a>, at: ScopeAt, out: &'w mut Walked) -> Walker<'w, 'a> {
         let local_fn = local_fn_at(sema, at).map(|(f, _)| f);
+        let index = sema.res.index(at.module);
         Walker {
+            stored: sema.program.modules[index].stored.is_some() && !at.test_part,
             sema,
             at,
             local_fn,
@@ -563,6 +600,9 @@ impl<'w, 'a> Walker<'w, 'a> {
     /// TypeScript: a body's own `let x` beside a parameter `x` is EN0307, while a
     /// nested block may shadow it.
     fn function(&mut self, params: &[ast::Param], body: &ast::Block) {
+        if self.stored {
+            return;
+        }
         self.frames.push(Vec::new());
         for p in params {
             if let Some(e) = &p.default {
@@ -684,6 +724,7 @@ impl<'w, 'a> Walker<'w, 'a> {
     /// condition (the caller's).
     fn arm_value(&mut self, v: &ast::ArmValue) {
         match v {
+            ast::ArmValue::Value(_) if arm_names(v).is_some() => {}
             ast::ArmValue::Value(e) => self.expr(e),
             ast::ArmValue::Range(a, b) => {
                 self.expr(a);
@@ -752,13 +793,10 @@ impl<'w, 'a> Walker<'w, 'a> {
             }
             ast::ExprKind::Match { subject, arms } => {
                 self.expr(subject);
-                let mut inner = &**subject;
-                while let ast::ExprKind::Paren(e) = &inner.kind {
-                    inner = e;
-                }
                 // Under `match (true)` a path is a condition, whose first name is used.
-                let conditions = matches!(inner.kind, ast::ExprKind::Bool(true));
+                let conditions = matches!(strip_parens(subject).kind, ast::ExprKind::Bool(true));
                 for arm in arms {
+                    self.frames.push(Vec::new());
                     for v in &arm.values {
                         match v {
                             ast::ArmValue::Case(path) if conditions => {
@@ -766,7 +804,11 @@ impl<'w, 'a> Walker<'w, 'a> {
                                     self.use_name(first.name, first.span);
                                 }
                             }
+                            ast::ArmValue::Value(e) if conditions => self.expr(e),
                             _ => self.arm_value(v),
+                        }
+                        if !conditions && let Some((_, names)) = arm_names(v) {
+                            names.into_iter().for_each(|name| self.declare(name));
                         }
                     }
                     if let Some(g) = &arm.guard {
@@ -782,6 +824,7 @@ impl<'w, 'a> Walker<'w, 'a> {
                         }
                         ast::ArmBody::Break(_) | ast::ArmBody::Continue(_) => {}
                     }
+                    self.frames.pop();
                 }
             }
             ast::ExprKind::Asm(asm) => {

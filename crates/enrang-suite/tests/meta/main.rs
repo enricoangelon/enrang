@@ -19,10 +19,16 @@ mod forbid;
 mod gating;
 mod goldens;
 mod hermetic;
+mod iface;
+mod library;
+mod listed;
+mod printed;
 mod process;
+mod programs;
 mod readme;
 mod row;
 mod support;
+mod vm_row;
 
 use std::process::ExitCode;
 
@@ -58,6 +64,12 @@ fn main() -> ExitCode {
     for_of_docs::register(&mut h);
     readme::register(&mut h);
     process::register(&mut h);
+    printed::register(&mut h);
+    programs::register(&mut h);
+    library::register(&mut h);
+    listed::register(&mut h);
+    iface::register(&mut h);
+    vm_row::register(&mut h);
     // Last but the share: it checks that every case TESTING 23's M2 and M3 rows are
     // mapped to is registered.
     row::register(&mut h);

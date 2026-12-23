@@ -2,6 +2,6 @@ const k = [1];
 let o = [0];
 let t: [&i64[], i32] = [&o, 0];
 const p = &t;
-p[0] = &k; //~ EN0608 "cannot mutate immutable data"
+p[0] = &k; //~ EN0608 "`p[0]` may be written through"
 t[0].push(1);
 console.log(k);

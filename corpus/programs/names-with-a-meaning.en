@@ -1,0 +1,438 @@
+//! stdout: file
+// Names that the compiled form of a module, or an interface file, has a word of its own for.
+console.log(functions(), new Fields { copy: 100, Present: 5, _1: 3 }.sum());
+console.log(new Words { type: 100, match: 5 }.sum(), new Methods().sum());
+console.log(cases());
+console.log(new Texts());
+
+private function functions(): i64 {
+  return (copy(1) +
+    _1(1) +
+    _0(1) +
+    bb0(1) +
+    bb1(1) +
+    len(1) +
+    add(1) +
+    lt(1) +
+    checked_add(1) +
+    discriminant(1) +
+    convert(1) +
+    leaving(1) +
+    fixed(1) +
+    intrinsic(1) +
+    named_fill(1) +
+    closure(1) +
+    tuple(1) +
+    goto(1) +
+    drop(1) +
+    storage_live(1) +
+    storage_dead(1) +
+    check_tag(1) +
+    check_bounds(1) +
+    fn_addr(1) +
+    static_addr(1) +
+    overridden(1) +
+    Present(1) +
+    Absent(1) +
+    aggregate(1) +
+    addr_of(1) +
+    temp(1) +
+    fn_ptr(1) +
+    virtual(1) +
+    foreign(1) +
+    form(1) +
+    unreachable(1) +
+    otherwise(1) +
+    region(1) +
+    int_cast(1) +
+    cast(1) +
+    upcast(1) +
+    perms(1) +
+    sources(1) +
+    result(1) +
+    none(1) +
+    stores(1) +
+    content(1) +
+    places(1) +
+    bodies(1) +
+    declarations(1) +
+    uses(1));
+}
+private function copy(a: i64): i64 { return a + 0; }
+private function _1(a: i64): i64 { return a + 1; }
+private function _0(a: i64): i64 { return a + 2; }
+private function bb0(a: i64): i64 { return a + 3; }
+private function bb1(a: i64): i64 { return a + 4; }
+private function len(a: i64): i64 { return a + 5; }
+private function add(a: i64): i64 { return a + 6; }
+private function lt(a: i64): i64 { return a + 7; }
+private function checked_add(a: i64): i64 { return a + 8; }
+private function discriminant(a: i64): i64 { return a + 9; }
+private function convert(a: i64): i64 { return a + 10; }
+private function leaving(a: i64): i64 { return a + 11; }
+private function fixed(a: i64): i64 { return a + 12; }
+private function intrinsic(a: i64): i64 { return a + 13; }
+private function named_fill(a: i64): i64 { return a + 14; }
+private function closure(a: i64): i64 { return a + 15; }
+private function tuple(a: i64): i64 { return a + 16; }
+private function goto(a: i64): i64 { return a + 17; }
+private function drop(a: i64): i64 { return a + 18; }
+private function storage_live(a: i64): i64 { return a + 19; }
+private function storage_dead(a: i64): i64 { return a + 20; }
+private function check_tag(a: i64): i64 { return a + 21; }
+private function check_bounds(a: i64): i64 { return a + 22; }
+private function fn_addr(a: i64): i64 { return a + 23; }
+private function static_addr(a: i64): i64 { return a + 24; }
+private function overridden(a: i64): i64 { return a + 25; }
+private function Present(a: i64): i64 { return a + 26; }
+private function Absent(a: i64): i64 { return a + 27; }
+private function aggregate(a: i64): i64 { return a + 28; }
+private function addr_of(a: i64): i64 { return a + 29; }
+private function temp(a: i64): i64 { return a + 30; }
+private function fn_ptr(a: i64): i64 { return a + 31; }
+private function virtual(a: i64): i64 { return a + 32; }
+private function foreign(a: i64): i64 { return a + 33; }
+private function form(a: i64): i64 { return a + 34; }
+private function unreachable(a: i64): i64 { return a + 35; }
+private function otherwise(a: i64): i64 { return a + 36; }
+private function region(a: i64): i64 { return a + 37; }
+private function int_cast(a: i64): i64 { return a + 38; }
+private function cast(a: i64): i64 { return a + 39; }
+private function upcast(a: i64): i64 { return a + 40; }
+private function perms(a: i64): i64 { return a + 41; }
+private function sources(a: i64): i64 { return a + 42; }
+private function result(a: i64): i64 { return a + 43; }
+private function none(a: i64): i64 { return a + 44; }
+private function stores(a: i64): i64 { return a + 45; }
+private function content(a: i64): i64 { return a + 46; }
+private function places(a: i64): i64 { return a + 47; }
+private function bodies(a: i64): i64 { return a + 48; }
+private function declarations(a: i64): i64 { return a + 49; }
+private function uses(a: i64): i64 { return a + 50; }
+private class Fields {
+  public copy: i64 = 0;
+  public _1: i64 = 1;
+  public _0: i64 = 2;
+  public bb0: i64 = 3;
+  public bb1: i64 = 4;
+  public len: i64 = 5;
+  public add: i64 = 6;
+  public lt: i64 = 7;
+  public checked_add: i64 = 8;
+  public discriminant: i64 = 9;
+  public convert: i64 = 10;
+  public leaving: i64 = 11;
+  public fixed: i64 = 12;
+  public intrinsic: i64 = 13;
+  public named_fill: i64 = 14;
+  public closure: i64 = 15;
+  public tuple: i64 = 16;
+  public goto: i64 = 17;
+  public drop: i64 = 18;
+  public storage_live: i64 = 19;
+  public storage_dead: i64 = 20;
+  public check_tag: i64 = 21;
+  public check_bounds: i64 = 22;
+  public fn_addr: i64 = 23;
+  public static_addr: i64 = 24;
+  public overridden: i64 = 25;
+  public Present: i64 = 26;
+  public Absent: i64 = 27;
+  public aggregate: i64 = 28;
+  public addr_of: i64 = 29;
+  public temp: i64 = 30;
+  public fn_ptr: i64 = 31;
+  public virtual: i64 = 32;
+  public foreign: i64 = 33;
+  public form: i64 = 34;
+  public unreachable: i64 = 35;
+  public otherwise: i64 = 36;
+  public region: i64 = 37;
+  public int_cast: i64 = 38;
+  public cast: i64 = 39;
+  public upcast: i64 = 40;
+  public perms: i64 = 41;
+  public sources: i64 = 42;
+  public result: i64 = 43;
+  public none: i64 = 44;
+  public stores: i64 = 45;
+  public content: i64 = 46;
+  public places: i64 = 47;
+  public bodies: i64 = 48;
+  public declarations: i64 = 49;
+  public uses: i64 = 50;
+  public sum(): i64 {
+    return (this.copy +
+      this._1 +
+      this._0 +
+      this.bb0 +
+      this.bb1 +
+      this.len +
+      this.add +
+      this.lt +
+      this.checked_add +
+      this.discriminant +
+      this.convert +
+      this.leaving +
+      this.fixed +
+      this.intrinsic +
+      this.named_fill +
+      this.closure +
+      this.tuple +
+      this.goto +
+      this.drop +
+      this.storage_live +
+      this.storage_dead +
+      this.check_tag +
+      this.check_bounds +
+      this.fn_addr +
+      this.static_addr +
+      this.overridden +
+      this.Present +
+      this.Absent +
+      this.aggregate +
+      this.addr_of +
+      this.temp +
+      this.fn_ptr +
+      this.virtual +
+      this.foreign +
+      this.form +
+      this.unreachable +
+      this.otherwise +
+      this.region +
+      this.int_cast +
+      this.cast +
+      this.upcast +
+      this.perms +
+      this.sources +
+      this.result +
+      this.none +
+      this.stores +
+      this.content +
+      this.places +
+      this.bodies +
+      this.declarations +
+      this.uses);
+  }
+}
+private class Words {
+  public type: i64 = 0;
+  public match: i64 = 1;
+  public default: i64 = 2;
+  public class: i64 = 3;
+  public enum: i64 = 4;
+  public function: i64 = 5;
+  public if: i64 = 6;
+  public else: i64 = 7;
+  public for: i64 = 8;
+  public while: i64 = 9;
+  public return: i64 = 10;
+  public new: i64 = 11;
+  public this: i64 = 12;
+  public null: i64 = 13;
+  public true: i64 = 14;
+  public false: i64 = 15;
+  public const: i64 = 16;
+  public let: i64 = 17;
+  public import: i64 = 18;
+  public from: i64 = 19;
+  public extends: i64 = 20;
+  public static: i64 = 21;
+  public readonly: i64 = 22;
+  public private: i64 = 23;
+  public public: i64 = 24;
+  public as: i64 = 25;
+  public in: i64 = 26;
+  public of: i64 = 27;
+  public break: i64 = 28;
+  public continue: i64 = 29;
+  public move: i64 = 30;
+  public copy: i64 = 31;
+  public where: i64 = 32;
+  public super: i64 = 33;
+  public interface: i64 = 34;
+  public unsafe: i64 = 35;
+  public asm: i64 = 36;
+  public declare: i64 = 37;
+  public sum(): i64 {
+    return (this.type +
+      this.match +
+      this.default +
+      this.class +
+      this.enum +
+      this.function +
+      this.if +
+      this.else +
+      this.for +
+      this.while +
+      this.return +
+      this.new +
+      this.this +
+      this.null +
+      this.true +
+      this.false +
+      this.const +
+      this.let +
+      this.import +
+      this.from +
+      this.extends +
+      this.static +
+      this.readonly +
+      this.private +
+      this.public +
+      this.as +
+      this.in +
+      this.of +
+      this.break +
+      this.continue +
+      this.move +
+      this.copy +
+      this.where +
+      this.super +
+      this.interface +
+      this.unsafe +
+      this.asm +
+      this.declare);
+  }
+}
+private class Methods {
+  public type(a: i64): i64 { return a + 0; }
+  public match(a: i64): i64 { return a + 1; }
+  public default(a: i64): i64 { return a + 2; }
+  public class(a: i64): i64 { return a + 3; }
+  public enum(a: i64): i64 { return a + 4; }
+  public function(a: i64): i64 { return a + 5; }
+  public if(a: i64): i64 { return a + 6; }
+  public else(a: i64): i64 { return a + 7; }
+  public for(a: i64): i64 { return a + 8; }
+  public while(a: i64): i64 { return a + 9; }
+  public return(a: i64): i64 { return a + 10; }
+  public new(a: i64): i64 { return a + 11; }
+  public this(a: i64): i64 { return a + 12; }
+  public null(a: i64): i64 { return a + 13; }
+  public true(a: i64): i64 { return a + 14; }
+  public false(a: i64): i64 { return a + 15; }
+  public const(a: i64): i64 { return a + 16; }
+  public let(a: i64): i64 { return a + 17; }
+  public import(a: i64): i64 { return a + 18; }
+  public from(a: i64): i64 { return a + 19; }
+  public extends(a: i64): i64 { return a + 20; }
+  public static(a: i64): i64 { return a + 21; }
+  public readonly(a: i64): i64 { return a + 22; }
+  public private(a: i64): i64 { return a + 23; }
+  public public(a: i64): i64 { return a + 24; }
+  public as(a: i64): i64 { return a + 25; }
+  public in(a: i64): i64 { return a + 26; }
+  public of(a: i64): i64 { return a + 27; }
+  public break(a: i64): i64 { return a + 28; }
+  public continue(a: i64): i64 { return a + 29; }
+  public move(a: i64): i64 { return a + 30; }
+  public copy(a: i64): i64 { return a + 31; }
+  public where(a: i64): i64 { return a + 32; }
+  public super(a: i64): i64 { return a + 33; }
+  public interface(a: i64): i64 { return a + 34; }
+  public unsafe(a: i64): i64 { return a + 35; }
+  public asm(a: i64): i64 { return a + 36; }
+  public declare(a: i64): i64 { return a + 37; }
+  public sum(): i64 {
+    return (this.type(1) +
+      this.match(1) +
+      this.default(1) +
+      this.class(1) +
+      this.enum(1) +
+      this.function(1) +
+      this.if(1) +
+      this.else(1) +
+      this.for(1) +
+      this.while(1) +
+      this.return(1) +
+      this.new(1) +
+      this.this(1) +
+      this.null(1) +
+      this.true(1) +
+      this.false(1) +
+      this.const(1) +
+      this.let(1) +
+      this.import(1) +
+      this.from(1) +
+      this.extends(1) +
+      this.static(1) +
+      this.readonly(1) +
+      this.private(1) +
+      this.public(1) +
+      this.as(1) +
+      this.in(1) +
+      this.of(1) +
+      this.break(1) +
+      this.continue(1) +
+      this.move(1) +
+      this.copy(1) +
+      this.where(1) +
+      this.super(1) +
+      this.interface(1) +
+      this.unsafe(1) +
+      this.asm(1) +
+      this.declare(1));
+  }
+}
+private enum Case {
+  Present { type: i64 },
+  Absent { match: i64 },
+  Some { default: i64 },
+  None { class: i64 },
+  Ok { enum: i64 },
+  Err { function: i64 },
+  Copy { if: i64 },
+  Null { else: i64 },
+  Self { for: i64 },
+  This { while: i64 },
+  T { return: i64 },
+}
+private function cases(): string {
+  const all = [
+    Case.Present { type: 0 },
+    Case.Absent { match: 1 },
+    Case.Some { default: 2 },
+    Case.None { class: 3 },
+    Case.Ok { enum: 4 },
+    Case.Err { function: 5 },
+    Case.Copy { if: 6 },
+    Case.Null { else: 7 },
+    Case.Self { for: 8 },
+    Case.This { while: 9 },
+    Case.T { return: 10 },
+  ];
+  let s = "";
+  for (const e of &all) {
+    const n = match (e) {
+      Case.Present => e.type,
+      Case.Absent => e.match,
+      Case.Some => e.default,
+      Case.None => e.class,
+      Case.Ok => e.enum,
+      Case.Err => e.function,
+      Case.Copy => e.if,
+      Case.Null => e.else,
+      Case.Self => e.for,
+      Case.This => e.while,
+      Case.T => e.return,
+    };
+    s += `${n} `;
+  }
+  return s + `${all[0]} ${all[10]}`;
+}
+private class Texts {
+  public f0: string = "\n[places 1]\n";
+  public f1: string = "// not a comment";
+  public f2: string = "\n}\nfn ::x {\n";
+  public f3: string = "\r\n";
+  public f4: string = "\u{2028}\u{FEFF}\u{7F}\u{0}";
+  public f5: string = '"; move _1';
+  public f6: string = "\\";
+  public f7: string = "it's `x` ${y}";
+  public f8: string = "é😀";
+  public f9: string = "bb0: {";
+  public f10: string = "\t";
+  public f11: string = " ";
+  public f12: string = "";
+}

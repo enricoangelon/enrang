@@ -1,3 +1,4 @@
+//! fault: wild pointer
 let s = new Screen();
 s.pixels()[0] = 7;
 

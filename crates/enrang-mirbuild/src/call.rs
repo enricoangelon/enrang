@@ -28,7 +28,9 @@ impl Builder<'_> {
         match callee {
             hir::Callee::Form(f) => self.form(*f, receiver.as_deref(), args, dest, span),
             hir::Callee::Intrinsic(k, _) => {
-                let ops = self.operands(args.iter().map(|a| (a, None)));
+                let this = receiver.as_deref().map(|r| self.intrinsic_this(r, args));
+                let mut ops: Vec<Operand> = this.into_iter().collect();
+                ops.extend(self.operands(args.iter().map(|a| (a, None))));
                 self.intrinsic(*k, ops, dest, span);
             }
             hir::Callee::HostCall(id) => {
@@ -73,7 +75,7 @@ impl Builder<'_> {
             _ => None,
         };
         let params = match callee {
-            hir::Callee::FnPtr(x) => self.fn_params(x.ty),
+            hir::Callee::FnPtr(x) => self.fn_params(x.callee_ty(tcx)),
             hir::Callee::Closure(l) => self.fn_params(self.hir.locals[*l].ty),
             _ => fref.map(|f| self.params_of(f)).unwrap_or_default(),
         };
@@ -120,7 +122,10 @@ impl Builder<'_> {
                 }
                 ops
             }
-            None => self.operands(args.iter().zip(params.iter().map(|&t| Some(t)))),
+            None => {
+                let args = args.iter().zip(params.iter().map(|&t| Some(t)));
+                self.operands_before(args, receiver.filter(|_| !by_move))
+            }
         };
         if let Some(f) = fref.filter(|_| !misplaced) {
             ops.extend(self.hidden_args(id, f.def, span));
@@ -302,9 +307,7 @@ impl Builder<'_> {
     }
 
     /// Before `super(...)` reaches the constructor of a class above the direct
-    /// base, the synthesised constructors of the classes between, inlined: their
-    /// initialisers into `*this`, behind `Overridden(f)` in a class that can be
-    /// extended, the fields this class overrides skipped (A:939).
+    /// base, the synthesised constructor of that base, which declares none (A:939).
     fn between_defaults(&mut self, ctor: Option<FnRef>, span: Span) {
         let tcx = self.cx.tcx;
         let (hir::BodyOwner::Fn(me), Some(f)) = (self.hir.owner, ctor) else {
@@ -315,9 +318,6 @@ impl Builder<'_> {
         let (Some(class), Some(target)) = (class, target) else {
             return;
         };
-        let Some(c) = tcx.adt(class).as_class() else {
-            return;
-        };
         let Some((base, args)) = tcx.base_of(class, tcx.identity_args(tcx.adt(class).generics))
         else {
             return;
@@ -325,10 +325,9 @@ impl Builder<'_> {
         if base == target {
             return;
         }
-        let (open, skip) = (c.modifier != ClassModifier::Final, c.overrides.clone());
         let obj = self.body.place(enrang_mir::Local(1), &[Proj::Deref]);
         let base_ty = tcx.mk_adt(base, &tcx.list(args));
-        self.inherited_defaults(obj, base_ty, target, &skip, open, span);
+        self.synthesised_ctor(obj, base_ty, span);
     }
 
     /// `this` passed to `super(...)` (c.7): `convert(upcast, &*_1 [reborrow])` to
@@ -356,6 +355,7 @@ impl Builder<'_> {
                 let rv = Rvalue::Ref {
                     place: obj,
                     origin: BorrowOrigin::Reborrow,
+                    excl: false,
                 };
                 self.assign(r.into(), rv, span);
                 let up = self.new_temp(self.this_ty(f), span);
@@ -447,7 +447,7 @@ impl Builder<'_> {
                     _ => r.ty,
                 };
                 through
-                    && self.extensible(recv_class)
+                    && self.cx.tcx.may_be_subclass(recv_class)
                     && c.modifier != ClassModifier::Final
                     && self.overridable(f.def)
             }
@@ -578,7 +578,11 @@ impl Builder<'_> {
             };
             let tmp = self.new_temp(t, span);
             let value = match rv {
-                Some(place) => Rvalue::Ref { place, origin },
+                Some(place) => Rvalue::Ref {
+                    place,
+                    origin,
+                    excl: false,
+                },
                 None => Rvalue::Use(Operand::Copy(place)),
             };
             self.assign(tmp.into(), value, span);
@@ -624,6 +628,25 @@ impl Builder<'_> {
             .map(|(l, _)| l)
             .expect("a top-level variable of the statements");
         self.local_place(l)
+    }
+
+    /// The first operand of an intrinsic method (A:978): a number or a raw pointer
+    /// itself, and the address of anything else.
+    fn intrinsic_this(&mut self, receiver: &hir::Expr, args: &[hir::Expr]) -> Operand {
+        let tcx = self.cx.tcx;
+        let span = receiver.span;
+        let v = self.val(receiver);
+        let (v, ty) = self.chain(receiver, v, None);
+        match tcx.kind(ty) {
+            TyKind::Ref(t) if self.is_copy(t) => {
+                let this = Operand::Copy(self.deref_of(v, ty, span));
+                match args.iter().all(crate::expr::pure) {
+                    true => this,
+                    false => self.materialize(this, t, span),
+                }
+            }
+            _ => self.use_val(v, ty, span),
+        }
     }
 
     /// An intrinsic statement into `dest` (A:978).

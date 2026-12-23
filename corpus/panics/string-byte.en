@@ -1,0 +1,6 @@
+//! stdout: ab
+//! panic: "invalid byte 200 for a string" at 6:1
+let s = "a".toString();
+s.pushByte(98);
+console.log(s);
+s.pushByte(200);

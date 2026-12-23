@@ -1,0 +1,6 @@
+//! stdout: file
+for (const x of [2.5, -2.5, 1.5, -1.5, 0.4, -0.4]) {
+  console.log(x.floor(), x.ceil(), x.trunc(), x.round());
+}
+console.log((-3.5).abs(), 3.0.min(-1.0), 3.0.max(-1.0), (-7.0).sign(), 0.0.sign());
+console.log(5.5 % 2.0, -5.5 % 2.0, 5.5 % -2.0);

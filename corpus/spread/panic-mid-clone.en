@@ -1,0 +1,14 @@
+//! stdout: clone 1
+//! panic: "no copy of 2" at 10:25
+const xs = [new C(1), new C(2), new C(3)];
+const ys = [...xs];
+console.log(ys.length());
+
+private final class C implements Clone {
+  public constructor(public id: i64) {}
+  public clone(): C {
+    if (this.id == 2) { panic("no copy of 2"); }
+    console.log("clone", this.id);
+    return new C(this.id);
+  }
+}

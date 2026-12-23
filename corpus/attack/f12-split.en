@@ -1,0 +1,19 @@
+//! stdout: val\nslot\n[2, 2]\n[6]
+//! row: F12
+let xs: i64[] = [1, 2];
+const v = val(&xs);
+*slot(&xs) = v;
+console.log(xs);
+let ys: i64[] = [1];
+ys[0] += (ys[0] = 5);
+console.log(ys);
+
+private function slot(xs: &Slice<i64>): &i64 {
+  console.log("slot");
+  return &xs[0];
+}
+
+private function val(xs: &Slice<i64>): i64 {
+  console.log("val");
+  return xs[1];
+}

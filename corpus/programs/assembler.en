@@ -1,0 +1,237 @@
+//! stdout: file
+// A tiny machine, a tokenizer, a base64 codec and a bit set.
+private enum Tok {
+  Num { n: i64 },
+  Name { s: string },
+  Sym { c: u8 },
+  End,
+}
+
+private enum Ins {
+  Push { n: i64 },
+  Load { slot: isize },
+  Store { slot: isize },
+  Bin { op: BinOp },
+  Jump { to: isize },
+  JumpZero { to: isize },
+  Print,
+  Halt;
+
+  public size(): isize {
+    return match (this) {
+      Ins.Push, Ins.Load, Ins.Store, Ins.Jump, Ins.JumpZero => 2,
+      default => 1,
+    };
+  }
+}
+
+private enum BinOp {
+  Add = 43,
+  Sub = 45,
+  Mul = 42,
+  Less = 60,
+}
+
+private class Lexer {
+  private src: string;
+  private at: isize;
+  public constructor(src: string) {
+    this.src = src;
+    this.at = 0;
+  }
+
+  public static indent(n: isize): string { return " ".repeat(n * WIDTH); }
+
+  public next(): Result<Tok> {
+    while (this.at < this.src.length() && this.src.byteAt(this.at) <= 32) { this.at += 1; }
+    if (this.at >= this.src.length()) { return Tok.End; }
+    const from = this.at;
+    const c = this.src.byteAt(from);
+    this.at += 1;
+    if (c >= 48 && c <= 57) {
+      while (this.more(48, 57)) { this.at += 1; }
+      const text = this.src.slice(from, this.at);
+      return Tok.Num { n: text.parseInt() ?? -1 };
+    }
+    if (c >= 97 && c <= 122) {
+      while (this.more(97, 122)) { this.at += 1; }
+      return Tok.Name { s: this.src.slice(from, this.at).toString() };
+    }
+    if ("+-*<(){}=;".includes(&this.src.slice(from, this.at).toString())) { return Tok.Sym { c }; }
+    return Err(`unexpected byte ${c} at ${from}`);
+  }
+
+  private more(lo: u8, hi: u8): bool {
+    if (this.at >= this.src.length()) { return false; }
+    const b = this.src.byteAt(this.at);
+    return b >= lo && b <= hi;
+  }
+}
+
+private const WIDTH: isize = 2;
+private const ALPHABET: &string =
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+private function encode(bytes: &Slice<u8>): string {
+  let out = "";
+  for (let i = 0; i < bytes.length(); i += 3) {
+    const left = bytes.length() - i;
+    let word = (bytes[i] as u32) << 16;
+    if (left > 1) { word |= (bytes[i + 1] as u32) << 8; }
+    if (left > 2) { word |= bytes[i + 2] as u32; }
+    for (let k = 0; k < 4; k += 1) {
+      if (k > left) {
+        out += "=";
+        continue;
+      }
+      const six = (word >> (18 - 6 * k)) & 63;
+      out.pushByte(ALPHABET.byteAt(six as isize));
+    }
+  }
+  return out;
+}
+
+private function bytesOf(s: &string): u8[] {
+  let out: u8[] = [];
+  for (let i = 0; i < s.length(); i += 1) { out.push(s.byteAt(i)); }
+  return out;
+}
+
+private class Bits {
+  private words: u64[] = [];
+  public constructor(n: isize) {
+    for (let i = 0; i < (n + 63) / 64; i += 1) { this.words.push(0); }
+  }
+  public set(i: isize): void { this.words[i / 64] |= 1 << (i % 64); }
+  public has(i: isize): bool { return ((this.words[i / 64] >> (i % 64)) & 1) == 1; }
+  public count(): i32 {
+    let n = 0;
+    for (const w of &this.words) { n += w.countOnes(); }
+    return n as i32;
+  }
+}
+
+private function run(code: &Slice<Ins>): Result<i64[]> {
+  let stack: i64[] = [];
+  let slots: [i64, i64] = [0, 0];
+  let out: i64[] = [];
+  let pc = 0;
+  let fuel = 1000;
+  while (pc < code.length()) {
+    fuel -= 1;
+    if (fuel == 0) { return Err("out of fuel"); }
+    const ins = &code[pc];
+    pc += 1;
+    match (ins) {
+      Ins.Push => stack.push(ins.n),
+      Ins.Load => stack.push(ins.slot == 0 ? slots[0] : slots[1]),
+      Ins.Store => {
+        const v = stack.pop() ?? 0;
+        if (ins.slot == 0) {
+          slots[0] = v;
+        } else {
+          slots[1] = v;
+        }
+      },
+      Ins.Bin => {
+        const b = stack.pop();
+        const a = stack.pop();
+        if (a == null || b == null) { return Err(`empty stack at ${pc - 1}`); }
+        stack.push(
+          match (ins.op) {
+            BinOp.Add => a + b,
+            BinOp.Sub => a - b,
+            BinOp.Mul => a * b,
+            BinOp.Less => a < b ? 1 : 0,
+          },
+        );
+      },
+      Ins.Jump => { pc = ins.to; },
+      Ins.JumpZero => {
+        if ((stack.pop() ?? 0) == 0) { pc = ins.to; }
+      },
+      Ins.Print => { out.push(stack.pop() ?? 0); },
+      Ins.Halt => { break; },
+    }
+  }
+  return out;
+}
+
+private function minMax(xs: &Slice<f64>): [f64, f64] {
+  let lo = f64.INFINITY;
+  let hi = -f64.INFINITY;
+  for (const x of xs) {
+    lo = lo.min(*x);
+    hi = hi.max(*x);
+  }
+  return [lo, hi];
+}
+
+private function main(): Result<void> {
+  let lexer = new Lexer("while (x < 10) { x = x + 3; }");
+  let line = "";
+  while (true) {
+    const t = lexer.next()?;
+    match (t) {
+      Tok.Num if t.n > 5 => { line += `#${t.n} `; },
+      Tok.Num => { line += `${t.n} `; },
+      Tok.Name => { line += `'${t.s}' `; },
+      Tok.Sym => {
+        line.pushByte(t.c);
+        line += " ";
+      },
+      Tok.End => { break; },
+    }
+  }
+  console.log(line);
+
+  const factorial = [
+    Ins.Push { n: 1 },
+    Ins.Store { slot: 1 },
+    Ins.Push { n: 10 },
+    Ins.Store { slot: 0 },
+    Ins.Load { slot: 0 },
+    Ins.JumpZero { to: 15 },
+    Ins.Load { slot: 1 },
+    Ins.Load { slot: 0 },
+    Ins.Bin { op: BinOp.Mul },
+    Ins.Store { slot: 1 },
+    Ins.Load { slot: 0 },
+    Ins.Push { n: 1 },
+    Ins.Bin { op: BinOp.Sub },
+    Ins.Store { slot: 0 },
+    Ins.Jump { to: 4 },
+    Ins.Load { slot: 1 },
+    Ins.Print,
+    Ins.Halt,
+    Ins.Print,
+  ];
+  console.log(run(&factorial)?);
+  let bytes = 0;
+  for (const i of &factorial) { bytes += i.size(); }
+  console.log("size", bytes);
+  const bad = run(&[Ins.Bin { op: BinOp.Add }]);
+  match (bad) {
+    Ok => console.log("no"),
+    Err => console.log(bad.error),
+  }
+
+  for (const text of ["", "f", "fo", "foo", "foob", "città"]) {
+    console.log(encode(&bytesOf(&text)));
+  }
+
+  let sieve = new Bits(200);
+  let primes = 0;
+  outer: for (let n = 2; n < 200; n += 1) {
+    if (sieve.has(n)) { continue; }
+    primes += 1;
+    for (let m = n * n;; m += n) {
+      if (m >= 200) { continue outer; }
+      sieve.set(m);
+    }
+  }
+  console.log(primes, sieve.count());
+
+  const [lo, hi] = minMax(&[2.5, -1.0, 1e3]);
+  console.log(`${lo}..${hi}`, Lexer.indent(2).length());
+}

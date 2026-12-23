@@ -1,0 +1,2 @@
+enrang test --ci a.test.en => 1
+enrang test --ci b.test.en => 1

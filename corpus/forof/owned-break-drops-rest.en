@@ -1,0 +1,11 @@
+//! stdout: file
+for (const d of [new D(1), new D(2), new D(3), new D(4)]) {
+  console.log("turn", d.id);
+  if (d.id == 2) { break; }
+}
+console.log("end");
+
+private class D {
+  public constructor(public id: i64) {}
+  public destructor() { console.log("drop", this.id); }
+}

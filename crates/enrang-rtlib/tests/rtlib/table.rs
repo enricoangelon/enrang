@@ -7,7 +7,8 @@ use std::path::Path;
 use enrang_rtlib::{OS_LAYERS, all_modules, is_folder, lookup, modules_under, os_root};
 use enrang_testkit::{Harness, workspace_root};
 
-/// The keys of every `.en` file under `dir`, read from disk.
+/// The keys of every `.en` file under `dir`, read from disk, but for the library's
+/// tests.
 fn on_disk(dir: &Path, prefix: &str, out: &mut BTreeSet<String>) {
     for entry in fs::read_dir(dir).expect("lib/ is readable") {
         let path = entry.expect("an entry").path();
@@ -17,6 +18,9 @@ fn on_disk(dir: &Path, prefix: &str, out: &mut BTreeSet<String>) {
             .expect("a name")
             .to_owned();
         if path.is_dir() {
+            if prefix.is_empty() && name == "tests" {
+                continue;
+            }
             on_disk(&path, &format!("{prefix}{name}/"), out);
         } else if let Some(stem) = name.strip_suffix(".en") {
             out.insert(format!("{prefix}{stem}"));
@@ -33,12 +37,16 @@ pub fn register(h: &mut Harness) {
         assert_eq!(keys, sorted);
         assert!(!keys.is_empty());
     });
-    h.case("table/every file of lib/ and nothing else", || {
-        let mut disk = BTreeSet::new();
-        on_disk(&workspace_root().join("lib"), "", &mut disk);
-        let table: BTreeSet<String> = all_modules().iter().map(|(k, _)| (*k).to_owned()).collect();
-        assert_eq!(table, disk);
-    });
+    h.case(
+        "table/every file of lib/ but its tests, and nothing else",
+        || {
+            let mut disk = BTreeSet::new();
+            on_disk(&workspace_root().join("lib"), "", &mut disk);
+            let table: BTreeSet<String> =
+                all_modules().iter().map(|(k, _)| (*k).to_owned()).collect();
+            assert_eq!(table, disk);
+        },
+    );
     h.case("table/the sources are the files' text", || {
         for (key, source) in all_modules() {
             let path = workspace_root().join("lib").join(format!("{key}.en"));

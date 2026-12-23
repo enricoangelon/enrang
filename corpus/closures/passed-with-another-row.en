@@ -1,0 +1,52 @@
+//! stdout: file
+// A function that only reads goes where one that writes may, however it gets there.
+const long: fn(s: &string) => bool = s => s.length() > 2;
+each(long);
+maybe(long);
+each(s => s.length() > 1);
+maybe(s => s.length() > 1);
+maybe(null);
+pick(s => s.length() > 3, (let s: &string) => { *s += "!"; return true; });
+counted(n => *n > 4);
+
+private function each(f: (s: &string) => bool): void {
+  edited("ab", f);
+  for (let i = 0; i < 2; i += 1) { perhaps("abc", i == 0 ? null : "again", f); }
+}
+
+private function maybe(f: ((s: &string) => bool) | null): void {
+  if (f == null) {
+    console.log("nothing");
+    return;
+  }
+  edited("abcd", f);
+  each(f);
+}
+
+private function pick(f: (s: &string) => bool, g: (let s: &string) => bool): void {
+  for (const c of [true, false]) {
+    edited("ab", c ? f : g);
+    perhaps("cd", null, c ? f : g);
+    perhaps("ef", null, c ? null : f);
+  }
+}
+
+private function edited(text: &string, f: (let s: &string) => bool): void {
+  let copy = text.toString();
+  const said = f(&copy);
+  console.log(copy, said);
+}
+
+private function perhaps(text: &string, note: string | null, f: ((let s: &string) => bool) | null): void {
+  if (f != null) { edited(text, f); }
+  console.log(text, note ?? "once");
+}
+
+private function counted(f: ((n: &i64) => bool) | null): void {
+  if (f != null) { stepped(f); }
+}
+
+private function stepped(f: (let n: &i64) => bool): void {
+  let n: i64 = 4;
+  console.log(f(&n), n);
+}

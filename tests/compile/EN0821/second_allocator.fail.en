@@ -1,0 +1,2 @@
+@globalAllocator private unsafe let first: FreeListHeap;
+@globalAllocator private unsafe let second: FreeListHeap; //~ EN0821

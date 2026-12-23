@@ -1,0 +1,2 @@
+enrang check main.en => 1
+enrang run --vm main.en => 1

@@ -1,10 +1,14 @@
 test #test0 () -> void {
   let _1: i64; // n
   let _2: &i64 temp;
-  let _3: void temp;
+  let _3: i64 temp;
+  let _4: &i64 temp;
+  let _5: void temp;
   bb0: {
     _2 = &_1 [auto-borrow];
-    _3 = form expect not toBe(move _2, const 2: i64) -> bb1;
+    _3 = const 2: i64;
+    _4 = &_3 [temp-arg];
+    _5 = form expect not toBe(move _2, move _4) -> bb1;
   }
   bb1: {
     return;

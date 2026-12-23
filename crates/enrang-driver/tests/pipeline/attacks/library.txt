@@ -1,0 +1,326 @@
+=== match default arm on parts
+const s = "helloworld".toString();
+for (const p of 0..3) {
+  match (p == 0 ? s.slice(0, 5) : p == 1 ? s.slice(5) : &s) {
+    "hello" => console.log("h"),
+    "world" => console.log("w"),
+    default => console.log("other"),
+  }
+}
+--- exit 0
+h
+w
+other
+
+=== return inside a match inside arguments
+for (const n of 0..3) { console.log(run(n)); }
+
+private function run(n: int): string {
+  const t = new T("local");
+  const s = join(
+    new T("a"),
+    match (n) {
+      0 => new T("b"),
+      1 => { return "early"; },
+      default => new T("c"),
+    },
+  );
+  return s;
+}
+private function join(a: T, b: T): string { return `${a.n}${b.n}`; }
+private class T {
+  public constructor(public n: string) {}
+  public destructor() { console.log("drop", this.n); }
+}
+--- exit 0
+drop b
+drop a
+drop local
+ab
+drop a
+drop local
+early
+drop c
+drop a
+drop local
+ac
+
+=== dtor chain base and derived
+{
+  const d = new D("base", "own");
+  console.log(d);
+}
+{
+  const b: Box<B> = new Box(new D("base2", "own2"));
+  console.log(b);
+}
+
+private class B {
+  public b: T;
+  public constructor(b: string) { this.b = new T(b); }
+  public destructor() { console.log("~B", this); }
+}
+private class D extends B {
+  public d: T;
+  public constructor(b: string, d: string) {
+    this.d = new T(d);
+    super(b);
+  }
+  public destructor() { console.log("~D", this); }
+}
+private class T {
+  public constructor(public n: string) {}
+  public destructor() { console.log("drop", this.n); }
+}
+--- exit 0
+D { b: T { n: 'base' }, d: T { n: 'own' } }
+~D D { b: T { n: 'base' }, d: T { n: 'own' } }
+drop own
+~B B { b: T { n: 'base' } }
+drop base
+D { b: T { n: 'base2' }, d: T { n: 'own2' } }
+~D D { b: T { n: 'base2' }, d: T { n: 'own2' } }
+drop own2
+~B B { b: T { n: 'base2' } }
+drop base2
+
+=== error enum with a payload
+for (const k of 0..2) {
+  const r = f(k);
+  match (r) {
+    Result.Err => console.log("err", r.error),
+    Result.Ok => console.log("ok", r.value),
+  }
+}
+
+private function f(k: int): Result<T, E> {
+  if (k == 0) { return Err(E.Bad { t: new T("bad") }); }
+  return Ok(new T("good"));
+}
+private enum E {
+  Bad { t: T },
+}
+private class T {
+  public constructor(public n: string) {}
+  public destructor() { console.log("drop", this.n); }
+}
+--- exit 0
+err E.Bad { t: T { n: 'bad' } }
+drop bad
+ok T { n: 'good' }
+drop good
+
+=== closures over a loop binding that is owned
+const xs = ["a".repeat(3), "b".repeat(3)];
+let out: string[] = [];
+for (const x of xs) {
+  const f = () => x.clone();
+  out.push(f() + f());
+}
+console.log(out);
+--- exit 0
+['aaaaaa', 'bbbbbb']
+
+=== closure writing an outer string while iterating a copy
+let s = "abc".toString();
+for (const c of [...["x", "y"]]) {
+  const add = () => { s += c; };
+  add();
+  add();
+}
+console.log(s);
+--- exit 0
+abcxxyy
+
+=== a closure passed down two levels writes a captured array
+let log: string[] = [];
+walk(3, n => { log.push(`n${n}`); });
+console.log(log);
+
+private function walk(n: int, f: (n: int) => void): void {
+  if (n == 0) { return; }
+  f(n);
+  walk(n - 1, f);
+  f(n);
+}
+--- exit 0
+['n3', 'n2', 'n1', 'n1', 'n2', 'n3']
+
+=== closure in a closure writes through both captures
+let total = 0;
+let names: string[] = [];
+["a", "b"].forEach(a => {
+  ["c", "d"].forEach(b => {
+    total += 1;
+    names.push(a + b);
+  });
+  names.push(a.clone());
+});
+console.log(total, names);
+--- exit 0
+4 ['ac', 'ad', 'a', 'bc', 'bd', 'b']
+
+=== sort whose comparator panics half way
+let xs = ["c".repeat(2), "a".repeat(2), "b".repeat(2)];
+let n = 0;
+xs.sortBy((a, b) => {
+  n += 1;
+  if (n == 2) { panic("stop"); }
+  return a.compare(b);
+});
+--- panic: stop
+
+=== inconsistent comparator keeps every element
+let xs: string[] = [];
+for (const i of 0..40) { xs.push(`s${i}`); }
+let n = 0;
+xs.sortBy((a, b) => {
+  n += 1;
+  return n % 3 - 1;
+});
+xs.sort();
+console.log(xs.length(), xs[0], xs[39]);
+--- exit 0
+40 s0 s9
+
+=== filter map reduce over drops
+const ts = ["a", "b", "c"].map(n => new T(n.clone()));
+const names = ts.map(t => t.n.clone()).filter(n => n != "b");
+console.log(
+  names,
+  ts.some(t => t.n == "c"),
+  ts.every(t => t.n != "z"),
+  ts.findIndex(t => t.n == "b"),
+);
+
+private class T {
+  public constructor(public n: string) {}
+  public destructor() { console.log("drop", this.n); }
+}
+--- exit 0
+['a', 'c'] true true 1
+drop c
+drop b
+drop a
+
+=== arrays of arrays edited by index
+let g: string[][] = [["a".repeat(2)], []];
+g[1].push(g[0][0].clone());
+g[0] = g[1].clone();
+g[1].extend(g[0].clone());
+g.push([...g[1], "z"]);
+const row = g.remove(0);
+console.log(row, g);
+g.insert(1, row);
+g.swapRemove(0);
+console.log(g);
+--- exit 0
+['aa'] [['aa', 'aa'], ['aa', 'aa', 'z']]
+[['aa', 'aa', 'z'], ['aa']]
+
+=== truncate pop swapRemove insert drops
+let ts: T[] = [];
+for (const i of 0..6) { ts.push(new T(`${i}`)); }
+ts.truncate(5);
+const p = ts.pop();
+const q = ts.swapRemove(0);
+ts.insert(1, new T("n"));
+console.log(ts.length(), p?.n, q.n);
+ts.clear();
+console.log("cleared");
+
+private class T {
+  public constructor(public n: string) {}
+  public destructor() { console.log("drop", this.n); }
+}
+--- exit 0
+drop 5
+4 4 0
+drop 2
+drop 1
+drop n
+drop 3
+cleared
+drop 0
+drop 4
+
+=== clone of nested boxes and nullables
+const a: Box<N> | null = new Box(new N("x", new Box(new N("y", null))));
+const b = a.clone();
+console.log(a, b);
+
+private class N {
+  public constructor(public n: string, public next: Box<N> | null) {}
+}
+--- exit 0
+N { n: 'x', next: N { n: 'y', next: null } } N { n: 'x', next: N { n: 'y', next: null } }
+
+=== fixed arrays of strings copied by clone and written
+let f: string[2] = ["a".repeat(2), "b".repeat(2)];
+const g = f.clone();
+f[0] = "z";
+f[1] += "!";
+console.log(f, g);
+for (const x of &f) { *x += "?"; }
+console.log(f);
+--- exit 0
+['z', 'bb!'] ['aa', 'bb']
+['z?', 'bb!?']
+
+=== enum payload written in place under a match
+let e = S.Text { t: "a".repeat(3) };
+match (e) {
+  S.Text => {
+    e.t += "b";
+    e.t = e.t + "c";
+  },
+  S.Num => {},
+}
+console.log(e);
+e = S.Num { n: 4 };
+match (e) {
+  S.Num => { e.n += 1; },
+  S.Text => {},
+}
+console.log(e);
+
+private enum S {
+  Text { t: string },
+  Num { n: i64 },
+}
+--- exit 0
+S.Text { t: 'aaabc' }
+S.Num { n: 5 }
+
+=== overriding defaults and fields
+const b: Box<A>[] = [new Box(new A()), new Box(new B())];
+for (const x of &b) { console.log(x, x.name); }
+
+private class A {
+  public name: string = "a".repeat(2);
+  public destructor() { console.log("~", this.name); }
+}
+private class B extends A {
+  public override name: string = "b".repeat(2);
+  public constructor() { super(); }
+}
+--- exit 0
+A { name: 'aa' } aa
+B { name: 'bb' } bb
+~ bb
+~ aa
+
+=== static methods generic over drops
+console.log(St.two(() => new T("x")).length());
+
+private class St {
+  public static two(f: () => T): T[] { return [f(), f()]; }
+}
+private class T {
+  public constructor(public n: string) {}
+  public destructor() { console.log("drop", this.n); }
+}
+--- exit 0
+2
+drop x
+drop x

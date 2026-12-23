@@ -28,6 +28,9 @@
 mod literals;
 mod xid;
 
+use std::cmp::Reverse;
+use std::sync::LazyLock;
+
 use enrang_base::{BytePos, SourceFile, Span, intern};
 use enrang_diag::{Code, DiagCtx, Diagnostic, Edit, Help};
 
@@ -38,6 +41,18 @@ use xid::{is_ident_continue, is_ident_start};
 /// The byte order mark: skipped at the start of a file, EN0008 anywhere else outside a
 /// literal or comment (SPEC 2).
 const BOM: char = '\u{FEFF}';
+
+/// The punctuators by their first byte, each list from the longest to the shortest.
+static PUNCTS: LazyLock<Vec<Vec<Punct>>> = LazyLock::new(|| {
+    let mut by_first = vec![Vec::new(); 128];
+    for &p in Punct::ALL {
+        by_first[usize::from(p.as_str().as_bytes()[0])].push(p);
+    }
+    for list in &mut by_first {
+        list.sort_by_key(|p| Reverse(p.as_str().len()));
+    }
+    by_first
+});
 
 pub(crate) fn lex(file: &SourceFile, dcx: &mut DiagCtx) -> Vec<Token> {
     let mut lexer = Lexer {
@@ -170,12 +185,9 @@ impl<'a> Lexer<'a> {
     /// is tried after `...` and `..`.
     fn punct_or_skip(&mut self, c: char) -> Option<TokenKind> {
         let rest = &self.text[self.pos..];
-        let longest = Punct::ALL
-            .iter()
-            .copied()
-            .filter(|p| rest.starts_with(p.as_str()))
-            .max_by_key(|p| p.as_str().len());
-        let Some(punct) = longest else {
+        let first = usize::from(rest.as_bytes()[0]);
+        let mut longest_first = PUNCTS.get(first).into_iter().flatten().copied();
+        let Some(punct) = longest_first.find(|p| rest.starts_with(p.as_str())) else {
             self.skip_unexpected(c);
             return None;
         };

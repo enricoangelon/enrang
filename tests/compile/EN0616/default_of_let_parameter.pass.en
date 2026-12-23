@@ -1,0 +1,15 @@
+let s = "a".toString();
+literal();
+returned();
+literal(&s);
+returned(&s);
+written(&s);
+console.log(s);
+
+private function literal(let p: &string = "lit"): void { console.log(p); }
+
+private function returned(let p: &string | null = fixed()): void { console.log(p); }
+
+private function written(let s: &string, let p: &string = s): void { *p += "b"; }
+
+private function fixed(): &string { return "default"; }

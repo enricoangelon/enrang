@@ -1,0 +1,3 @@
+test("greet", () => { expect(greet()).toBe("hi Ada"); });
+
+private function greet(): &string { return "hi Ada "; }

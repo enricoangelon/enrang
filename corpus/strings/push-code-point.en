@@ -1,0 +1,9 @@
+//! stdout: file
+//! panic: "invalid code point 55296" at 9:1
+let s = "".toString();
+for (const c of [65, 233, 8364, 128512, 0x10FFFF]) {
+  s.pushCodePoint(c);
+  console.log(s.length());
+}
+console.log(s.slice(0, 10));
+s.pushCodePoint(0xD800);

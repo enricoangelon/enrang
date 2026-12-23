@@ -76,6 +76,17 @@ pub(crate) fn ref_carrying(tcx: &Tcx, ty: Ty) -> bool {
         || ref_nullable(tcx, ty)
 }
 
+/// Whether a value of `ty` is a reference or keeps one outside any class, whose
+/// methods write through no field but as rule (e) lets them (A:1009).
+pub(crate) fn keeps_refs(tcx: &Tcx, ty: Ty) -> bool {
+    match tcx.kind(ty) {
+        TyKind::Ref(_) => true,
+        TyKind::Nullable(t) => keeps_refs(tcx, t),
+        TyKind::Tuple(parts) => tcx.list(parts).iter().any(|&p| keeps_refs(tcx, p)),
+        _ => false,
+    }
+}
+
 /// A reference to a nullable reference or borrowing value: `&(W | null)` as a
 /// parameter or `const r = &w` writes it, and `&(&T | null)` as a form's
 /// `[temp-arg]` or `[auto-borrow]` makes it for an `R | null` argument (A:977).

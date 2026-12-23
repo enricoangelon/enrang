@@ -13,6 +13,11 @@ error[EN0601]: `p.first` was moved into `f`
 4 | show(p); //~ EN0601
   |      ^ used here, after the move
   |
+help: if `f` only needs to look at it, borrow it: `&p.first`
+help: to keep your own, take a copy: `p.first.clone()`
+  |
+2 | const f = p.first.clone();
+  |                  ++++++++
   = explain: run `enrang explain EN0601`
 
 error: aborting due to 1 previous error

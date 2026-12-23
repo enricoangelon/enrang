@@ -1,0 +1,42 @@
+//! stdout: file
+let a = "hello world".toUpperCase();
+let b = "x".toUpperCase();
+{
+  let t: [&string, i64] = [&b, 1];
+  let f = () => { console.log(first(&t), t[1]); };
+  f();
+  let g = () => { grow(&t); t[1] += 1; };
+  g();
+  g();
+  console.log(t[0], t[1]);
+}
+{
+  let u: [&string, i64] = [a.slice(0, 5), 2];
+  let f = () => { console.log(first(&u), u[0].length()); };
+  f();
+}
+{
+  let q = &a;
+  *q += "!";
+  q = q.slice(6, 12);
+  console.log(q, q.length());
+  let show = () => { console.log(q); };
+  show();
+}
+{
+  let q = &a;
+  *q = "new".toUpperCase();
+  q = q.slice(1, 3);
+  console.log(q);
+}
+let w: [&string, i64] = [&a, 1];
+swap();
+console.log(w[0], w[1]);
+let back = () => { other(); console.log(w[0]); };
+back();
+console.log(a);
+
+function swap(): void { w[1] += 1; grow(&w); }
+function other(): void { console.log(first(&w)); }
+private function first(t: &[&string, i64]): &string { return t[0]; }
+private function grow(t: &[&string, i64]): void { *t[0] += "y"; }

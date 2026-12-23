@@ -10,6 +10,10 @@ error[EN0601]: `u` was moved into `t.owner`
 3 | console.log(t.owner.name, u.name); //~ EN0601
   |                           ^^^^^^ used here, after the move
   |
+help: to keep your own, take a copy: `u.clone()`
+  |
+2 | const t = new Team { owner: u.clone() };
+  |                              ++++++++
   = explain: run `enrang explain EN0601`
 
 error: aborting due to 1 previous error

@@ -1,0 +1,18 @@
+//! stdout: file
+const s = "whole".toString();
+const text = "a-b".toString();
+{
+  const t: [&string, string] = [&s, "x".toString()];
+  const u: [&string, string] = [text.slice(0, 1), "y".toString()];
+  console.log(t, u);
+}
+const [a, b] = both(&s, &text);
+console.log(a, b);
+const [c, d] = both(text.slice(2, 3), &s);
+console.log(c, d);
+const [e, [f, g]] = deep(&s, &text);
+console.log(e, f, g);
+private function both(a: &string, b: &string): [&string, &string] { return [b.slice(0, 2), a]; }
+private function deep(a: &string, b: &string): [&string, [&string, &string]] {
+  return [a, [b.slice(0, 2), b]];
+}

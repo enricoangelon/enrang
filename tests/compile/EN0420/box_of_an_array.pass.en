@@ -1,0 +1,3 @@
+let shared = new Box([1, 2]);
+console.log((*shared)[0]);
+(*shared)[1] = 3;

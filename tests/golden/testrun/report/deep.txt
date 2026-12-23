@@ -1,0 +1,149 @@
+$ enrang test --ci
+[exit 1]
+[stdout]
+FAIL a.test.en
+  differs far inside  FAILED
+  has many lines  FAILED
+  is another shape  FAILED
+
+fail[T0001]: `toBe` found different values
+  --> a.test.en:11:43
+   |
+11 | test("differs far inside", () => { expect(chain(40, 1)).toBe(chain(40, 2)); });
+   |                                           ^^^^^^^^^^^^ actual
+   |                                                              ------------ expected
+   |
+   = note: difference at `.next.next.next.next.next.next.next.next.next.next.next.next.next.next.next.next.next.next.next.next.next.next.next.next.next.next.next.next.next.next.next.next.next.next.next.next.next.next.next.next.n`:
+             … 78 more lines
+             next: Node {
+               n: 1,
+               next: Node {
+           -     n: 2,   expected
+           +     n: 1,   actual
+                 next: null,
+               },
+             },
+             … 39 more lines
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test a.test.en -t "differs far inside"
+   = explain: run `enrang explain T0001`
+
+fail[T0001]: `toBe` found different values
+  --> a.test.en:20:10
+   |
+20 |   expect({ all: found }).toBe({ all: wanted });
+   |          ^^^^^^^^^^^^^^ actual
+   |                               --------------- expected
+   |
+   = note: difference at `.all[0]`, `.all[1]`, `.all[2]`, `.all[3]`, `.all[4]`, `.all[5]`, `.all[6]`, `.all[7]`, …:
+             {
+               all: [
+           -     'the line number 0 of what was wanted',   expected
+           +     'the line number 0 of what was found',   actual
+           -     'the line number 1 of what was wanted',   expected
+           +     'the line number 1 of what was found',   actual
+           -     'the line number 2 of what was wanted',   expected
+           +     'the line number 2 of what was found',   actual
+           -     'the line number 3 of what was wanted',   expected
+           +     'the line number 3 of what was found',   actual
+           -     'the line number 4 of what was wanted',   expected
+           +     'the line number 4 of what was found',   actual
+           -     'the line number 5 of what was wanted',   expected
+           +     'the line number 5 of what was found',   actual
+           -     'the line number 6 of what was wanted',   expected
+           +     'the line number 6 of what was found',   actual
+           -     'the line number 7 of what was wanted',   expected
+           +     'the line number 7 of what was found',   actual
+           -     'the line number 8 of what was wanted',   expected
+           +     'the line number 8 of what was found',   actual
+           -     'the line number 9 of what was wanted',   expected
+           +     'the line number 9 of what was found',   actual
+           -     'the line number 10 of what was wanted',   expected
+           +     'the line number 10 of what was found',   actual
+           -     'the line number 11 of what was wanted',   expected
+           +     'the line number 11 of what was found',   actual
+           -     'the line number 12 of what was wanted',   expected
+           +     'the line number 12 of what was found',   actual
+           -     'the line number 13 of what was wanted',   expected
+           +     'the line number 13 of what was found',   actual
+           -     'the line number 14 of what was wanted',   expected
+           +     'the line number 14 of what was found',   actual
+           -     'the line number 15 of what was wanted',   expected
+           +     'the line number 15 of what was found',   actual
+           -     'the line number 16 of what was wanted',   expected
+           +     'the line number 16 of what was found',   actual
+           -     'the line number 17 of what was wanted',   expected
+           +     'the line number 17 of what was found',   actual
+           -     'the line number 18 of what was wanted',   expected
+           +     'the line number 18 of what was found',   actual
+           -     'the line number 19 of what was wanted',   expected
+           +     'the line number 19 of what was found',   actual
+           -     'the line number 20 of what was wanted',   expected
+           +     'the line number 20 of what was found',   actual
+           -     'the line number 21 of what was wanted',   expected
+           +     'the line number 21 of what was found',   actual
+           -     'the line number 22 of what was wanted',   expected
+           +     'the line number 22 of what was found',   actual
+           -     'the line number 23 of what was wanted',   expected
+           +     'the line number 23 of what was found',   actual
+           -     'the line number 24 of what was wanted',   expected
+           +     'the line number 24 of what was found',   actual
+           -     'the line number 25 of what was wanted',   expected
+           +     'the line number 25 of what was found',   actual
+           -     'the line number 26 of what was wanted',   expected
+           +     'the line number 26 of what was found',   actual
+           -     'the line number 27 of what was wanted',   expected
+           +     'the line number 27 of what was found',   actual
+           -     'the line number 28 of what was wanted',   expected
+           +     'the line number 28 of what was found',   actual
+             … 24 more lines
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test a.test.en -t "has many lines"
+   = explain: run `enrang explain T0001`
+
+fail[T0001]: `toBe` found different values
+  --> a.test.en:27:10
+   |
+27 |   expect(many).toBe(none);
+   |          ^^^^ actual
+   |                     ---- expected
+   |
+   = note: difference:
+           - []   expected
+           + [   actual
+           +   1000000000,
+           +   1000000001,
+           +   1000000002,
+           +   1000000003,
+           +   1000000004,
+           +   1000000005,
+           +   1000000006,
+           +   1000000007,
+           +   1000000008,
+           +   1000000009,
+           +   1000000010,
+           +   1000000011,
+           +   1000000012,
+           +   1000000013,
+           +   1000000014,
+           +   1000000015,
+           +   1000000016,
+           +   1000000017,
+           +   1000000018,
+           +   1000000019,
+           +   1000000020,
+           +   1000000021,
+           +   1000000022,
+           + … 78 more lines
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test a.test.en -t "is another shape"
+   = explain: run `enrang explain T0001`
+
+Tests  3 failed, 0 passed, 3 total
+[stderr]

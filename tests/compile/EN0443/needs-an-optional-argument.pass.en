@@ -1,0 +1,12 @@
+//! stdout: 4 10 3
+const a: Box<Scale> = new Box(new Double {});
+console.log(a.by(), a.by(5), new Square {}.grow(3));
+
+private class Scale { public by(p: int = 1): int { return p; } }
+private class Double extends Scale {
+  public override by(p: int = 2): int { return p * 2; }
+}
+private abstract class Shape { public abstract grow(by: int, limit?: int): int; }
+private class Square extends Shape {
+  public override grow(by: int, limit?: int): int { return by.min(limit ?? 9); }
+}

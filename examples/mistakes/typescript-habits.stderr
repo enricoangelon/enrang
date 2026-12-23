@@ -1,13 +1,13 @@
 error[EN0205]: `any` does not exist in Enrang
- --> typescript-habits.en:1:18
+ --> typescript-habits.en:1:26
   |
-1 | function show(x: any): void {
-  |                  ^^^ every value has one known type
+1 | private function show(x: any): void {
+  |                          ^^^ every value has one known type
   |
-help: accept every type with a generic
+help: accept every value type with a generic
   |
-1 | function show<T extends Display>(x: &T): void {
-  |              +++++++++++++++++++    ~~
+1 | private function show<T>(x: &T): void {
+  |                      +++    ~~
   = explain: run `enrang explain EN0205`
 
 error[EN0202]: `var` does not exist in Enrang

@@ -1,0 +1,12 @@
+//! stdout: file
+const w = new W();
+console.log(say(&w));
+private interface Says {
+  say(n: int): string;
+}
+private class W implements Says {
+  public say(n: int, m: int): string { return `two ${n} ${m}`; }
+  public say(n: int): string { return `one ${n}`; }
+  public say(s: &string): string { return `text ${s}`; }
+}
+private function say<T extends Says>(x: &T): string { return x.say(4); }

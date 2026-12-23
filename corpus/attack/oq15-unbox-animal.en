@@ -1,0 +1,20 @@
+//! stdout: Generic makes a sound\nGeneric makes a sound
+//! row: OQ15-unbox
+const pet: Box<Animal> = new Box(new Animal("Generic"));
+console.log(pet.speak());
+let a = pet.unbox();
+console.log(a.speak());
+
+public class Animal {
+  public constructor(public name: string) {}
+
+  public speak(): string {
+    return `${this.name} makes a sound`;
+  }
+}
+
+public class Dog extends Animal {
+  public override speak(): string {
+    return `${this.name} barks`;
+  }
+}

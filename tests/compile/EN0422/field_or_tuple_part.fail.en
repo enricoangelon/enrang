@@ -1,0 +1,21 @@
+let n: i64 = 5;
+let s = "a".toString();
+let c = new Cursor(&n, &s);
+c.move();
+const t: [&i64, i64] = [&n, 2];
+t[0] += 1; //~ EN0422 "`t[0]` is a reference: write through it with `*t[0]`"
+t[0]++; //~ EN0422
+
+private class Cursor {
+  private at: &i64;
+  private text: &string;
+  public constructor(at: &i64, text: &string) {
+    this.at = at;
+    this.text = text;
+  }
+  public move(): void {
+    this.at += 2; //~ EN0422 "`this.at` is a reference: write through it with `*this.at`"
+    this.at--; //~ EN0422
+    this.text += "b"; //~ EN0422
+  }
+}

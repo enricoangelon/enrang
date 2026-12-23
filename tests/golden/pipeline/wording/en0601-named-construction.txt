@@ -6,6 +6,11 @@ error[EN0601]: `ada` was moved into `other`
 3 | console.log(ada.name);
   |             ^^^^^^^^ used here, after the move
   |
+help: if `other` only needs to look at it, borrow it: `&ada`
+help: to keep your own, take a copy: `ada.clone()`
+  |
+2 | const other = ada.clone();
+  |                  ++++++++
   = explain: run `enrang explain EN0601`
 
 error: aborting due to 1 previous error

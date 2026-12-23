@@ -1,3 +1,4 @@
+//! stdout: abc\nd\nabc!
 let s: string = "abc";
 let t: string = "de";
 console.log(pick(&s, &t, true));

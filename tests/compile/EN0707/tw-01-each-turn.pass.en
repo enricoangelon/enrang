@@ -1,0 +1,21 @@
+//! stdout: [1, 0, 8, 1, 8, 5, 0, 6, 0]
+let xs = [1];
+for (const k of 0..2) {
+  let p = new Pen(&xs);
+  p.add(k);
+  xs.push(8);
+}
+let last = new Pen(&xs);
+for (const k of 5..7) {
+  last = new Pen(&xs);
+  last.add(k);
+  new Pen(&xs).add(0);
+}
+console.log(xs);
+
+private class Pen {
+  private to: &i64[];
+  public constructor(to: &i64[]) { this.to = to; }
+  public add(n: i64): void { this.to.push(n); }
+  public list(): &i64[] { return this.to; }
+}

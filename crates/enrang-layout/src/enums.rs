@@ -12,7 +12,7 @@
 
 use std::sync::Arc;
 
-use enrang_hir::{AdtId, AdtKind, FieldIdx, Repr, Ty, TyKind, TyList, VariantIdx, VariantValue};
+use enrang_hir::{AdtId, AdtKind, FieldIdx, Ty, TyKind, TyList, VariantIdx};
 
 use crate::limits::{Placer, align_up};
 use crate::scalar::words;
@@ -25,7 +25,7 @@ pub(crate) fn nullable(cx: &mut LayoutCx<'_>, ty: Ty, inner: Ty) -> Result<Layou
     {
         return Ok(null_word(cx));
     }
-    let present = cx.layout_of(inner)?;
+    let present = cx.layout_in(inner, cx.forms.clone())?;
     let cases = vec![Vec::new(), vec![present]];
     sum(cx, ty, 4, &cases, &[0, 1])
 }
@@ -77,32 +77,13 @@ pub(crate) fn enumeration(
         }
         cases.push(fields);
     }
-    let payload_free = e.is_payload_free();
-    let tag_size = match (payload_free, e.repr) {
-        (true, Some(Repr::U8)) => 1,
-        (true, Some(Repr::U16)) => 2,
-        _ => 4,
-    };
-    let mask = u64::MAX >> (64 - 8 * tag_size);
-    // A payload-free enum's tag is its discriminant: the written integer, or the
-    // one after the case before, from 0 (S:591). A case that carries a text has no
-    // integer, so a text enum keeps the positions (S:1648).
-    let tags: Vec<u64> = if payload_free {
-        let mut next: i128 = 0;
-        e.variants
-            .iter()
-            .map(|variant| {
-                let value = match variant.value {
-                    Some(VariantValue::Int(value)) => value,
-                    _ => next,
-                };
-                next = value.wrapping_add(1);
-                (value as u64) & mask
-            })
-            .collect()
-    } else {
-        (0..e.variants.len() as u64).collect()
-    };
+    let tag_size = e.tag_width() as u32;
+    let tags: Vec<u64> = e
+        .variants
+        .iter()
+        .enumerate()
+        .map(|(i, _)| e.tag(VariantIdx(i as u32)))
+        .collect();
     sum(cx, ty, tag_size, &cases, &tags)
 }
 

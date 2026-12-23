@@ -1,0 +1,4 @@
+1326 1356
+807 741
+0 1 2 3 4 5 6 7 8 9 10 Case.Present { type: 0 } Case.T { return: 10 }
+Texts { f0: '\n[places 1]\n', f1: '// not a comment', f2: '\n}\nfn ::x {\n', f3: '\r\n', f4: ' ﻿\x7F\0', f5: '"; move _1', f6: '\\', f7: 'it\'s `x` ${y}', f8: 'é😀', f9: 'bb0: {', f10: '\t', f11: ' ', f12: '' }

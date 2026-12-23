@@ -83,7 +83,7 @@ impl FnCtxt<'_, '_> {
         };
         if let Some(c) = self.c19_target(ctx.ty) {
             if let Some(arms) = self.c19_match(e) {
-                if self.sema.tcx.kind(self.shallow(arms.ty)) == TyKind::Never {
+                if self.kind(arms.ty) == TyKind::Never {
                     return StmtKind::Expr(arms);
                 }
                 // A block arm that ends gives `void` to the `return` (S:1131).
@@ -148,12 +148,12 @@ impl FnCtxt<'_, '_> {
     /// `void`, `never`, `Error`, or `Result<void, E>`.
     pub(crate) fn nothing_due(&self, ret: Ty) -> bool {
         let tcx = &*self.sema.tcx;
-        match tcx.kind(ret) {
+        match self.kind(ret) {
             TyKind::Void | TyKind::Never | TyKind::Error => true,
             TyKind::Adt(adt, args) if tcx.is_lang_adt(adt, LangItem::Result) => tcx
                 .list(args)
                 .first()
-                .is_some_and(|&ok| tcx.kind(self.shallow(ok)) == TyKind::Void),
+                .is_some_and(|&ok| self.kind(ok) == TyKind::Void),
             _ => tcx.references_error(ret),
         }
     }
@@ -186,7 +186,7 @@ impl FnCtxt<'_, '_> {
     /// `T` and `E` of a type that is `Result<T, E>`.
     pub(crate) fn result_parts(&self, t: Ty) -> Option<(Ty, Ty)> {
         let tcx = &*self.sema.tcx;
-        match tcx.kind(self.shallow(t)) {
+        match self.kind(t) {
             TyKind::Adt(adt, args) if tcx.is_lang_adt(adt, LangItem::Result) => {
                 let args = tcx.list(args);
                 Some((*args.first()?, *args.get(1)?))
@@ -217,7 +217,7 @@ impl FnCtxt<'_, '_> {
             }
             ast::ExprKind::Match { .. } => match self.c19_match(inner) {
                 Some(mut arms) => {
-                    if self.sema.tcx.kind(self.shallow(arms.ty)) == TyKind::Never {
+                    if self.kind(arms.ty) == TyKind::Never {
                         arms.adjust.push(Adjust::NeverToAny);
                         arms
                     } else {
@@ -261,7 +261,7 @@ impl FnCtxt<'_, '_> {
         let typed = self.check_expr(e, Expect::Has(c.result));
         let t = self.shallow(typed.ty);
         let whole = self.is_error(t)
-            || self.sema.tcx.kind(t) == TyKind::Never
+            || self.kind(t) == TyKind::Never
             || self.var_kind(t) == Some(VarKind::Any)
             || self.result_parts(t).is_some();
         if whole {
@@ -307,7 +307,7 @@ impl FnCtxt<'_, '_> {
             ast::ExprKind::Unary(ast::UnOp::Neg, inner) => number(strip_parens(inner)),
             ast::ExprKind::Str(_) | ast::ExprKind::RawTemplate(_) => {
                 let t = self.shallow(ok);
-                let t = match self.sema.tcx.kind(t) {
+                let t = match self.kind(t) {
                     TyKind::Nullable(inner) => inner,
                     _ => t,
                 };
@@ -379,31 +379,30 @@ impl FnCtxt<'_, '_> {
     /// Whether `e` is a `string` place that no move may leave: one reached through a
     /// reference or an index (A:888).
     fn no_move_place(&self, e: &hir::Expr) -> bool {
-        if self.sema.tcx.kind(self.resolve(e.ty)) != TyKind::Str {
+        if self.kind(self.resolve(e.ty)) != TyKind::Str {
             return false;
         }
-        fn behind_ref(tcx: &hir::Tcx, e: &hir::Expr) -> bool {
+        fn behind_ref(me: &FnCtxt<'_, '_>, e: &hir::Expr) -> bool {
             match &e.kind {
                 ExprKind::Index(..) => true,
                 ExprKind::Deref(base) => {
-                    matches!(tcx.kind(base.ty), TyKind::Ref(_) | TyKind::Boxed(_))
-                        || behind_ref(tcx, base)
+                    matches!(me.kind(base.ty), TyKind::Ref(_) | TyKind::Boxed(_))
+                        || behind_ref(me, base)
                 }
                 ExprKind::Field(base, _) | ExprKind::NarrowedPayload(base, ..) => {
-                    behind_ref(tcx, base)
+                    behind_ref(me, base)
                 }
                 _ => false,
             }
         }
-        behind_ref(self.sema.tcx, e)
+        behind_ref(self, e)
     }
 
     /// Whether the resolved `t` is `string` or `&string`.
     fn is_text(&self, t: Ty) -> bool {
-        let tcx = &*self.sema.tcx;
-        match tcx.kind(t) {
+        match self.kind(t) {
             TyKind::Str => true,
-            TyKind::Ref(inner) => tcx.kind(self.shallow(inner)) == TyKind::Str,
+            TyKind::Ref(inner) => self.kind(inner) == TyKind::Str,
             _ => false,
         }
     }
@@ -411,7 +410,7 @@ impl FnCtxt<'_, '_> {
     /// Whether `t` is the prelude's `Failure`.
     pub(crate) fn is_failure(&self, t: Ty) -> bool {
         let tcx = &*self.sema.tcx;
-        match tcx.kind(self.shallow(t)) {
+        match self.kind(t) {
             TyKind::Adt(adt, _) => tcx.is_lang_adt(adt, LangItem::Failure),
             _ => false,
         }
@@ -421,14 +420,14 @@ impl FnCtxt<'_, '_> {
     /// implements `Error`.
     fn is_result_error_type(&self, t: Ty) -> bool {
         let tcx = &*self.sema.tcx;
-        let TyKind::Adt(adt, _) = tcx.kind(self.shallow(t)) else {
+        let TyKind::Adt(adt, _) = self.kind(t) else {
             return false;
         };
         match &tcx.adt(adt).kind {
             AdtKind::Enum(_) => true,
             AdtKind::Class(class) => {
                 tcx.is_lang_adt(adt, LangItem::Failure)
-                    || class.implements.iter().any(|&i| match tcx.kind(i) {
+                    || class.implements.iter().any(|&i| match self.kind(i) {
                         TyKind::Adt(iface, _) => tcx.is_lang_adt(iface, LangItem::Error),
                         _ => false,
                     })
@@ -462,13 +461,13 @@ impl FnCtxt<'_, '_> {
                 label,
             ));
             for arg in args {
-                let _ = self.check_expr(arg, Expect::None);
+                let _ = self.check_expr(arg, self.after_error());
             }
             return self.error_expr(e.span);
         };
         let expected = ex.ty().map(|t| {
             let t = self.shallow(t);
-            match self.sema.tcx.kind(t) {
+            match self.kind(t) {
                 TyKind::Nullable(inner) => self.shallow(inner),
                 _ => t,
             }
@@ -585,11 +584,10 @@ impl FnCtxt<'_, '_> {
     /// `Value` for a `Failure`, `IntoFailure` for another error type.
     fn text_or_error_form(&self, value: &hir::Expr) -> Option<ErrForm> {
         let t = self.resolve(value.ty);
-        let tcx = &*self.sema.tcx;
-        match tcx.kind(t) {
+        match self.kind(t) {
             TyKind::Error | TyKind::Never => Some(ErrForm::Value),
             TyKind::Str => Some(ErrForm::TextMove),
-            TyKind::Ref(inner) if tcx.kind(inner) == TyKind::Str => Some(ErrForm::TextCopy),
+            TyKind::Ref(inner) if self.kind(inner) == TyKind::Str => Some(ErrForm::TextCopy),
             _ if self.is_failure(t) => Some(ErrForm::Value),
             _ if self.is_result_error_type(t) => Some(ErrForm::IntoFailure),
             _ => None,
@@ -635,7 +633,7 @@ impl FnCtxt<'_, '_> {
                 None => self.error_expr(e.span),
             };
         }
-        if let TyKind::Nullable(payload) = self.sema.tcx.kind(t) {
+        if let TyKind::Nullable(payload) = self.kind(t) {
             return match self.try_nullable(mark) {
                 true => self.mk_expr(
                     payload,
@@ -727,7 +725,7 @@ impl FnCtxt<'_, '_> {
             self.note_try_fixed(mark);
             return true;
         }
-        if matches!(self.sema.tcx.kind(ret), TyKind::Nullable(_)) {
+        if matches!(self.kind(ret), TyKind::Nullable(_)) {
             return true;
         }
         let in_result = self.result_parts(ret).is_some();
@@ -850,18 +848,23 @@ impl FnCtxt<'_, '_> {
             },
             _ => return None,
         };
+        let tcx = &*self.sema.tcx;
         let def = match callee {
             Callee::Fn(f) | Callee::Super(f) => f.def,
             Callee::BoundMember { found, .. } => *found,
             Callee::Foreign(def) => *def,
+            // The library's declaration of an intrinsic, which the callee names no more.
+            Callee::Intrinsic(kind, args) => {
+                let first = tcx.list(*args).first().copied();
+                let declares = |data: &hir::DefData| {
+                    let name = data.attrs.intrinsic;
+                    name.and_then(|n| n.kind(data.name(), first)) == Some(*kind)
+                };
+                tcx.defs().find(|(_, d)| declares(d))?.0
+            }
             _ => return None,
         };
-        self.sema
-            .tcx
-            .def(def)
-            .attrs
-            .must_use
-            .then_some((def, receiver))
+        tcx.def(def).attrs.must_use.then_some((def, receiver))
     }
 
     /// Warning EN0453 for the unused result of `@mustUse` `def` (S:1142, G23).
@@ -883,7 +886,7 @@ impl FnCtxt<'_, '_> {
             .filter(|t| !t.is_empty());
         let label = match &receiver_text {
             Some(recv) => {
-                let what = match self.sema.tcx.kind(result) {
+                let what = match self.kind(result) {
                     TyKind::Str => "string",
                     _ => "value",
                 };

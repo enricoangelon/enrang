@@ -1,0 +1,165 @@
+//! stdout: file
+// Orders, a priority queue, an LRU cache and event listeners.
+private interface Priced {
+  price(): i64;
+  label(): string;
+  discount(): i64;
+}
+
+private abstract class Item implements Priced {
+  protected name: string;
+  protected cents: i64;
+  public constructor(name: string, cents: i64) {
+    this.name = name;
+    this.cents = cents;
+  }
+  public abstract price(): i64;
+  public abstract discount(): i64;
+  public label(): string { return `${this.name}@${this.price()}`; }
+}
+
+private class Book extends Item {
+  public override discount(): i64 { return 0; }
+  public override price(): i64 { return this.cents; }
+}
+
+private class Food extends Item {
+  private days: i32;
+  public constructor(name: string, cents: i64, days: i32) {
+    super(name, cents);
+    this.days = days;
+  }
+  public override price(): i64 { return this.days < 2 ? this.cents / 2 : this.cents; }
+  public override discount(): i64 { return this.cents - this.price(); }
+}
+
+private class Heap<T> {
+  private items: T[] = [];
+  private before: fn(a: &T, b: &T) => bool;
+  public constructor(before: fn(a: &T, b: &T) => bool) { this.before = before; }
+  public size(): isize { return this.items.length(); }
+  public push(x: T): void {
+    this.items.push(x);
+    let i = this.items.length() - 1;
+    while (i > 0) {
+      const up = (i - 1) / 2;
+      if (!this.before(&this.items[i], &this.items[up])) { break; }
+      this.items.swap(i, up);
+      i = up;
+    }
+  }
+  public pop(): T | null {
+    if (this.items.isEmpty()) { return null; }
+    const last = this.items.length() - 1;
+    this.items.swap(0, last);
+    const top = this.items.pop();
+    let i = 0;
+    while (true) {
+      let best = i;
+      for (const c of [2 * i + 1, 2 * i + 2]) {
+        if (c < last && this.before(&this.items[c], &this.items[best])) { best = c; }
+      }
+      if (best == i) { break; }
+      this.items.swap(i, best);
+      i = best;
+    }
+    return top;
+  }
+}
+
+private type Slot<V> = { key: string, value: V, used: i64 };
+
+private class Cache<V extends Clone> {
+  private slots: Slot<V>[] = [];
+  private clock: i64 = 0;
+  public hits: i64 = 0;
+  public readonly room: isize;
+  public constructor(room: isize) { this.room = room; }
+  public get(key: &string, make: (key: &string) => V): V {
+    this.clock += 1;
+    for (const s of &this.slots) {
+      if (s.key == key) {
+        s.used = this.clock;
+        this.hits += 1;
+        return s.value.clone();
+      }
+    }
+    const value = make(key);
+    if (this.slots.length() == this.room) {
+      let oldest = 0;
+      for (let i = 1; i < this.slots.length(); i += 1) {
+        if (this.slots[i].used < this.slots[oldest].used) { oldest = i; }
+      }
+      this.slots.remove(oldest);
+    }
+    this.slots.push({ key: key.clone(), value: value.clone(), used: this.clock });
+    return value;
+  }
+}
+
+private class Bus {
+  private listeners: (fn(what: &string) => void)[] = [];
+  public on(f: fn(what: &string) => void): void { this.listeners.push(f); }
+  public emit(what: &string): void {
+    for (const f of &this.listeners) { f(what); }
+  }
+}
+
+private function total(items: &Slice<Box<Item>>): i64 {
+  let sum = 0;
+  for (const i of items) { sum += i.price(); }
+  return sum;
+}
+
+private function show(p: &Priced): string { return `${p.label()} (-${p.discount()})`; }
+
+private function largest<T extends Ord>(xs: &Slice<T>): &T | null {
+  if (xs.length() == 0) { return null; }
+  let best = &xs[0];
+  for (const x of xs) {
+    if (x.compare(best) > 0) { best = x; }
+  }
+  return best;
+}
+
+private function main(): void {
+  let items: Box<Item>[] = [];
+  items.push(new Box(new Book("SICP", 4500)));
+  items.push(new Box(new Food("Milk", 199, 1)));
+  items.push(new Box(new Food("Rice", 350, 200)));
+  console.log("total", total(&items));
+  for (const i of &items) { console.log(show(&**i)); }
+
+  let heap = new Heap<Box<Item>>((a, b) => a.price() < b.price());
+  while (true) {
+    const x = items.pop();
+    if (x == null) { break; }
+    heap.push(x);
+  }
+  while (true) {
+    const x = heap.pop();
+    if (x == null) { break; }
+    console.log("next", x.label());
+  }
+  console.log(heap.size());
+
+  let cache = new Cache<string>(2);
+  for (const k of ["a", "b", "a", "c", "b", "a"]) {
+    const got = cache.get(&k, key => key.repeat(3));
+    console.log(k, got);
+  }
+  console.log("hits", cache.hits, "room", cache.room);
+
+  let bus = new Bus();
+  bus.on(w => console.log("log", w));
+  bus.on(w => {
+    if (w.length() > 3) { console.log("long", w.toUpperCase()); }
+  });
+  bus.emit("hey");
+  bus.emit("hello");
+
+  const words = ["pear", "apple", "zoo", "fig"];
+  const w = largest(&words);
+  if (w != null) { console.log(w); }
+  console.log(largest(&[3, 9, 2]) ?? &0);
+}

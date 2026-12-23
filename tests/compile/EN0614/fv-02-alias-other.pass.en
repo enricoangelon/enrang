@@ -1,3 +1,4 @@
+//! stdout: 5\n[1, 1, 1, 1, 1]
 let buf: u8[] = [1];
 const tbl: u8[] = [0];
 const other: u8[] = [5];

@@ -1,0 +1,14 @@
+Pen.run();
+private class Pen {
+  private to: [&i64[], i32];
+  public constructor(to: &i64[]) { this.to = [to, 0]; }
+  public static run(): void {
+    let k = [1];
+    let o = [0];
+    let w = new Pen(&o);
+    w.to[0] = &k;
+    w.to[0].push(2);
+    const r = &k[0];
+    console.log(r);
+  }
+}

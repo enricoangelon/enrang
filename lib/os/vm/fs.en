@@ -1,12 +1,57 @@
-// SPEC 8.4, `fs`: `os/vm/fs`. Signatures with explicit marks; bodies arrive at M4 (ARCHITECTURE 10).
+// SPEC 8.4, `fs`: `os/vm/fs`.
+import { __readAll } from "./rt";
+
+@hostCall("fs.open") private declare function hostOpen(path: *u8, n: usize, mode: i32): i32;
+
+@hostCall("fs.close") private declare function hostClose(fd: i32): void;
+
+@hostCall("write") private declare function hostWrite(fd: i32, p: *u8, n: usize): isize;
+
 public enum IoError {
   NotFound,
   PermissionDenied,
   Other { code: i32 },
 }
 
-public function readFile(const p: &string): Result<string, IoError> { unreachable(); }
+/// The error of a call that answered `r`, below zero: -1, -2, or a system error `e` as `-3 - e`.
+private function failed(r: isize): IoError {
+  return r == -1
+    ? IoError.NotFound
+    : r == -2 ? IoError.PermissionDenied : IoError.Other { code: (-3 - r) as i32 };
+}
 
+// The system error for bytes that are no text (`EILSEQ`).
+private const NOT_TEXT: i32 = 84;
+
+/// The text of the file at `p`, which must be UTF-8.
+public function readFile(const p: &string): Result<string, IoError> {
+  unsafe {
+    const fd = hostOpen(p.ptr, p.len, 0);
+    if (fd < 0) { return Err(failed(fd as isize)); }
+    let bytes: u8[] = [];
+    const r = __readAll(fd, &bytes);
+    hostClose(fd);
+    if (r < 0) { return Err(failed(r)); }
+    const text = string.fromUtf8(bytes);
+    if (text == null) { return Err(IoError.Other { code: NOT_TEXT }); }
+    return Ok(text);
+  }
+}
+
+/// Makes `s` the whole text of the file at `p`, which is created when there is none.
 public function writeFile(const p: &string, const s: &string): Result<void, IoError> {
-  unreachable();
+  unsafe {
+    const fd = hostOpen(p.ptr, p.len, 1);
+    if (fd < 0) { return Err(failed(fd as isize)); }
+    let done: usize = 0;
+    while (done < s.len) {
+      const r = hostWrite(fd, s.ptr.add(done as isize), s.len - done);
+      if (r < 0) {
+        hostClose(fd);
+        return Err(failed(r));
+      }
+      done += r as usize;
+    }
+    hostClose(fd);
+  }
 }

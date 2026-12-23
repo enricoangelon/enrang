@@ -1,0 +1,39 @@
+$ enrang test --ci toMatchPattern.test.en
+[exit 1]
+[stdout]
+FAIL toMatchPattern.test.en
+  toMatchPattern  FAILED
+  not  FAILED
+
+fail[T0001]: `toMatchPattern` does not hold
+ --> toMatchPattern.test.en:6:39
+  |
+6 | test("toMatchPattern", () => { expect(Shape.Empty).toMatchPattern(Shape.Circle); });
+  |                                       ^^^^^^^^^^^ actual
+  |                                                                   ------------ expected
+  |
+  = note: expected: `Shape.Circle`
+  = note: actual: Shape.Empty
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test toMatchPattern.test.en -t "toMatchPattern"
+  = explain: run `enrang explain T0001`
+
+fail[T0001]: `not.toMatchPattern` does not hold
+ --> toMatchPattern.test.en:8:28
+  |
+8 | test("not", () => { expect(Shape.Circle { radius: 1.0 }).not.toMatchPattern(Shape.Circle); });
+  |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ actual
+  |                                                                             ------------ expected
+  |
+  = note: expected: not `Shape.Circle`
+  = note: actual: Shape.Circle { radius: 1 }
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test toMatchPattern.test.en -t "not"
+  = explain: run `enrang explain T0001`
+
+Tests  2 failed, 0 passed, 2 total
+[stderr]

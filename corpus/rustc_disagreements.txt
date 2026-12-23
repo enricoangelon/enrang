@@ -20,6 +20,7 @@ NLL-3	compiles	rejects	tests/compile/*/nll-3.pass.en	corpus/twins/NLL-3.rs
 F12	EN0708	compiles	tests/compile/*/f12.fail.en	corpus/twins/F12.rs
 OQ25-order	compiles	compiles	tests/compile/*/oq25-order.pass.en	corpus/twins/OQ25-order.rs
 S2-22-copy	compiles	compiles	tests/compile/*/s2-22-copy.pass.en	corpus/twins/S2-22-copy.rs
+TW-03-writer	compiles	E0499	tests/compile/*/tw-03-writer.pass.en	corpus/twins/TW-03-writer.rs
 R1	EN0701	compiles	tests/compile/EN0701/array_of_a_borrowing_class.fail.en	corpus/twins/R1.rs
 ONE-PART-WRITABLE	compiles	rejects	tests/compile/*/one-part-writable.pass.en	corpus/twins/ONE-PART-WRITABLE.rs
 TK-02-reassign-break	compiles	E0506	tests/compile/*/tk-02-reassign-break.pass.en	corpus/twins/TK-02-reassign-break.rs
@@ -39,4 +40,5 @@ FV-02-lost-store	EN0616	compiles	tests/compile/*/fv-02-lost-store.fail.en	corpus
 FV-02-skip	EN0707 EN0616	compiles	tests/compile/*/fv-02-skip.fail.en	corpus/twins/FV-02-skip.rs
 FV-02-move	EN0709	compiles	tests/compile/*/fv-02-move.fail.en	corpus/twins/FV-02-move.rs
 D20-core-3	EN0711	compiles	tests/compile/*/d20-core-3.fail.en	corpus/twins/D20-core-3.rs
+TW-04-replaced	compiles	E0506	tests/compile/*/tw-04-replaced.pass.en	corpus/twins/TW-04-replaced.rs
 FV-02-closure	EN0706	compiles	tests/compile/*/fv-02-closure.fail.en	corpus/twins/FV-02-closure.rs

@@ -1,0 +1,17 @@
+$ enrang check tests/compile/EN0405/reference.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0405]: an index must be an integer, found `&int`
+ --> tests/compile/EN0405/reference.fail.en:3:21
+  |
+3 |   console.log(names[i]); //~ EN0405
+  |                     ^ this is `&int`
+  |
+help: read the `int` it points at: `*i`
+  |
+3 |   console.log(names[*i]); //~ EN0405
+  |                     +
+  = explain: run `enrang explain EN0405`
+
+error: aborting due to 1 previous error

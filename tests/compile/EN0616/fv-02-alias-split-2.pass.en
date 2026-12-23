@@ -1,3 +1,4 @@
+//! stdout: a
 let words: string[] = ["a".toString(), "b".toString()];
 Splitter.peekFused(&words);
 

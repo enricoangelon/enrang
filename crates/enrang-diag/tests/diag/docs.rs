@@ -132,9 +132,9 @@ pub fn register(h: &mut Harness) {
             "difference at `.age`:\n  User {\n    name: 'Grace',\n-   age: 86,   expected\n+   age: 85,   actual\n  }",
         )
         .note("`s.pop()` has type `User | null`; the non-null payload was compared.")
-        .note("ran on vm64, used 1204 of 200000000 fuel")
+        .note("ran on vm64, used 4009 of 200000000 fuel")
         .with_help(Help::suggest(
-            "rerun only this test",
+            "rerun this test",
             vec![Edit::command(
                 "enrang test src/stack.test.en -t \"Stack > pop is LIFO\"",
             )],

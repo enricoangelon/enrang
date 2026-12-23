@@ -1,0 +1,7 @@
+//! stdout: 0
+let turns = 0;
+const none: string[] = [];
+for (const x of &none) { turns++; }
+for (const x of none.slice(0)) { turns++; }
+for (const x of none) { turns++; }
+console.log(turns);

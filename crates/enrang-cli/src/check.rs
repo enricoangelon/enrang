@@ -1,10 +1,11 @@
-//! `enrang check [file]` (ARCHITECTURE 11), the pipeline as far as milestone M3 has
-//! it, for the target resolved in phase 0: phase 1 loads and parses the file, its
+//! `enrang check [file]` (ARCHITECTURE 11), the pipeline up to code generation, for
+//! the target resolved in phase 0: phase 1 loads and parses the file, its
 //! `.test.en` part, every module they import and the target's library; phase 2
 //! resolves names and checks types; phase 3 builds MIR, infers contracts and checks
-//! borrows; phase 4 checks packed fields and sizes. Every error of a phase is
-//! reported before the run stops (SPEC 13.1). Inside a project, phase 3 writes each
-//! user module's interface file under `out/interfaces/` (M3 plan b.9).
+//! borrows; phase 4 checks packed fields and sizes; phase 5, for a file with
+//! something to run, makes the program concrete. Every error of a phase is reported
+//! before the run stops (SPEC 13.1). Inside a project, phase 3 writes each user
+//! module's interface file under `out/interfaces/` (M3 plan b.9).
 //!
 //! `--emit=mir` and `--emit=summary` print a checked program's elaborated MIR or
 //! its contracts on stdout (M3 plan b.11, departure D23: ARCHITECTURE 11 lists
@@ -30,7 +31,7 @@ use crate::commands::CHECK;
 use crate::flags::{self, Common, listed};
 use crate::manifest::{self, FILE};
 use crate::outcome::{EXIT_FAILURE, EXIT_SUCCESS, EXIT_USAGE, Outcome};
-use crate::report::{complaint, not_found, noted_complaint, unreadable};
+use crate::report::{complaint, no_source, not_found, noted_complaint, unreadable};
 use crate::table::table;
 
 const USAGE: &str = "enrang check [file] [flags]";
@@ -39,17 +40,8 @@ const USAGE: &str = "enrang check [file] [flags]";
 pub const LIBRARY_FLAG: &str = "--library";
 
 pub(crate) fn command(args: &[String], color: bool, env: &mut Env<'_>) -> Outcome {
-    if let [flag] = args
-        && (flag == "--help" || flag == "-h")
-    {
-        return Outcome::print(help());
-    }
-    if let Some(flag) = args.iter().find(|arg| *arg == "--help" || *arg == "-h") {
-        return complaint(
-            &format!("`{flag}` takes no other arguments"),
-            None,
-            Some(USAGE),
-        );
+    if let Some(help) = flags::help(args, USAGE, help) {
+        return help;
     }
     // `--library`, internal and in no help: the compile-fixture runners' way to load
     // a fixture headed `//! library` as a library module (G50).
@@ -95,26 +87,41 @@ pub(crate) fn command(args: &[String], color: bool, env: &mut Env<'_>) -> Outcom
     let (Ok(()), Some(target)) = (run.session.dcx.finish_phase(), target) else {
         return run.finish(EXIT_USAGE);
     };
-    let Some(entry) = entry(file, manifest.as_ref(), env.dir, &mut run.session) else {
+    let Some(entry) = entry(file, "check", manifest.as_ref(), env.dir, &mut run.session) else {
         return run.finish(EXIT_USAGE);
     };
 
     let options = CheckOptions {
         library_entry: library,
         project: manifest.is_some().then(|| env.dir.to_path_buf()),
+        ..CheckOptions::default()
     };
-    let result = enrang_driver::check_with(&mut run.session, env.dir, &entry, target, &options);
+    let result = enrang_driver::check_with(&mut run.session, env.dir, &entry, target, &options)
+        .and_then(|checked| {
+            enrang_driver::check_root(&mut run.session, &checked)?;
+            Ok(checked)
+        });
     let emitted = match &result {
         Ok(checked) => emit.map(|what| enrang_driver::emit(checked, what)),
         Err(_) => None,
     };
-    outcome(run, result.map(|_| emitted))
+    let unwritten = match &result {
+        Ok(checked) => checked.unwritten.as_ref(),
+        Err(_) => None,
+    };
+    let unwritten = unwritten.map(|(file, error)| {
+        let file = file.strip_prefix(env.dir).unwrap_or(file).display();
+        format!("warning: cannot write to {file}: {}\n", error.kind())
+    });
+    let mut outcome = outcome(run, result.map(|_| emitted));
+    outcome.stderr.extend(unwritten);
+    outcome
 }
 
 /// The outcome of a check that ended in `result`, with the text `--emit=` made
 /// when it passed: an internal error, from phase 3 or from the emit, is exit 3
 /// with nothing on stdout (SPEC 13, plan g.3).
-fn outcome(mut run: Run, result: Result<Option<Result<String, Internal>>, CheckError>) -> Outcome {
+fn outcome(run: Run, result: Result<Option<Result<String, Internal>>, CheckError>) -> Outcome {
     match result {
         Ok(None) => run.finish(EXIT_SUCCESS),
         Ok(Some(Ok(text))) => {
@@ -123,11 +130,25 @@ fn outcome(mut run: Run, result: Result<Option<Result<String, Internal>>, CheckE
             outcome
         }
         Ok(Some(Err(Internal(message)))) => Outcome::internal(&message),
-        Err(CheckError::Aborted(_)) => run.finish(EXIT_FAILURE),
-        Err(CheckError::Internal(Internal(message))) => Outcome::internal(&message),
-        Err(CheckError::Unreadable { path, error }) => {
+        Err(error) => stopped(run, error),
+    }
+}
+
+/// The outcome of a compile that ended in `error`.
+pub(crate) fn stopped(mut run: Run, error: CheckError) -> Outcome {
+    match error {
+        CheckError::Aborted(_) => run.finish(EXIT_FAILURE),
+        CheckError::Internal(Internal(message)) => Outcome::internal(&message),
+        CheckError::Unreadable { path, error } => {
             run.session.dcx.emit(unreadable(&path, &error));
             run.finish(EXIT_USAGE)
+        }
+        CheckError::Later(span, what) => {
+            let at = enrang_driver::vm::faults::at(&run.session.map, span);
+            let mut outcome = run.finish(EXIT_FAILURE);
+            let text = format!("error: not supported yet: {what}\n  --> {at}\n");
+            outcome.stderr.push_str(&text);
+            outcome
         }
     }
 }
@@ -194,24 +215,23 @@ fn bad_emit(value: &str) -> Outcome {
 }
 
 /// A session and how to render it.
-struct Run {
-    session: Session,
-    json: bool,
-    color: bool,
+pub(crate) struct Run {
+    pub session: Session,
+    pub json: bool,
+    pub color: bool,
 }
 
 impl Run {
-    fn finish(mut self, code: u8) -> Outcome {
-        let stderr = if self.json {
-            self.session.render_json()
-        } else {
-            self.session.render(&RenderOpts { color: self.color })
-        };
-        Outcome {
-            stdout: String::new(),
-            stderr,
-            code,
+    /// What was reported since the last call.
+    pub(crate) fn render(&mut self) -> String {
+        match self.json {
+            true => self.session.render_json(),
+            false => self.session.render(&RenderOpts { color: self.color }),
         }
+    }
+
+    pub(crate) fn finish(mut self, code: u8) -> Outcome {
+        Outcome::fail(self.render(), code)
     }
 }
 
@@ -231,7 +251,7 @@ fn is_vm_row(name: &str) -> bool {
 /// Resolves the target the flags and the manifest name, the host's by default, and
 /// reports what resolution says: a note for an alias, or the error, when there is
 /// no target to return.
-fn resolve_target(
+pub(crate) fn resolve_target(
     flags: &Common,
     manifest: Option<&manifest::Manifest>,
     session: &mut Session,
@@ -249,7 +269,7 @@ fn resolve_target(
             Diagnostic::spanless(Code::EN1303, format!("unknown target `{target}`"))
                 .note(format!("targets are {}", listed(&native_targets())))
                 .with_help(Help::text(format!(
-                    "`{target}` is a layout of the VM, chosen by `enrang run --vm --layout={target}` from milestone M4"
+                    "`{target}` is a layout of the VM, chosen by `enrang run --vm --layout={target}`"
                 ))),
         );
         return None;
@@ -273,10 +293,11 @@ fn resolve_target(
     }
 }
 
-/// The file to check: the one given, or the manifest's entry. Reports EN1305 when
+/// The file for `command`: the one given, or the manifest's entry. Reports EN1305 when
 /// there is none, or when it cannot be found.
-fn entry(
+pub(crate) fn entry(
     file: Option<&str>,
+    command: &str,
     manifest: Option<&manifest::Manifest>,
     dir: &Path,
     session: &mut Session,
@@ -288,9 +309,9 @@ fn entry(
             None => {
                 session.dcx.emit(
                     Diagnostic::spanless(Code::EN1305, format!("{FILE} names no `entry`"))
-                        .with_help(Help::text(
-                            "give `enrang check` a file, or add an `entry` to the manifest",
-                        )),
+                        .with_help(Help::text(format!(
+                            "give `enrang {command}` a file, or add an `entry` to the manifest",
+                        ))),
                 );
                 return None;
             }
@@ -298,9 +319,9 @@ fn entry(
         (None, None) => {
             session.dcx.emit(
                 Diagnostic::spanless(Code::EN1305, format!("file not found: `{FILE}`")).with_help(
-                    Help::text(
-                        "give `enrang check` a file, or run `enrang init` to create a project",
-                    ),
+                    Help::text(format!(
+                        "give `enrang {command}` a file, or run `enrang init` to create a project",
+                    )),
                 ),
             );
             return None;
@@ -313,6 +334,10 @@ fn entry(
     }
     if let Err(error) = std::fs::metadata(dir.join(&path)) {
         session.dcx.emit(unreadable(&path, &error));
+        return None;
+    }
+    if let Some(diag) = no_source(&path) {
+        session.dcx.emit(diag);
         return None;
     }
     Some(path)

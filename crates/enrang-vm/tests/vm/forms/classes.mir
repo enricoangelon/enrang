@@ -1,0 +1,25 @@
+//! vm: panic assignment expected an `Animal`, but the reference points at a `Dog`
+// A new object's table is its own class's, so a store at the class above it is refused.
+class Animal {
+  legs: int;
+}
+class Dog extends Animal {
+  age: int = default;
+}
+
+fn main() -> int {
+  let _1: Dog temp;
+  let _2: &Dog temp;
+  let _3: &Animal temp;
+  bb0: {
+    set_table(_1, Dog);
+    _1.legs = const 4: int;
+    field_init(_1.age, const 3: int);
+    _0 = checked_add(copy _1.legs, copy _1.age);
+    _2 = &_1 [explicit] excl;
+    check_class(*_2, assign, ref);
+    _3 = convert(upcast, copy _2);
+    check_class(*_3, assign, ref); //~
+    return;
+  }
+}

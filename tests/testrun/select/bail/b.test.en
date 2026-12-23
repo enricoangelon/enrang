@@ -1,0 +1,1 @@
+test("also right", () => { expect(1).toBe(1); });

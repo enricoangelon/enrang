@@ -1,4 +1,5 @@
 //! covers: H36
+//! stdout: [8, 0, 0]
 function twice(c: &Copier): void {
   c.skip();
   c.step();

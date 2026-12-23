@@ -589,7 +589,7 @@ public function f(s: &Slice<u8>): void { const k = new K<Slice<u8>> {}; k.show(s
             );
             assert_eq!(
                 r.diags[0].entries[0].text,
-                "`swap` is the library's, whose body may use `T` by value"
+                "`swap` is the library's, whose body uses `T` by value"
             );
             assert!(r.diags[0].helps.is_empty());
         },

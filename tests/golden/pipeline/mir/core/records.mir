@@ -48,6 +48,7 @@ statements (_1: string[]) -> int {
   bb3: {
     storage_dead(_3);
     storage_dead(_2);
+    _0 = const 0: int;
     drop(_1);
     return;
   }
@@ -73,6 +74,22 @@ statements (_1: string[]) -> int {
     storage_dead(_18);
     storage_dead(_10);
     goto bb3;
+  }
+}
+
+shim implicit_ctor(Holder) (_1: &Holder) -> void {
+  let _1: &Holder; // this
+  let _2: i64 | null temp;
+  bb0: {
+    switch const overridden(v): bool [0: bb2, otherwise: bb1];
+  }
+  bb1: {
+    return;
+  }
+  bb2: {
+    _2 = present(const 3: i64);
+    field_init((*_1).v, move _2);
+    goto bb1;
   }
 }
 

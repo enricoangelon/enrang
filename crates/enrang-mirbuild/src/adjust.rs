@@ -25,7 +25,10 @@ impl Builder<'_> {
             return (Val::Op(op), ty);
         }
         if let (K::Arrow(a), Some(Adjust::FnToPtr | Adjust::FnToUnsafePtr)) = (&e.kind, first) {
-            return (Val::Rv(Rvalue::ArrowFn(*a)), want.unwrap_or(e.ty));
+            // The function, then the wraps after it (`on: (fn() => void) | null`).
+            let ty = want.map_or(e.ty, |w| self.under_wraps(w, &e.adjust[1..]));
+            let arrow = Rvalue::ArrowFn(self.arrow_id(*a));
+            return self.chain_from(e, 1, Val::Rv(arrow), ty, want);
         }
         if let (K::Arrow(a), Some(Adjust::ArrowToClosure)) = (&e.kind, first) {
             // The closure, then the wraps after it (a nullable closure parameter).
@@ -70,7 +73,16 @@ impl Builder<'_> {
                         v => (self.temp_of(v, ty, span), BorrowOrigin::TempArg),
                     };
                     (
-                        self.rv_or_temp(Rvalue::Ref { place, origin }, r, last, span),
+                        self.rv_or_temp(
+                            Rvalue::Ref {
+                                place,
+                                origin,
+                                excl: false,
+                            },
+                            r,
+                            last,
+                            span,
+                        ),
                         r,
                     )
                 }
@@ -86,6 +98,7 @@ impl Builder<'_> {
                     let rv = Rvalue::Ref {
                         place: inner,
                         origin: BorrowOrigin::Reborrow,
+                        excl: false,
                     };
                     (self.rv_or_temp(rv, out, last, span), out)
                 }
@@ -138,7 +151,12 @@ impl Builder<'_> {
                     (Val::Op(retype(self.use_val(v, ty, span), out)), out)
                 }
                 Adjust::ArrowToClosure => {
-                    let out = target.unwrap_or(ty);
+                    // A closure passed on keeps its own row, which phase 3
+                    // compares with the slot's (`Adjust::ClosureReborrow`).
+                    let out = match tcx.kind(ty) {
+                        TyKind::Closure(_) => ty,
+                        _ => target.unwrap_or(ty),
+                    };
                     (self.to_closure(v, ty, span), out)
                 }
                 Adjust::ClosureReborrow => {
@@ -248,7 +266,12 @@ impl Builder<'_> {
     }
 
     /// `*r` for a reference value `v` of type `ty`.
-    fn deref_of(&mut self, v: Val, ty: Ty, span: enrang_base::Span) -> enrang_mir::Place {
+    pub(crate) fn deref_of(
+        &mut self,
+        v: Val,
+        ty: Ty,
+        span: enrang_base::Span,
+    ) -> enrang_mir::Place {
         let p = self.val_place(v, ty, span);
         self.body.project(p, Proj::Deref)
     }

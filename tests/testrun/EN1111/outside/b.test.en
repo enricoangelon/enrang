@@ -1,0 +1,1 @@
+test("hides the way out", () => {}, { allow: ["read:data/../../secret"] });

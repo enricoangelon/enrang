@@ -1,0 +1,17 @@
+//! vm: fault out of bounds
+// A view of more elements than there are.
+fn main() -> int {
+  let _1: int[2] temp;
+  let _2: *int temp;
+  let _3: *int temp;
+  let _4: &Slice<int> temp;
+  region r0: whole;
+  bb0: {
+    _1 = repeat(const 3: int; 2);
+    _2 = addr_of _1[0];
+    _3 = cast(usize_to_raw, const 0: usize, *int);
+    _4 = intrinsic SliceFromRaw<int>(copy _2, const 3: isize) @ r0; //~
+    _0 = const 0: int;
+    return;
+  }
+}

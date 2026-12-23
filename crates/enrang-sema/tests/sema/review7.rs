@@ -376,7 +376,7 @@ public class User { public name: string = \"\"; public age: isize = 0; }
                     "use `?.shout`, which reads it only when the value is not `null`",
                 ),
                 (
-                    "public function g(u: User | null): void { u.name?.length(); }\npublic class User { public name: string = \"\"; }\n",
+                    "public function g(u: User | null): void { void u.name?.length(); }\npublic class User { public name: string = \"\"; }\n",
                     "use `?.name`, which reads it only when the value is not `null`",
                 ),
             ] {

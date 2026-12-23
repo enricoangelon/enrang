@@ -1,0 +1,5 @@
+const f = id;
+const g: fn(x: string) => string = id;
+console.log(f(3), g("a"), id(id)(4));
+
+private function id<T>(x: T): T { return x; }

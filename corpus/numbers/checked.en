@@ -1,0 +1,10 @@
+//! stdout: null 255 null null\nnull -5\nnull 128 null 15\n251
+const a: u8 = 250;
+console.log(a.checkedAdd(10), a.checkedAdd(5), a.checkedSub(251), a.checkedMul(2));
+const low = i32.MIN;
+const five: i32 = 5;
+console.log(low.checkedNeg(), five.checkedNeg());
+const one: u8 = 1;
+console.log(one.checkedShl(8), one.checkedShl(7), a.checkedShr(9), a.checkedShr(4));
+const sum = a.checkedAdd(1) ?? 0;
+console.log(sum);

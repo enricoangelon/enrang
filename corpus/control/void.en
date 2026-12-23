@@ -1,0 +1,29 @@
+//! stdout: file
+// `void e` runs `e` and is a value of the type `void`, which can be kept and passed on.
+const kept = void shown(1);
+take(void shown(2));
+take(kept);
+void shown(3);
+const list = [kept, void 0];
+console.log(list.length());
+console.log({ n: shown(4), nothing: void shown(5) }, { nothing: void 0 }, {});
+const done: Result<void> = Ok(void shown(6));
+console.log(done);
+const one = new Kept { n: 1 };
+const maybe: void | null = kept;
+console.log(one == new Kept { n: 1 }, one != new Kept { n: 2 }, maybe == null);
+
+private function shown(n: int): int {
+  console.log(n);
+  return n;
+}
+
+private function take(nothing: void): void {
+  const again = nothing;
+  if (again == nothing) { console.log("taken"); }
+}
+
+private class Kept implements Eq {
+  public n: i64;
+  public nothing: void = void 0;
+}

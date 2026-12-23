@@ -1,0 +1,12 @@
+//! stdout: file
+const xs = [1, 2, 3, 4, 5, 6];
+console.log(xs.map(x => *x * 10), xs.filter(x => *x % 2 == 0));
+console.log(xs.reduce(0, (sum, x) => sum + *x), xs.reduce("", (s, x) => s + `${x}`));
+console.log(xs.find(x => *x > 3), xs.find(x => *x > 9), xs.findIndex(x => *x > 3), xs.findIndex(x => *x > 9));
+console.log(xs.some(x => *x > 5), xs.every(x => *x > 5), xs.every(x => *x > 0));
+console.log(xs.includes(&4), xs.includes(&40), xs.join(", "), xs.first(), xs.last());
+const none: i64[] = [];
+console.log(none.some(x => true), none.every(x => false), none.first(), none.last(), [none.join("-")]);
+let total = 0;
+xs.forEach(x => { total += *x; });
+console.log(total, ["a", "b"].join(""), xs.map(x => `<${x}>`));

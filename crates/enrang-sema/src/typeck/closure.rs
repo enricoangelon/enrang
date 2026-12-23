@@ -105,6 +105,7 @@ impl FnCtxt<'_, '_> {
         let error = self.error_ty();
         // The id is taken first, so the arrows nested in this one come after it.
         let placeholder = self.sema.tcx.intern_fn_sig(FnPtrSig::new(&[], error));
+        let in_unsafe = self.unsafe_depth > 0;
         let id = self.arrows.push(hir::ArrowBody {
             params: Vec::new(),
             body: ArrowBodyKind::Block(hir::Block {
@@ -114,6 +115,7 @@ impl FnCtxt<'_, '_> {
             ret: error,
             sig: placeholder,
             captures: Vec::new(),
+            in_unsafe,
             span: a.span,
         });
         self.scopes.push();
@@ -216,6 +218,7 @@ impl FnCtxt<'_, '_> {
             ret,
             sig: sig_id,
             captures,
+            in_unsafe,
             span: a.span,
         };
         self.mk_expr(ty, a.span, ExprKind::Arrow(id))
@@ -225,11 +228,11 @@ impl FnCtxt<'_, '_> {
     fn expected_sig(&self, t: Ty) -> Option<Arc<FnPtrSig>> {
         let tcx = &*self.sema.tcx;
         let t = self.shallow(t);
-        let t = match tcx.kind(t) {
+        let t = match self.kind(t) {
             TyKind::Nullable(inner) => self.shallow(inner),
             _ => t,
         };
-        match tcx.kind(t) {
+        match self.kind(t) {
             TyKind::FnPtr(_, sig) | TyKind::Closure(sig) => Some(tcx.fn_sig(sig)),
             _ => None,
         }
@@ -312,7 +315,7 @@ impl FnCtxt<'_, '_> {
             ArrowBodyKind::Block(b) => walk_block(b, &mut collect),
         }
         if let ArrowBodyKind::Expr(e) = body
-            && self.sema.tcx.kind(self.shallow(e.ty)) != TyKind::Never
+            && self.kind(e.ty) != TyKind::Never
         {
             returns.push((Some(e.clone()), e.span));
         }
@@ -447,7 +450,7 @@ impl FnCtxt<'_, '_> {
         // Only a result the body has not decided may still be `void`: a number a
         // `return 2;` gave is due on every path (S:1136), defaulted or not.
         let open = |me: &Self, t: Ty| me.var_kind(me.shallow(t)) == Some(VarKind::Any);
-        let open_ok = match self.sema.tcx.kind(ret) {
+        let open_ok = match self.kind(ret) {
             TyKind::Adt(adt, args) if self.sema.tcx.is_lang_adt(adt, LangItem::Result) => self
                 .sema
                 .tcx
@@ -554,12 +557,12 @@ impl FnCtxt<'_, '_> {
     pub(crate) fn coerce_fn(&mut self, e: hir::Expr, to: Ty) -> Option<hir::Expr> {
         let target = self.shallow(to);
         let tcx = &*self.sema.tcx;
-        if let TyKind::Adt(adt, _) = tcx.kind(target)
+        if let TyKind::Adt(adt, _) = self.kind(target)
             && tcx.is_lang_adt(adt, LangItem::InterruptHandler)
         {
             return self.handler_at(e);
         }
-        let (closure, sig, abi) = match tcx.kind(target) {
+        let (closure, sig, abi) = match self.kind(target) {
             TyKind::FnPtr(abi, sig) => (false, tcx.fn_sig(sig), abi),
             TyKind::Closure(sig) => (true, tcx.fn_sig(sig), Abi::Enrang),
             _ => return None,
@@ -617,6 +620,24 @@ impl FnCtxt<'_, '_> {
         Some(e)
     }
 
+    /// EN1007 for a closure value `e` that a literal with no written type would
+    /// store (S:966); `e` is then of `Error`.
+    pub(crate) fn refuse_closure(&mut self, e: &mut hir::Expr) {
+        let t = self.shallow(e.ty);
+        if !matches!(self.kind(t), TyKind::Closure(_)) {
+            return;
+        }
+        let capture = match e.kind {
+            ExprKind::Arrow(id) => self.arrows[id].captures.first().copied(),
+            _ => None,
+        };
+        match capture {
+            Some(capture) => self.report_capture(e, capture),
+            None => self.report_closure_value(e),
+        }
+        e.ty = self.error_ty();
+    }
+
     /// EN1007: a capturing arrow where an `fn` value is needed (S:968).
     fn report_capture(&mut self, e: &hir::Expr, capture: Capture) {
         let name = self.locals[capture.local]
@@ -666,17 +687,16 @@ impl FnCtxt<'_, '_> {
         };
         if let Some(why) = refused {
             self.report_precondition(&e, f.def, why, at.closure);
+            self.excuse(e.ty);
             e.ty = self.error_ty();
             return Some(e);
         }
         if let Some(problem) = self.copy_problem(f.def) {
-            self.report_no_copy(&e, f.def, problem, at.closure);
-            e.ty = self.error_ty();
+            self.report_no_copy(&mut e, f.def, problem, at.closure);
             return Some(e);
         }
-        self.instantiate_fn_value(&mut e, &f);
         let own = self.fn_sig_of(e.ty)?;
-        let own_abi = match self.sema.tcx.kind(self.shallow(e.ty)) {
+        let own_abi = match self.kind(e.ty) {
             TyKind::FnPtr(abi, _) => abi,
             _ => Abi::Enrang,
         };
@@ -699,8 +719,7 @@ impl FnCtxt<'_, '_> {
     /// `fn` value at `unsafe fn`; a closure value at `fn` is EN1007.
     fn fn_value_at(&mut self, mut e: hir::Expr, at: &FnSite) -> Option<hir::Expr> {
         let own_ty = self.shallow(e.ty);
-        let tcx = &*self.sema.tcx;
-        let (own_closure, own_abi) = match tcx.kind(own_ty) {
+        let (own_closure, own_abi) = match self.kind(own_ty) {
             TyKind::FnPtr(abi, _) => (false, abi),
             TyKind::Closure(_) => (true, Abi::Enrang),
             _ => return None,
@@ -848,11 +867,11 @@ impl FnCtxt<'_, '_> {
         let tcx = &*self.sema.tcx;
         let sig = tcx.sig_opt(def)?;
         for p in &sig.params {
-            let (inner, by_value) = match tcx.kind(p.ty) {
+            let (inner, by_value) = match self.kind(p.ty) {
                 TyKind::Ref(inner) => (inner, false),
                 _ => (p.ty, true),
             };
-            let TyKind::Param(param) = tcx.kind(inner) else {
+            let TyKind::Param(param) = self.kind(inner) else {
                 continue;
             };
             let Some(Implicit::Interface(adt)) = tcx.param(param).implicit else {
@@ -872,7 +891,7 @@ impl FnCtxt<'_, '_> {
     /// (S:682, A:894).
     fn report_no_copy(
         &mut self,
-        e: &hir::Expr,
+        e: &mut hir::Expr,
         def: hir::DefId,
         problem: CopyProblem,
         closure: bool,
@@ -915,20 +934,39 @@ impl FnCtxt<'_, '_> {
         };
         self.sema
             .emit(iface_unsupported(e.span, label, note, Some(help)));
+        self.excuse(e.ty);
+        e.ty = self.error_ty();
     }
 
-    /// A generic function named as a value at its use: each written type parameter a
-    /// fresh variable, whose bounds are checked after inference; each `&I`
-    /// parameter's class the interface, its two-word form; each object-type
-    /// parameter's its own shape.
-    fn instantiate_fn_value(&mut self, e: &mut hir::Expr, f: &FnRef) {
+    /// The type arguments of `e`, the value that names `def`: each written type
+    /// parameter a fresh variable, which is EN0410 if nothing decides it and whose
+    /// bounds are checked after inference; each `&I` parameter's class the interface,
+    /// its two-word form; each object-type parameter's its own shape. A function with
+    /// no single copy is EN1006, by its site ([`Self::fn_name_at`]) where a function
+    /// is expected.
+    pub(crate) fn instantiate_fn_value(&mut self, e: &mut hir::Expr, def: hir::DefId, ex: Expect) {
+        let ExprKind::Const(ConstValue::FnAddr(f)) = &e.kind else {
+            return;
+        };
+        let f = f.clone();
         let tcx = &*self.sema.tcx;
-        let Some(sig) = tcx.sig_opt(f.def) else {
+        let Some(sig) = tcx.sig_opt(def) else {
             return;
         };
         let own = tcx.generics(sig.generics).params.clone();
         if own.is_empty() {
             return;
+        }
+        let expected = (ex.ty()).map(|t| self.nullable_payload(t).unwrap_or(t));
+        if expected.is_some_and(|t| self.kind(t) == TyKind::Error) {
+            // The type written here is a mistake already reported.
+            e.ty = self.error_ty();
+            return;
+        }
+        let site = expected
+            .is_some_and(|t| matches!(self.kind(t), TyKind::FnPtr(..) | TyKind::Closure(_)));
+        if !site && let Some(problem) = self.copy_problem(def) {
+            return self.report_no_copy(e, def, problem, false);
         }
         let mut args = Vec::with_capacity(own.len());
         let mut written = false;
@@ -949,14 +987,14 @@ impl FnCtxt<'_, '_> {
                 Some(Implicit::Opaque) => tcx.mk_param(p),
                 None => {
                     written = true;
-                    let var = self.infer.fresh(VarKind::Any);
-                    self.sema.tcx.intern_ty(TyKind::Infer(var))
+                    let what = format!("`{}` in `{}`", tcx.param(p).name, self.snippet(e.span));
+                    self.new_var(VarKind::Any, e.span, what)
                 }
             };
             args.push(arg);
         }
         let tcx = &*self.sema.tcx;
-        let ty = tcx.subst(e.ty, &own, &args);
+        let ty = tcx.subst(self.resolve(e.ty), &own, &args);
         let all = tcx.list(f.args).to_vec();
         let n = all.len().saturating_sub(own.len());
         let mut full = all[..n].to_vec();
@@ -970,6 +1008,7 @@ impl FnCtxt<'_, '_> {
         if written {
             self.deferred.push(Deferred::Bounds {
                 span: e.span,
+                call: e.span,
                 callee: f.def,
                 args: full,
             });
@@ -979,7 +1018,7 @@ impl FnCtxt<'_, '_> {
     /// The signature of an `fn` or closure type.
     fn fn_sig_of(&self, t: Ty) -> Option<Arc<FnPtrSig>> {
         let tcx = &*self.sema.tcx;
-        match tcx.kind(self.shallow(t)) {
+        match self.kind(t) {
             TyKind::FnPtr(_, sig) | TyKind::Closure(sig) => Some(tcx.fn_sig(sig)),
             _ => None,
         }
@@ -1112,7 +1151,7 @@ fn walk_stmt<'e>(s: &'e hir::Stmt, f: &mut dyn FnMut(Seen<'e>)) {
             for arg in &x.args {
                 match arg {
                     ExpectArg::Expr(e) => walk_expr(e, f),
-                    ExpectArg::Arm(v) => walk_arm_value(v, f),
+                    ExpectArg::Arm(v, _) => walk_arm_value(v, f),
                 }
             }
         }

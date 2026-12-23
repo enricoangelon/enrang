@@ -1,0 +1,56 @@
+//! stdout: file
+// A class may give a default to a parameter that its base's method, or the interface's
+// member, gives none. A call through those gives every argument, and the method takes
+// them all.
+const book = new Library();
+console.log("own", book.find(), book.find(5));
+console.log("generic", through(&book, 1), through(&book, book.find(3)));
+const shelf: &Shelf = &book;
+console.log("interface", shelf.find(1), shelf.find(shelf.find(4)));
+
+const plain: Box<Counter> = new Box(new Counter());
+const step: Box<Counter> = new Box(new Stepper());
+const last: Box<Counter> = new Box(new Final());
+show(&plain);
+show(&step);
+show(&last);
+const own: Box<Stepper> = new Box(new Final());
+console.log("between", own.add(1), own.add(1, 2), own.next(), own.label());
+const direct = new Final();
+console.log("final", direct.add(), direct.add(3), direct.add(3, 4), direct.label());
+
+const f: fn(c: &Stepper, by: i64, to: i64) => i64 = add;
+console.log("function", f(&direct, 5, 6));
+
+private function show(c: &Counter): void {
+  console.log("base", c.add(1, 2), c.next(), c.next(8), c.label("x"));
+}
+
+private interface Shelf {
+  find(id: i64): i64;
+}
+
+private class Library implements Shelf {
+  private from: i64 = 100;
+  public find(id: i64 = 77): i64 { return this.from + id; }
+}
+
+private class Counter {
+  protected at: i64 = 10;
+  public add(by: i64, to: i64): i64 { return by + to; }
+  public next(by: i64 = 1): i64 { return this.at + by; }
+  public label(s: &string): string { return `counter ${s}`; }
+}
+
+private class Stepper extends Counter {
+  public override add(by: i64, to: i64 = 20): i64 { return (by + to) * 100; }
+  public override label(s: &string = "none"): string { return `stepper ${s}`; }
+}
+
+private final class Final extends Stepper {
+  public override add(by: i64 = 7, to: i64 = by): i64 { return by * 1000 + to; }
+}
+
+private function through<T extends Shelf>(s: &T, id: i64): i64 { return s.find(id); }
+
+private function add(c: &Stepper, by: i64, to: i64 = 0): i64 { return c.add(by, to); }

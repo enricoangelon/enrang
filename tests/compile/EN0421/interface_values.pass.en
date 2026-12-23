@@ -1,0 +1,15 @@
+const a = new K { n: 1 };
+const p: &Shape | null = &a;
+console.log(p == null, same(&a, &a));
+
+private function same<T extends Eq>(a: &T, b: &T): bool { return a == b; }
+
+private interface Shape {
+  equals(other: &Self): bool;
+}
+
+private class K {
+  public n: i64;
+
+  public equals(other: &K): bool { return other.n == this.n; }
+}

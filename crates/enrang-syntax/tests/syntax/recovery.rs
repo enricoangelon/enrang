@@ -15,7 +15,7 @@ use enrang_base::{FileOrigin, SourceMap};
 use enrang_diag::{
     Applicability, Code, DiagCtx, Diagnostic, Owner, Phase, RenderOpts, apply_fixes, render_text,
 };
-use enrang_syntax::{NodeIdGen, ParseMode, parse_file};
+use enrang_syntax::{NodeIdGen, ParseMode, erase, parse_file};
 use enrang_testkit::{Case, Harness, extract_cases, line_diff};
 
 use crate::parser::{Parsed, shape};
@@ -86,7 +86,7 @@ pub fn check_output(name: &str, text: &str) -> String {
     let id = map.add(PathBuf::from(name), Arc::from(text), FileOrigin::User);
     let file = map.file(id).clone();
     let mut dcx = DiagCtx::new();
-    parse_file(&file, &mut NodeIdGen::new(), ParseMode::Test, &mut dcx);
+    parse_file(&file, &mut NodeIdGen::new(), ParseMode::Check, &mut dcx);
     let diags = dcx.take();
     render_text(&diags, &map, &RenderOpts::default())
 }
@@ -206,6 +206,12 @@ const FIRES: &[Fires] = &[
         "import { a } from \"./a\"\nprivate class A {\n  public x: i64\n}\n",
         &[(Code::EN0101, "", "missing `;` after this statement")],
     ),
+    (
+        "EN0101/a return with no braces never takes the next line",
+        "s.en",
+        "if (x) return\ny();\nif (x) return 1\nelse return 2;\n",
+        &[(Code::EN0101, "", "missing `;` after this statement")],
+    ),
     // EN0102: SPEC 2's indentation comparison (G02).
     (
         "EN0102/a mismatched `}`",
@@ -301,6 +307,42 @@ const FIRES: &[Fires] = &[
         "s.en",
         "do f(); while (x);\n",
         &[(Code::EN0104, "f();", "`do` needs braces around its body")],
+    ),
+    (
+        "EN0104/a return on the next line",
+        "s.en",
+        "if (x)\n  return;\nif (y) {\n  z();\n} else\n  return 1;\n",
+        &[
+            (Code::EN0104, "return;", "`if` needs braces around its body"),
+            (
+                Code::EN0104,
+                "return 1;",
+                "`else` needs braces around its body",
+            ),
+        ],
+    ),
+    (
+        "EN0104/a loop's return",
+        "s.en",
+        "while (x) return;\nfor (const y of ys) return y;\n",
+        &[
+            (
+                Code::EN0104,
+                "return;",
+                "`while` needs braces around its body",
+            ),
+            (
+                Code::EN0104,
+                "return y;",
+                "`for` needs braces around its body",
+            ),
+        ],
+    ),
+    (
+        "EN0104/a jump",
+        "s.en",
+        "while (a) {\n  if (x) break;\n}\n",
+        &[(Code::EN0104, "break;", "`if` needs braces around its body")],
     ),
     (
         "EN0104/a line indented as if inside",
@@ -654,6 +696,17 @@ const FIRES: &[Fires] = &[
             "top-level statement after a declaration",
         )],
     ),
+    // One report for a file, at the first, a local function among them.
+    (
+        "EN0115/three statements after a class",
+        "s.en",
+        "public class A {}\nfunction f(): void {}\nf();\npublic class B {}\nf();\n",
+        &[(
+            Code::EN0115,
+            "function f(): void {}",
+            "top-level statement after a declaration",
+        )],
+    ),
     // EN0116: a `const` always has a value.
     (
         "EN0116/a local const",
@@ -957,6 +1010,50 @@ const FIRES: &[Fires] = &[
         &[(Code::EN0100, "of", "expected `;`, found `of`")],
     ),
     (
+        "EN0100/one `let` with three variables is one mistake",
+        "s.en",
+        "let i = 0, j: i64 = 1, [k, l] = p;\nvar m = 1, n = 2;\n",
+        &[
+            (Code::EN0100, ",", "expected `;`, found `,`"),
+            (Code::EN0202, "var", "`var` does not exist in Enrang"),
+            (Code::EN0100, ",", "expected `;`, found `,`"),
+        ],
+    ),
+    (
+        "EN0100/two variables in the head of a `for`",
+        "s.en",
+        "for (let i = 0, j = 9; i < j; i++) {}\n",
+        &[(Code::EN0100, ",", "expected `;`, found `,`")],
+    ),
+    (
+        "EN0100/a `,` after a declaration with no variable behind it",
+        "s.en",
+        "let i = 0, 1;\n",
+        &[(Code::EN0100, ",", "expected `;`, found `,`")],
+    ),
+    (
+        "EN0100/a pattern as an arrow's parameter",
+        "s.en",
+        "const f = ([a, b], let { c }: P) => a;\n",
+        &[
+            (Code::EN0100, "[a, b]", "expected an identifier, found `[`"),
+            (Code::EN0100, "{ c }", "expected an identifier, found `{`"),
+        ],
+    ),
+    (
+        "EN0218/a pattern as a parameter of a function expression",
+        "s.en",
+        "const f = function ([a, b]: P) { return a; };\n",
+        &[
+            (
+                Code::EN0218,
+                "function",
+                "`function` expressions do not exist in Enrang",
+            ),
+            (Code::EN0100, "[a, b]", "expected an identifier, found `[`"),
+        ],
+    ),
+    (
         "EN0100/a stray `;` leaves the imports' place open",
         "s.en",
         ";\nimport { a } from \"./a\";\n",
@@ -1062,6 +1159,12 @@ const NEAR_MISSES: &[NearMiss] = &[
         "a ternary broken before `?`",
         "s.en",
         "const x = cond\n  ? a\n  : b;\n",
+    ),
+    (
+        Code::EN0104,
+        "a return on the line of its `if` or `else`",
+        "s.en",
+        "if (x) return; else if (y) return 1; else return z;\nif (\n  a\n) return b;\n",
     ),
     (
         Code::EN0104,
@@ -1737,6 +1840,36 @@ fn register_review(h: &mut Harness) {
                 .expect("the fix-it applies");
             assert_eq!(fixed, "for (const x of xs) {}\n");
             assert!(Parsed::new("r.en", &fixed).diags.is_empty());
+        },
+    );
+    h.case(
+        "recovery/review/`let i = 0, j = 1;` recovers as it is fixed",
+        || {
+            let text = "const f = () => { let i = 0, j = () => { let k = 1; }; g(); };\nconst a = 1, b = 2;\n";
+            let parsed = Parsed::new("r.en", text);
+            let edits: Vec<_> = (parsed.diags.iter())
+                .flat_map(|d| d.helps[0].edits.clone())
+                .collect();
+            let fixed = apply_fixes(text, parsed.file.start, &edits).expect("the fix-its apply");
+            assert_eq!(
+                fixed,
+                "const f = () => { let i = 0; let j = () => { let k = 1; }; g(); };\nconst a = 1; const b = 2;\n"
+            );
+            let right = Parsed::new("r.en", &fixed);
+            assert!(right.diags.is_empty());
+            assert_eq!(erase(&parsed.tree), erase(&right.tree));
+        },
+    );
+    h.case(
+        "recovery/review/a `for` keeps its first variables around it",
+        || {
+            let parsed = Parsed::new("r.en", "for (let i = 0, j = 9; i < j; i++) { f(i); }\n");
+            let right = Parsed::new(
+                "r.en",
+                "{ let i = 0; for (let j = 9; i < j; i++) { f(i); } }\n",
+            );
+            assert!(right.diags.is_empty());
+            assert_eq!(erase(&parsed.tree), erase(&right.tree));
         },
     );
 }

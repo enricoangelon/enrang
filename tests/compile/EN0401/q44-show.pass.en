@@ -1,3 +1,4 @@
+//! stdout: [7, 7, 7, 7]\n[7, 7]
 let sector: u8[4] = [7; 4];
 show(&sector);
 show(sector.slice(0, 2));

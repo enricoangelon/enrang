@@ -1,0 +1,25 @@
+enrang run a.en => 2
+enrang run --vm => 2
+enrang run --vm missing.en => 2
+enrang run --vm --fuel=lots a.en => 2
+enrang run --vm --max-memory=12Q a.en => 2
+enrang run --vm --target=i386-linux a.en => 2
+enrang run --vm --cpu=native a.en => 2
+enrang run --vm --float=x87 a.en => 2
+enrang run --vm --emit=mir a.en => 2
+enrang run --vm --layuot=vm32 a.en => 2
+enrang run --vm --allow-net a.en => 0
+enrang run --vm --allocator=enrang a.en => 0
+enrang run --vm --allow-clock --allow-read=src --deny-env a.en => 0
+enrang run --vm --allow-clock=yes a.en => 2
+enrang run --vm --allow-net --deny-net=example.com a.en => 0
+enrang run --vm --allow-read= a.en => 2
+enrang run --vm --allow-env=HOME, a.en => 2
+enrang run --vm --deny-write=,out a.en => 2
+enrang test --emit=mir => 2
+enrang test --target=i386-linux => 2
+enrang test --cpu=native => 2
+enrang test --float=x87 => 2
+enrang test --matrix => 2
+enrang test --isolate => 2
+enrang test --watch => 2

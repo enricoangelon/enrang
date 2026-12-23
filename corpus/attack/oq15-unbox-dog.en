@@ -1,0 +1,21 @@
+//! stdout: Rex barks
+//! panic: "`unbox` expected an `Animal`, but the box holds a `Dog`" at 6:9
+//! row: OQ15-unbox
+const pet: Box<Animal> = new Box(new Dog("Rex"));
+console.log(pet.speak());
+let a = pet.unbox();
+console.log(a.speak());
+
+public class Animal {
+  public constructor(public name: string) {}
+
+  public speak(): string {
+    return `${this.name} makes a sound`;
+  }
+}
+
+public class Dog extends Animal {
+  public override speak(): string {
+    return `${this.name} barks`;
+  }
+}

@@ -14,11 +14,12 @@
 use enrang_base::Span;
 use enrang_diag::{Code, Diagnostic, Help, did_you_mean};
 use enrang_hir::{
-    self as hir, Callee, ExprKind, FieldIdx, FormKind, FormName, LangItem, RecordKind, Ty, TyKind,
+    self as hir, Callee, ExprKind, FieldIdx, FormKind, FormName, LangItem, OptChain, OptMember,
+    RecordKind, Ty, TyKind,
 };
 use enrang_syntax::ast::{self, Ident};
 
-use crate::typeck::generic::strip_parens;
+use crate::typeck::expr::strip_parens;
 use crate::typeck::{Expect, FnCtxt, Site};
 
 impl FnCtxt<'_, '_> {
@@ -146,10 +147,10 @@ impl FnCtxt<'_, '_> {
         }
     }
 
-    /// The arguments of a form typing rejected, each with no expected type.
+    /// The arguments of a form typing rejected, checked for their own errors.
     fn untyped_form(&mut self, args: &[ast::Expr], span: Span) -> hir::Expr {
         for a in args {
-            let _ = self.check_expr(a, Expect::None);
+            let _ = self.check_expr(a, self.after_error());
         }
         self.error_expr(span)
     }
@@ -227,7 +228,7 @@ impl FnCtxt<'_, '_> {
     /// type's place in its shape.
     fn field_index(&self, ty: Ty, name: enrang_base::Symbol) -> Option<FieldIdx> {
         let tcx = &*self.sema.tcx;
-        match tcx.kind(ty) {
+        match self.kind(ty) {
             TyKind::Adt(adt, _) => tcx
                 .adt(adt)
                 .as_class()
@@ -241,18 +242,31 @@ impl FnCtxt<'_, '_> {
     /// `x.toString()` (S:1182): a `string` from any value whose type has no
     /// `toString` member of its own, nor, as member lookup goes on through `Box`
     /// (S:607), any type a `Box` holds; `None` leaves the call to member lookup.
+    /// `x?.toString()` is `null` when `x` is, as with any method (S:750).
     pub(crate) fn to_string_form(
         &mut self,
         raw: &hir::Expr,
         name: Ident,
+        optional: bool,
         args: &[ast::Expr],
         call: &ast::Expr,
     ) -> Option<hir::Expr> {
-        let tcx = &*self.sema.tcx;
-        let mut t = self.shallow(raw.ty);
-        if let TyKind::Ref(inner) = tcx.kind(t) {
-            t = self.shallow(inner);
+        let mut value = self.narrowed(raw.clone());
+        let mut payload = None;
+        if optional {
+            match self.optional_base(value) {
+                Ok((base, inner)) => (value, payload) = (base, Some(inner)),
+                Err(never_null) => value = *never_null,
+            }
         }
+        let mut t = match payload {
+            Some(payload) => self.optional_object(payload),
+            None => match self.kind(value.ty) {
+                TyKind::Ref(inner) => self.shallow(inner),
+                _ => self.shallow(value.ty),
+            },
+        };
+        let tcx = &*self.sema.tcx;
         loop {
             if tcx
                 .member_in(t, name.name, self.at.module, &self.env)
@@ -260,7 +274,7 @@ impl FnCtxt<'_, '_> {
             {
                 return None;
             }
-            match tcx.kind(t) {
+            match self.kind(t) {
                 TyKind::Boxed(inner) => t = self.shallow(inner),
                 _ => break,
             }
@@ -268,17 +282,30 @@ impl FnCtxt<'_, '_> {
         if !args.is_empty() {
             self.arity_error("toString", 0, 0, args.len(), call.span, None);
             for a in args {
-                let _ = self.check_expr(a, Expect::None);
+                let _ = self.check_expr(a, self.after_error());
             }
         }
-        let value = self.narrowed(raw.clone());
         self.record_ref(&value, RecordKind::CallArg);
         let str_ty = self.sema.tcx.common().str;
+        let form = Callee::Form(FormKind::ToString);
+        if let Some(payload) = payload {
+            self.check_optional_owner(&value, payload, name, true);
+            let ty = self.sema.tcx.mk_nullable(str_ty);
+            let chain = OptChain {
+                base: value,
+                member: OptMember::Call {
+                    callee: form,
+                    args: Vec::new(),
+                },
+                void_result: false,
+            };
+            return Some(self.mk_expr(ty, call.span, ExprKind::OptionalChain(Box::new(chain))));
+        }
         Some(self.mk_expr(
             str_ty,
             call.span,
             ExprKind::Call {
-                callee: Callee::Form(FormKind::ToString),
+                callee: form,
                 receiver: None,
                 args: vec![value],
             },

@@ -1,0 +1,6 @@
+//! stdout: -1\n255
+//! panic: "conversion out of range: -1 as u64" at 6:13
+const x: i8 = -1;
+console.log(x as i64);
+console.log(x.wrap<u8>());
+console.log(x as u64);

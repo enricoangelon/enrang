@@ -1,0 +1,15 @@
+let i = 0, j = 1; //~ EN0100
+i = j;
+j = i;
+const a = 1, [b, c]: [int, int] = [2, 3]; //~ EN0100
+console.log(i, j, a, b, c);
+for (let x = 0, y = 2; x < y; x++) { //~ EN0100
+  console.log(x, y);
+}
+const sum = (n: int): int => {
+  let p = n, q = n; //~ EN0100
+  p += 1;
+  q += 1;
+  return p + q;
+};
+console.log(sum(1));

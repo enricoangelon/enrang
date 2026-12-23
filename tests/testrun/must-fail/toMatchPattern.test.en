@@ -1,0 +1,8 @@
+private enum Shape {
+  Empty,
+  Circle { radius: f64 },
+}
+
+test("toMatchPattern", () => { expect(Shape.Empty).toMatchPattern(Shape.Circle); });
+
+test("not", () => { expect(Shape.Circle { radius: 1.0 }).not.toMatchPattern(Shape.Circle); });

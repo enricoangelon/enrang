@@ -1,0 +1,15 @@
+//! stdout: circle
+//! panic: "`Shape.name` is abstract, and the subclass that implements it is already cleaned up" at 10:37
+{
+  const c = new Circle();
+  console.log(c.name());
+}
+
+private abstract class Shape {
+  public abstract name(): string;
+  public destructor() { console.log(this.name()); }
+}
+
+private class Circle extends Shape {
+  public override name(): string { return "circle"; }
+}

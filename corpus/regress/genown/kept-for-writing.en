@@ -1,0 +1,20 @@
+//! stdout: lit\nsome text!
+// A label writes through what it keeps, so it needs the whole string, and the variable
+// it came through holds a part later.
+let word = "some text";
+let t: [&string, i64] = [&word, 1];
+{
+  let label = new Label(pick("part".slice(0, 2), &t[0]));
+  label.add();
+}
+t[0] = "lit";
+console.log(t[0]);
+console.log(word);
+
+private function pick<T>(a: &T, b: &T): &T { return b; }
+
+private class Label {
+  private text: &string;
+  public constructor(text: &string) { this.text = text; }
+  public add(): void { *this.text += "!"; }
+}

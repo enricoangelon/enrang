@@ -1,0 +1,23 @@
+$ enrang check tests/compile/EN0100/pattern_in_an_arrow.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0100]: expected an identifier, found `[`
+ --> tests/compile/EN0100/pattern_in_an_arrow.fail.en:2:24
+  |
+2 | console.log(pairs.map(([n, d]) => *n + *d)); //~ EN0100
+  |                        ^^^^^^ an arrow's parameter takes no pattern
+  |
+help: name the parameter, and take it apart in the body: `const [n, d] = name;`
+  = explain: run `enrang explain EN0100`
+
+error[EN0100]: expected an identifier, found `{`
+ --> tests/compile/EN0100/pattern_in_an_arrow.fail.en:4:25
+  |
+4 | console.log(points.map(({ x }) => *x)); //~ EN0100
+  |                         ^^^^^ an arrow's parameter takes no pattern
+  |
+help: name the parameter, and take it apart in the body: `const { x } = name;`
+  = explain: run `enrang explain EN0100`
+
+error: aborting due to 2 previous errors

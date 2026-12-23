@@ -36,9 +36,7 @@ use enrang_hir::{
 };
 use enrang_syntax::ast;
 
-use crate::classes::sig::{
-    SigView, article, has_type_default, is_static, same_params, same_ret, view,
-};
+use crate::classes::sig::{SigView, article, is_static, same_params, same_ret, view};
 use crate::cx::Sema;
 use crate::lower::types::{lower_ty, optional};
 
@@ -127,7 +125,7 @@ fn override_at(tcx: &Tcx, member: Span, name: Span) -> Option<BytePos> {
         .char_indices()
         .chain(std::iter::once((prefix.len(), ' ')))
     {
-        let in_word = c.is_alphanumeric() || c == '_';
+        let in_word = c.is_alphanumeric() || matches!(c, '_' | '$');
         match (in_word, word_start) {
             (true, None) => word_start = Some(i),
             (false, Some(start)) => {
@@ -281,11 +279,7 @@ fn field_mismatch(
             false => format!("`{owner}.{name}` is not `readonly`"),
         }
     } else if f.visibility.is_some() && written_vis != old.vis {
-        let vis = match old.vis {
-            Vis::Public => "public",
-            Vis::Private => "private",
-            Vis::Protected => "protected",
-        };
+        let vis = old.vis.word();
         format!("`{owner}.{name}` is `{vis}`")
     } else {
         return;
@@ -461,6 +455,11 @@ fn method(
                         true => format!("`{base}` is `unsafe`"),
                         false => format!("`{base}` is not `unsafe`"),
                     })
+                } else if let Some(p) = mine_sig.needs_more_than(base_sig) {
+                    let p = p.name;
+                    Some(format!(
+                        "`{p}` has no default here, and `{base}` gives it one"
+                    ))
                 } else {
                     None
                 };
@@ -676,16 +675,17 @@ fn abstract_missing(sema: &mut Sema, cx: &ClassAst, class: &ClassDef) {
 }
 
 /// EN0448 (S:582, S:587): no constructor, while a `private` field, or a field of a
-/// class with a base, can start at no default.
+/// class with a base, can start at no default. The library's modules see its private
+/// fields, so its named forms set them.
 fn needs_ctor(sema: &mut Sema, cx: &ClassAst, class: &ClassDef) {
-    if !class.ctors.is_empty() {
+    if !class.ctors.is_empty() || !in_user_code(&sema.tcx, cx.def) {
         return;
     }
     let tcx = &*sema.tcx;
     let class_name = cx.decl.name.name;
     let subclass = class.base.is_some();
     for (_, f) in class.own_fields() {
-        if f.has_default || has_type_default(tcx, f.ty) {
+        if f.has_default || tcx.has_type_default(f.ty) {
             continue;
         }
         let label = match (f.vis, subclass) {

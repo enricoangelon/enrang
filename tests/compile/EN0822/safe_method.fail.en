@@ -1,0 +1,7 @@
+// The interface's two methods are `unsafe`: a safe `alloc` is another method.
+private final class Bump {
+  public next: usize;
+  public alloc(size: usize, align: usize): *u8 { return ptr.null<u8>(); }
+  public unsafe dealloc(p: *u8, size: usize, align: usize): void {}
+}
+@globalAllocator private unsafe let heap: Bump; //~ EN0822

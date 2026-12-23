@@ -1,0 +1,8 @@
+//! stdout: 0 97\n1 233\n3 8364\n6 128512
+const s = "aé€😀";
+let at: isize = 0;
+while (at < s.length()) {
+  const point = s.codePointAt(at);
+  console.log(at, point);
+  at += point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
+}

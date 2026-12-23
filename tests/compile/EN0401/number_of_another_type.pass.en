@@ -1,0 +1,12 @@
+//! stdout: 70001\n70000 1 1.5 [5]
+const few: u8 = 5;
+const count: u32 = 70000;
+const half: f64 = 1.5;
+const a: i32 = count as i32;
+const b: i64 = half as i64;
+const c: f32 = half as f32;
+show((count + 1) as i32);
+const xs: i32[] = [few as i32];
+console.log(a, b, c, xs);
+
+private function show(n: i32): void { console.log(n); }

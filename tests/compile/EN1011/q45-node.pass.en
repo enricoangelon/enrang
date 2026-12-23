@@ -1,3 +1,4 @@
+//! stdout: []\n[40, 50]\n[20, 30, 40]\n[30, 40, 50]\nllo\n[10, 20, 30, 40, 50]
 let v: i64[] = [10, 20, 30, 40, 50];
 console.log(v.slice(3, 1));
 console.log(v.slice(-2));

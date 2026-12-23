@@ -215,10 +215,22 @@ pub fn lower_match(
     let conds = arms
         .iter()
         .any(|a| a.values.iter().any(|v| matches!(v, ArmValue::Cond(_))));
-    let mut s = match conds {
+    let s = match conds {
         true => None,
         false => Some(Subject::of(b, subject)),
     };
+    lower_arms(b, s, subject.span, arms, dest, span);
+}
+
+/// Goes through `arms` for the subject at a place, or for conditions.
+pub(crate) fn lower_arms(
+    b: &mut Builder,
+    mut s: Option<Subject>,
+    subject: Span,
+    arms: &[hir::Arm],
+    dest: Place,
+    span: Span,
+) {
     let lv = s.as_ref().map(|s| s.place).map(|p| levels(b, p));
     let join = b.new_block();
     let mut i = 0;
@@ -258,7 +270,7 @@ pub fn lower_match(
             // `null` (S:1146).
             let after_null =
                 (arms[..k].iter()).any(|a| a.guard.is_none() && a.values.contains(&ArmValue::Null));
-            fact_tests(b, subject.span, &arms[k], body, after_null);
+            fact_tests(b, subject, &arms[k], body, after_null);
             lower_arm(b, &arms[k], dest, next, join);
         }
         b.switch_to(next);
@@ -412,7 +424,11 @@ fn str_equals(b: &Builder, t: Ty) -> Option<(hir::DefId, hir::TyList)> {
 }
 
 pub(crate) fn borrow(place: Place, origin: BorrowOrigin) -> Rvalue {
-    Rvalue::Ref { place, origin }
+    Rvalue::Ref {
+        place,
+        origin,
+        excl: false,
+    }
 }
 
 /// A condition in its own temporary scope (D2), as a `bool` operand.
@@ -563,7 +579,7 @@ pub fn lower_opt_chain(b: &mut Builder, c: &hir::OptChain, dest: Place, span: Sp
             let payload = field0(b, last, VariantIdx::PRESENT);
             b.payloads.insert(c.base.id, payload);
             let pay_ty = b.place_ty(payload);
-            let recv = receiver(b, &c.base, pay_ty, obj, callee, span);
+            let recv = receiver(b, &c.base, pay_ty, callee, span);
             // The chain is the call's own type when that is nullable (or `void`).
             let ret = callee_ret(b, callee).unwrap_or(inner);
             let own = c.void_result || matches!(tcx.kind(ret), TyKind::Nullable(_));
@@ -599,60 +615,63 @@ pub fn lower_opt_chain(b: &mut Builder, c: &hir::OptChain, dest: Place, span: Sp
 }
 
 /// The receiver `call_receiver` would make for an optional call (G37): the
-/// narrowed payload of the last level, of type `pay_ty`, auto-borrowed when owned (a reference is the receiver
-/// itself), then upcast when the method is declared in a base of its class. The
-/// payload is the place `Builder::payloads` holds for the base, read once.
+/// narrowed payload of the last level, of type `pay_ty`, reached through every `Box`
+/// down to the type the method belongs to and auto-borrowed (a reference is the
+/// receiver itself), then upcast when the method is declared in a base of its class.
+/// The payload is the place `Builder::payloads` holds for the base, read once.
 fn receiver(
     b: &mut Builder,
     base: &hir::Expr,
     pay_ty: Ty,
-    obj: Place,
     callee: &hir::Callee,
     span: Span,
 ) -> Option<hir::Expr> {
     let tcx = b.cx.tcx;
-    let def = match callee {
-        hir::Callee::Fn(f) => f.def,
-        hir::Callee::BoundMember { found, .. } => *found,
+    let (owner, moves) = match callee {
+        hir::Callee::Fn(hir::FnRef { def, .. }) | hir::Callee::BoundMember { found: def, .. } => {
+            let recv = tcx.sig_opt(*def)?.receiver?;
+            if recv == hir::Receiver::Static {
+                return None;
+            }
+            let owner = tcx.def(*def).parent.and_then(|p| tcx.adt_of(p));
+            (owner, recv == hir::Receiver::Move)
+        }
+        hir::Callee::Form(_) => (None, false),
         _ => return None,
     };
-    let recv = tcx.sig_opt(def)?.receiver?;
     if !matches!(tcx.kind(base.ty), TyKind::Nullable(_)) {
         return None;
     }
-    let id = base.id;
-    let nn = hir::Expr::new(id, pay_ty, span, ExprKind::NonNull(Box::new(base.clone())));
-    let owner = tcx.def(def).parent.and_then(|p| tcx.adt_of(p));
     // A method of `Box` itself (`clone`) takes the box, not what it holds.
     let on_box = owner.is_some_and(|o| tcx.is_lang_adt(o, hir::LangItem::Boxed));
-    let mut e = match (recv, tcx.kind(pay_ty)) {
-        (hir::Receiver::Static, _) => return None,
-        (hir::Receiver::Move, _) => return Some(nn),
-        (_, TyKind::Ref(_)) => {
-            let mut nn = nn;
-            nn.adjust.push(hir::Adjust::Reborrow);
-            nn
-        }
-        (_, TyKind::Boxed(_)) if on_box => {
-            let mut nn = nn;
-            nn.adjust.push(hir::Adjust::AutoBorrow);
-            return Some(nn);
-        }
-        (_, TyKind::Boxed(t)) => {
-            let mut e = hir::Expr::new(id, t, span, ExprKind::Deref(Box::new(nn)));
-            e.adjust.push(hir::Adjust::AutoBorrow);
-            e
-        }
-        _ => {
-            let mut nn = nn;
-            nn.adjust.push(hir::Adjust::AutoBorrow);
-            nn
-        }
-    };
-    let mut at = b.place_ty(obj);
-    while let TyKind::Ref(t) | TyKind::Boxed(t) = tcx.kind(at) {
+    let deref =
+        |e: hir::Expr, to| hir::Expr::new(base.id, to, base.span, ExprKind::Deref(Box::new(e)));
+    let mut e = hir::Expr::new(
+        base.id,
+        pay_ty,
+        span,
+        ExprKind::NonNull(Box::new(base.clone())),
+    );
+    let mut at = pay_ty;
+    let mut adjust = hir::Adjust::AutoBorrow;
+    if let TyKind::Ref(t) = tcx.kind(at) {
         at = t;
+        adjust = hir::Adjust::Reborrow;
     }
+    if !on_box {
+        while let TyKind::Boxed(t) = tcx.kind(at) {
+            if adjust == hir::Adjust::Reborrow {
+                e = deref(e, at);
+                adjust = hir::Adjust::AutoBorrow;
+            }
+            e = deref(e, t);
+            at = t;
+        }
+    }
+    if moves {
+        return Some(e);
+    }
+    e.adjust.push(adjust);
     match (owner, tcx.kind(at)) {
         (Some(owner), TyKind::Adt(adt, _)) if owner != adt && tcx.adt(owner).is_class() => {
             e.adjust.push(hir::Adjust::Upcast);
@@ -692,18 +711,23 @@ fn callee_ret(b: &Builder, callee: &hir::Callee) -> Option<Ty> {
 ///
 /// On a reference to a nullable, `r!` is a reference to the payload (S:752):
 /// `&(*r as Present).0`, a reborrow in a temporary, which is the place.
-pub fn lower_non_null(b: &mut Builder, e: &hir::Expr) -> Place {
+pub fn lower_non_null(b: &mut Builder, e: &hir::Expr, span: Span) -> Place {
     if let Some(p) = b.payloads.remove(&e.id) {
         return p;
     }
     let s = Subject::of(b, e);
     let tcx = b.cx.tcx;
     let ty = b.place_ty(s.place);
+    let of = |b: &mut Builder, p| {
+        let case = proj(b, p, Proj::Variant(VariantIdx::PRESENT));
+        b.asserted.insert(case, span);
+        field0(b, p, VariantIdx::PRESENT)
+    };
     let TyKind::Ref(inner) = tcx.kind(ty) else {
-        return field0(b, s.place, VariantIdx::PRESENT);
+        return of(b, s.place);
     };
     let target = proj(b, s.place, Proj::Deref);
-    let payload = field0(b, target, VariantIdx::PRESENT);
+    let payload = of(b, target);
     let pay_ty = match tcx.kind(inner) {
         TyKind::Nullable(t) => t,
         _ => inner,
@@ -712,6 +736,7 @@ pub fn lower_non_null(b: &mut Builder, e: &hir::Expr) -> Place {
     let rv = Rvalue::Ref {
         place: payload,
         origin: enrang_mir::BorrowOrigin::Reborrow,
+        excl: false,
     };
     to_temp(b, rv, tcx.mk_ref(pay_ty), e.span)
 }
@@ -727,7 +752,7 @@ impl Builder<'_> {
         let enrang_mir::BodyOwner::Arrow(_, k) = self.body.owner else {
             return None;
         };
-        let i = self.hir.arrows[k]
+        let i = self.hir.arrows[hir::ArrowId(k.0 - self.arrows_from)]
             .captures
             .iter()
             .position(|c| c.local == l)?;

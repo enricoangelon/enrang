@@ -18,8 +18,6 @@ use enrang_diag::{Code, FixtureKind, Milestone, RenderOpts, explain};
 use enrang_driver::{
     CheckError, CheckOptions, Checked, Phase3Output, Session, Typed, check_with, run_phase3,
 };
-use enrang_hir::Tcx;
-use enrang_sema::{LibSource, LoadError, ProgramInput};
 use enrang_syntax::ParseMode;
 use enrang_target::{TargetOpts, TargetSpec, host_target, resolve};
 use enrang_testkit::{
@@ -193,14 +191,14 @@ pub fn check_input(input: &Input) -> (Session, Result<Checked, CheckError>) {
     let options = CheckOptions {
         library_entry: input.library,
         project: None,
+        ..CheckOptions::default()
     };
     let checked = check_with(&mut session, &root, &entry, input.target(), &options);
     (session, checked)
 }
 
 /// Phases 1 and 2 of an input, as `check` runs them, in `mode`: the typed program,
-/// or `None` when they reject it. `enrang_driver::check_types` takes no library
-/// flag and no parse mode, so the suites that need them load the program here.
+/// or `None` when they reject it.
 pub fn front(input: &Input, mode: ParseMode) -> (Session, Option<Typed>) {
     let (_dir, root, entry) = input.place();
     front_at(&root, &entry, input.target(), input.library, mode)
@@ -217,37 +215,26 @@ pub fn front_at(
     mode: ParseMode,
 ) -> (Session, Option<Typed>) {
     let mut session = Session::new();
-    session.target = Some(Arc::clone(&target));
-    let program = ProgramInput {
-        entry: entry.to_path_buf(),
-        mode,
-        overrides: Default::default(),
-        dir: root.to_path_buf(),
-        lib: LibSource::Embedded,
+    let options = CheckOptions {
         library_entry: library,
+        mode,
+        ..CheckOptions::default()
     };
-    let map = Arc::get_mut(&mut session.map).expect("a fresh session's map");
-    let loaded = match enrang_sema::load(&program, &target, map, &mut session.ids, &mut session.dcx)
-    {
-        Ok(loaded) => loaded,
-        Err(LoadError::Unreadable { path, error }) => {
+    match enrang_driver::check_types_with(&mut session, root, entry, target, &options) {
+        Ok(typed) => (session, Some(typed)),
+        Err(CheckError::Unreadable { path, error }) => {
             panic!("cannot read {}: {error}", path.display())
         }
-        Err(LoadError::Aborted(_)) => return (session, None),
-    };
-    let mut tcx = Tcx::new(target, Arc::clone(&session.map));
-    match enrang_sema::analyze(&loaded, &mut tcx, &mut session.dcx) {
-        Ok(program) => (session, Some(Typed { program, tcx })),
         Err(_) => (session, None),
     }
 }
 
-/// Phases 1 to 3 of an input in [`ParseMode::Test`], as `check` runs them: the
+/// Phases 1 to 3 of an input in [`ParseMode::Check`], as `check` runs them: the
 /// typed program and what phase 3 made of it, with phase 3's diagnostics left in
 /// the session; `None` when phases 1 and 2 reject it, and the internal error's
 /// message when MIR it built fails the verifier.
 pub fn through_phase3(input: &Input) -> Result<Option<(Session, Typed, Phase3Output)>, String> {
-    let (mut session, typed) = front(input, ParseMode::Test);
+    let (mut session, typed) = front(input, ParseMode::Check);
     let Some(typed) = typed else {
         return Ok(None);
     };
@@ -280,6 +267,9 @@ fn no_panic(input: &Input) -> Result<bool, String> {
         }
         Err(CheckError::Internal(internal)) => {
             Err(format!("{}: internal error: {}", input.name, internal.0))
+        }
+        Err(CheckError::Later(_, what)) => {
+            Err(format!("{}: not supported yet: {what}", input.name))
         }
         Err(CheckError::Unreadable { path, error }) => Err(format!(
             "{}: cannot read {}: {error}",

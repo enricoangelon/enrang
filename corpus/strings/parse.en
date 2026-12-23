@@ -1,0 +1,7 @@
+//! stdout: file
+console.log("42".parseInt(), "-7".parseInt(), "+5".parseInt(), "007".parseInt());
+console.log("".parseInt(), "-".parseInt(), "4 2".parseInt(), "0x1F".parseInt(), "1.5".parseInt());
+console.log("9223372036854775807".parseInt(), "9223372036854775808".parseInt());
+console.log("-9223372036854775808".parseInt(), "-9223372036854775809".parseInt());
+console.log("1.5".parseFloat(), "-2e3".parseFloat(), "0.1".parseFloat(), "42".parseFloat());
+console.log("abc".parseFloat(), "".parseFloat(), "1.7976931348623157e308".parseFloat());

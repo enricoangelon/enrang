@@ -30,26 +30,36 @@ impl Builder<'_> {
             } => {
                 let x = self.place_of(target);
                 let ty = self.place_ty(x);
-                let id = v.id;
+                let (id, at) = (v.id, v.span);
                 let (v, _) = self.adjusted(v, Some(ty));
+                // EN0621 names both assignments of a chain by the outer one's span.
+                let at = match v {
+                    Val::Assigned(_) => span,
+                    _ => at,
+                };
                 let keep = value && self.is_copy(ty);
                 let drops = self.cx.tcx.needs_drop(ty);
                 let (store, kept) = match (keep || drops || self.needs_guard(x), v) {
                     (true, v) => {
-                        let op = self.use_val(v, ty, span);
-                        let op = self.materialize(op, ty, span);
+                        let op = self.use_val(v, ty, at);
+                        let op = self.materialize(op, ty, at);
                         match keep {
                             true => (Rvalue::Use(copy_of(&op)), Some(op)),
                             false => (Rvalue::Use(op), None),
                         }
                     }
-                    (false, Val::Rv(rv)) => (rv, None),
-                    (false, v) => (Rvalue::Use(self.use_val(v, ty, span)), None),
+                    // A value that can panic does so at its own place, not the store's.
+                    (false, Val::Rv(rv)) if !rv.can_panic() => (rv, None),
+                    (false, v) => (Rvalue::Use(self.use_val(v, ty, at)), None),
                 };
+                self.guard(x, span);
+                self.assign_check(x, span);
                 if drops {
-                    self.drop_old(x, span);
+                    self.push(StatementKind::Drop(x, DropOrigin::Assign), span);
+                    // Not the class check, which would read the dropped object.
+                    self.guard(x, span);
                 }
-                self.write(x, store, span);
+                self.assign(x, store, span);
                 if x.is_local() {
                     self.note(id, x.local);
                 }
@@ -122,12 +132,14 @@ impl Builder<'_> {
         let int = matches!(self.cx.tcx.kind(ty), TyKind::Int(_));
         let rv = crate::expr::arith(op, int, old, rhs);
         if !value {
-            self.write(x, rv, span);
+            self.guard(x, span);
+            self.assign(x, rv, span);
             return None;
         }
         let n = self.new_temp(ty, span);
         self.assign(n.into(), rv, span);
-        self.write(x, Rvalue::Use(Operand::Copy(n.into())), span);
+        self.guard(x, span);
+        self.assign(x, Rvalue::Use(Operand::Copy(n.into())), span);
         Some(Val::Op(Operand::Move(n.into())))
     }
 
@@ -140,6 +152,7 @@ impl Builder<'_> {
         let rv = Rvalue::Ref {
             place: x,
             origin: BorrowOrigin::CompoundTarget,
+            excl: false,
         };
         self.assign(p.into(), rv, span);
         let r = self.shared_arg(v);
@@ -152,22 +165,8 @@ impl Builder<'_> {
         );
     }
 
-    /// `drop(x) [assign]`, after `x`'s run and class check (D3).
-    pub(crate) fn drop_old(&mut self, x: Place, span: Span) {
-        self.guard(x, span);
-        self.assign_check(x, span);
-        self.push(StatementKind::Drop(x, DropOrigin::Assign), span);
-    }
-
-    /// The store `x = rv`, after `x`'s run and class check.
-    pub(crate) fn write(&mut self, x: Place, rv: Rvalue, span: Span) {
-        self.guard(x, span);
-        self.assign_check(x, span);
-        self.assign(x, rv, span);
-    }
-
     /// `check_class(x, assign, via)` for a whole object written through a
-    /// reference or box (A:943).
+    /// reference or box, before its old value's drop (A:943).
     fn assign_check(&mut self, x: Place, span: Span) {
         if let Some(via) = self.through(x) {
             let st = StatementKind::CheckClass {

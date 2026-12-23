@@ -1,0 +1,292 @@
+=== string part and whole through one generic
+const s = "hello world".toString();
+show(&s);
+show(s.slice(0, 5));
+show("lit");
+show(&"tmp".repeat(2));
+
+private function show<T>(x: &T): void {
+  console.log(`${x}`, x);
+  inner(x);
+}
+private function inner<T>(x: &T): void { console.log([1].map(n => `${n}${x}`)); }
+--- exit 0
+hello world hello world
+['1hello world']
+hello hello
+['1hello']
+lit lit
+['1lit']
+tmptmp tmptmp
+['1tmptmp']
+
+=== parts through closures and fn values
+const s = "hello world".toString();
+const f = (x: &string) => x.length();
+const g: fn(x: &string) => isize = len;
+for (const t of 0..3) {
+  const p = t == 0 ? &s : t == 1 ? s.slice(1, 3) : "abcd";
+  console.log(f(p), g(p), apply(p, len), apply(p, x => x.length() * 2));
+}
+
+private function len(x: &string): isize { return x.length(); }
+private function apply(x: &string, h: (x: &string) => isize): isize { return h(x); }
+--- exit 0
+11 11 11 22
+2 2 2 4
+4 4 4 8
+
+=== parts through method tables and overrides
+const s = "hello world".toString();
+const all: Box<A>[] = [new Box(new A("a")), new Box(new B("b"))];
+for (const x of &all) { console.log(x.pick(&s), x.pick(s.slice(0, 5)), x.tail(s.slice(0, 5))); }
+
+private class A {
+  public constructor(public n: string) {}
+  public pick(t: &string): readonly &string { return t; }
+  public tail(t: &string): readonly &string { return t.slice(1); }
+}
+private class B extends A {
+  public constructor(n: string) { super(n); }
+  public override pick(t: &string): readonly &string {
+    return t.length() > 5 ? &this.n : t.slice(2);
+  }
+  public override tail(t: &string): readonly &string { return &this.n; }
+}
+--- exit 0
+hello world hello ello
+b llo b
+
+=== parts through an interface
+const s = "hello world".toString();
+const all: Box<P>[] = [new Box(new A("a")), new Box(new B("b"))];
+for (const x of &all) {
+  const r = x.pick(s.slice(0, 5));
+  console.log(r, x.maybe(s.slice(3, 6)), x.maybe(""));
+}
+
+private interface P {
+  pick(t: &string): readonly &string;
+  maybe(t: &string): readonly &string | null;
+}
+private class A implements P {
+  public constructor(public n: string) {}
+  public pick(t: &string): readonly &string { return &this.n; }
+  public maybe(t: &string): readonly &string | null { return t.isEmpty() ? null : &this.n; }
+}
+private class B implements P {
+  public constructor(public n: string) {}
+  public pick(t: &string): readonly &string { return this.n.slice(0, 1); }
+  public maybe(t: &string): readonly &string | null { return t.isEmpty() ? null : this.n.slice(1); }
+}
+--- exit 0
+a a null
+b  null
+
+=== nullable and tuple forms joined
+const s = "hello world".toString();
+for (const k of 0..4) {
+  const t = split(&s, k);
+  console.log(t[0], t[1], t[1] == null ? "none" : t[1]);
+}
+
+private function split(s: &string, k: int): readonly [&string, &string | null] {
+  if (k == 0) { return [s, null]; }
+  if (k == 1) { return [s.slice(0, 2), s]; }
+  if (k == 2) { return ["lit", s.slice(2, 4)]; }
+  const [a, b] = s.splitAt(5);
+  return [b, a];
+}
+--- exit 0
+hello world null none
+he hello world hello world
+lit ll ll
+ world hello hello
+
+=== a fields form changes over the value's life
+let s = "hello world".toString();
+let c = new C("");
+c.set(&s);
+console.log(c.get());
+c.set(s.slice(0, 5));
+console.log(c.get());
+c.set("lit");
+console.log(c.get());
+{
+  const d = c.get();
+  console.log(d.length());
+}
+
+private class C {
+  private r: readonly &string;
+  public constructor(r: &string) { this.r = r; }
+  public set(r: &string): void { this.r = r; }
+  public get(): readonly &string { return this.r; }
+}
+--- exit 0
+hello world
+hello
+lit
+3
+
+=== comparison and hashing of parts
+const s = "abcabc".toString();
+console.log(
+  s.slice(0, 3) == s.slice(3, 6),
+  s.slice(0, 3) == "abc",
+  "abc" == s.slice(3),
+  s.slice(0, 3).compare(s.slice(1, 4)),
+  &s == s.slice(0),
+);
+console.log(["abc", "x"].includes(s.slice(0, 3)));
+--- exit 0
+true true true -1 true
+true
+
+=== parts captured and called later
+const s = "hello world".toString();
+const p = s.slice(0, 5);
+const f = () => p.length();
+const q = p.slice(1, 3);
+const g = (k: isize) => q.slice(k).toString();
+console.log(f(), g(1), p, q);
+--- exit 0
+5 l hello el
+
+=== generic class method over parts by bound
+const s = "hello world".toString();
+console.log(best(["bb", "a", "ccc"].slice(0, 3), "bb"), eq(s.slice(0, 3), "hel"), eq(&3, &4));
+
+private function eq<T extends Eq>(a: &T, b: &T): bool { return a == b; }
+private function best(xs: &Slice<string>, want: &string): isize {
+  return xs.findIndex(x => x == want);
+}
+--- exit 0
+0 true false
+
+=== forms through recursion
+const s = "hello world".toString();
+console.log(strip(&s), strip(s.slice(2)), strip(""));
+
+private function strip(s: &string): readonly &string {
+  return s.isEmpty() || s.length() < 4 ? s : strip(s.slice(1));
+}
+--- exit 0
+rld rld 
+
+=== forms through mutual recursion with nullable
+const s = "a,b,,c".toString();
+let at: &string | null = &s;
+while (at != null) {
+  const [head, rest] = cut(at);
+  console.log(head);
+  at = rest;
+}
+
+private function cut(s: &string): readonly [&string, &string | null] {
+  const i = s.indexOf(",");
+  if (i < 0) { return [s, null]; }
+  return [s.slice(0, i), s.slice(i + 1)];
+}
+--- exit 0
+a
+b
+
+c
+
+=== forms joined in a loop variable
+const s = "hello world".toString();
+let cur: &string = &s;
+for (const i of 0..4) {
+  cur = i % 2 == 0 ? cur.slice(1) : cur;
+  console.log(cur, cur.length());
+}
+console.log(measure(cur));
+
+private function measure(s: &string): isize { return s.length(); }
+--- exit 0
+ello world 10
+ello world 10
+llo world 9
+llo world 9
+9
+
+=== default arguments and optional string refs
+const s = "hello".toString();
+greet();
+greet(&s);
+greet(s.slice(1, 2));
+greet(null);
+
+private function greet(who?: &string, mark: &string = "!"): void {
+  console.log(who ?? "nobody", mark);
+}
+--- exit 0
+nobody !
+hello !
+e !
+nobody !
+
+=== interface with a string argument over an fn field
+const h = new H(up);
+console.log(h.run("abc"), h.run("abcdef".slice(0, 3)));
+
+private class H {
+  public constructor(private f: fn(s: &string) => string) {}
+  public run(s: &string): string { return (this.f)(s); }
+}
+private function up(s: &string): string { return s.toUpperCase(); }
+--- exit 0
+ABC ABC
+
+=== a part as error text
+const s = "hello".toString();
+console.log(fail(s.slice(0, 2)));
+console.log(fail(&s));
+
+private function fail(s: &string): Result<int> { return Err(s); }
+--- exit 0
+Err { error: 'he' }
+Err { error: 'hello' }
+
+=== template and join over mixed forms
+const s = "hello".toString();
+const parts = s.split("l");
+console.log(parts, parts.join(s.slice(0, 1)), `${s.slice(1, 3)}|${&s}|${parts[0]}`);
+--- exit 0
+['he', '', 'o'] hehho el|hello|he
+
+=== a returned part of a field of an array element
+let ps = [new P("ada lovelace"), new P("bob")];
+const f = ps[0].first();
+console.log(f, ps[1].first());
+ps.push(new P("eve"));
+console.log(ps.length());
+
+private class P {
+  public constructor(public name: string) {}
+  public first(): readonly &string {
+    const i = this.name.indexOf(" ");
+    return i < 0 ? &this.name : this.name.slice(0, i);
+  }
+}
+--- exit 0
+ada bob
+3
+
+=== borrowing class holding a part in a nullable field, printed
+const s = "hello world".toString();
+const t = new Tok(s.slice(0, 5), null);
+const u = new Tok(&s, s.slice(6));
+console.log(t, u);
+
+private class Tok {
+  private a: readonly &string;
+  private b: readonly &string | null;
+  public constructor(a: &string, b: &string | null) {
+    this.a = a;
+    this.b = b;
+  }
+}
+--- exit 0
+Tok { a: 'hello', b: null } Tok { a: 'hello world', b: 'world' }

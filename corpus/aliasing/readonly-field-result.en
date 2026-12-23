@@ -1,0 +1,14 @@
+//! stdout: 4 abc
+const text = "abc";
+let v = new View(&text);
+const t = v.peek();
+v.seen += 1;
+v.seen += t.length() as i64;
+console.log(v.seen, t);
+
+private final class View {
+  private readonly text: readonly &string;
+  public seen: i64 = 0;
+  public constructor(text: &string) { this.text = text; }
+  public peek(): &string { return this.text; }
+}

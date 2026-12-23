@@ -1,0 +1,3 @@
+describe("suite", () => { //~ EN1112
+  const x = 1; //~ EN1102
+});

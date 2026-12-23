@@ -1,0 +1,15 @@
+//! vm: fault uninitialised read
+// A block of nothing but its terminator, with no block after it.
+fn main() -> int {
+  let _1: bool temp;
+  bb0: {
+    _0 = const 0: int;
+    goto bb2;
+  }
+  bb1: {
+    return;
+  }
+  bb2: {
+    switch copy _1 [0: bb1, otherwise: bb1]; //~
+  }
+}

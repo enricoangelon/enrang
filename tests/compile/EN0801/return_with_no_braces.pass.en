@@ -1,0 +1,8 @@
+public function read(ready: bool): int {
+  const n = 5;
+  const p = &n as *int;
+  if (ready) {
+    unsafe { return *p; }
+  }
+  return 0;
+}

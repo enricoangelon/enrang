@@ -220,7 +220,7 @@ error: aborting due to 1 previous error
         let program = r.program.as_ref().expect("checked");
         let ids: Vec<&str> = program.tests.iter().map(|t| t.id.as_str()).collect();
         assert_eq!(ids, ["greet > says hi", "greet > bad", "alone"]);
-        assert!(matches!(program.tests[1].kind, TestItemKind::Compile(_)));
+        assert!(matches!(program.tests[1].kind, TestItemKind::Compile { .. }));
         assert!(program.bodies.contains_key(&program.tests[0].def));
         assert!(r.tcx.def(program.tests[0].def).test_part);
     });

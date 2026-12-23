@@ -55,6 +55,15 @@ impl FnSig {
     pub fn required_params(&self) -> usize {
         self.params.iter().filter(|p| !p.has_default).count()
     }
+
+    /// The first parameter that a call of `base` may leave out and one of this
+    /// member, which stands for it, may not.
+    pub fn needs_more_than(&self, base: &FnSig) -> Option<&ParamSig> {
+        let mut pairs = self.params.iter().zip(&base.params);
+        pairs
+            .find(|(p, b)| b.has_default && !p.has_default)
+            .map(|(p, _)| p)
+    }
 }
 
 /// One parameter of a signature; it carries its mark (A:281). ARCHITECTURE names it

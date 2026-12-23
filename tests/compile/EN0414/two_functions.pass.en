@@ -1,0 +1,5 @@
+ping(1);
+
+private function ping<T>(x: T): void { pong([x]); }
+private function pong<T>(x: T): void { drop(new Box<T>(x)); }
+private function drop<T>(_x: T): void {}

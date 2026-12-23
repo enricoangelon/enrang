@@ -4,8 +4,7 @@
 //! `build.rs` walks `lib/` and generates [`all_modules`], so the binary needs no
 //! file at run time. A module's key is its path under `lib/` without `.en`
 //! (`core/mem`, `os/linux_x64/fs`). `os` is selected by the target's OS layer
-//! ([`os_root`]). `ENRANG_LIB_DIR` (ARCHITECTURE 10) is left to M4, when library
-//! bodies are developed (plan choice).
+//! ([`os_root`]). A change to `lib/` rebuilds this crate.
 //!
 //! This crate depends on nothing (ARCHITECTURE 1's graph), so it cannot name
 //! `enrang_target::OsLayer`: [`os_root`] takes the layer's name as `enrang-target`

@@ -1,0 +1,12 @@
+//! vm: fault bad free
+fn main() -> int {
+  let _1: u8 temp;
+  let _2: *u8 temp;
+  bb0: {
+    _1 = const 1: u8;
+    _2 = addr_of _1;
+    host_call "vm.dealloc"(copy _2, const 1: usize, const 1: usize);
+    _0 = const 0: int;
+    return;
+  }
+}

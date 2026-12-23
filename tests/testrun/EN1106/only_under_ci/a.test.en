@@ -1,0 +1,3 @@
+test.only("this one", () => { expect(1).toBe(1); });
+
+test("not this one", () => { expect(1).toBe(2); });

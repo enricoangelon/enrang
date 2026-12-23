@@ -1,0 +1,7 @@
+//! stdout: 7 7\n7 7 7 7
+const x: i64 = 7;
+const a = &x;
+const b = &x;
+console.log(a, b);
+const copy = x;
+console.log(b, a, copy, x);

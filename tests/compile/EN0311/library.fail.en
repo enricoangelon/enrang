@@ -1,0 +1,12 @@
+import { StringBuilder } from "alloc/string"; //~ EN0311 "`StringBuilder` is private to `string.en`"
+import { PanicBuf } from "core/panic"; //~ EN0311 "`PanicBuf` is private to `panic.en`"
+import { Console } from "core/fmt"; //~ EN0311 "`Console` is private to `fmt.en`"
+
+const f = stale();
+f.write("abc");
+mem.__rt_start(); //~ EN0311 "`__rt_start` is private to `mem.en`"
+
+private function stale(): Formatter {
+  let b = StringBuilder.begin();
+  return b.formatter();
+}

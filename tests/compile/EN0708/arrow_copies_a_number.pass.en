@@ -1,0 +1,15 @@
+// `add` writes `total` alone: copying a number out of `first` hands on no reference.
+public function run(): void {
+  let ys: int[] = [13, 4];
+  let total = 0;
+  const first = &ys[0];
+  const add = () => { total = *first; };
+  console.log(ys);
+  add();
+  for (const y of &ys) {
+    const keep = () => { total = *y; };
+    console.log(ys.length());
+    keep();
+  }
+  console.log(total);
+}

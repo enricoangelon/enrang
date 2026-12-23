@@ -1,3 +1,4 @@
+//! stdout: describe(Animal): Rex\ntotal(Slice)\nview: [7, 7]\nany: [7, 7, 7, 7]\nview: [7, 7]\nany: [7, 7, 7, 7] 4\nint 5
 run();
 
 public function run(): void {

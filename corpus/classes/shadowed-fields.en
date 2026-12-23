@@ -1,0 +1,44 @@
+//! stdout: 1 2 5 6\n1 qr true\n1 1 2\nPup { x: 5, x: 6 } Open { x: 1, x: 2 }
+let b = new Pup();
+const before = `${b.outer()} ${b.inner()}`;
+b.setOuter(5);
+b.setInner(6);
+console.log(before, b.outer(), b.inner());
+const three = new Three();
+console.log(three.one(), three.two(), three.three());
+const open = new Open();
+console.log(open.outer(), Dog.peek(&open), open.x);
+console.log(b, open);
+
+private class Dog {
+  private x: i64 = 1;
+  public outer(): i64 { return this.x; }
+  public setOuter(n: i64): void { this.x = n; }
+  public static peek(d: &Dog): i64 { return d.x; }
+}
+private class Pup extends Dog {
+  private x: i64 = 2;
+  public inner(): i64 { return this.x; }
+  public setInner(n: i64): void { this.x = n; }
+}
+private class Open extends Dog {
+  public x: i64 = 2;
+}
+private class One {
+  private x: i64 = 1;
+  public constructor() {}
+  public one(): i64 { return this.x; }
+}
+private class Two extends One {
+  private x: string = "q";
+  public constructor() {
+    super();
+    this.x += "r";
+  }
+  public two(): string { return this.x.clone(); }
+}
+private class Three extends Two {
+  private x: bool = true;
+  public constructor() { super(); }
+  public three(): bool { return this.x; }
+}

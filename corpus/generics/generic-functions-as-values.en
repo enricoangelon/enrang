@@ -1,0 +1,47 @@
+//! stdout: file
+// A generic function named as a value takes the type arguments its uses decide.
+const f = id;
+console.log(f(3), f(4));
+const g: fn(s: string) => string = id;
+console.log(g("a"));
+console.log(id(id)(5));
+
+const dog = new Dog { name: "Rex" };
+const speak = tell;
+console.log(speak(&dog));
+const tells = [tell];
+console.log(tells[0](&dog), tells.length());
+
+const make = Tool.make;
+console.log(make("saw"));
+const either = dog.name.length() > 2 ? id : other;
+console.log(either(6));
+
+let later: (fn(x: i64) => i64) | null = null;
+later = id;
+if (later != null) { console.log(later(7)); }
+console.log([1, 2].map(double), apply(id, "through"));
+
+private function id<T>(x: T): T { return x; }
+
+private function other<T>(x: T): T { return x; }
+
+private function double<T extends Copy>(x: &T): [T, T] { return [*x, *x]; }
+
+private function apply<T>(f: fn(x: T) => T, x: T): T { return f(x); }
+
+private function tell(s: &Speaker): string { return s.speak(); }
+
+private interface Speaker {
+  speak(): string;
+}
+
+private class Dog implements Speaker {
+  public name: string;
+
+  public speak(): string { return `${this.name} says woof`; }
+}
+
+private class Tool {
+  public static make<T>(x: T): [T, i64] { return [x, 1]; }
+}

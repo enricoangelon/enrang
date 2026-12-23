@@ -1,0 +1,31 @@
+//! stdout: 10 4 9 2 3\n50 30 4\n30 4 10 1 0\n30 4 10 1 0
+// A call that leaves an argument out runs the object's own default.
+const a: Box<Scale> = new Box(new Double {});
+console.log(a.by(5), a.by(), a.plus(1), a.plus(1, 2), a.only(3));
+const i: Box<Counter> = new Box(new Tens {});
+console.log(i.count(5), i.count(), i.found());
+show(new Tens {});
+each(&new Tens {});
+
+private class Scale {
+  public by(p: int = 1): int { return p; }
+  public plus(p: int, q: int = 5): int { return p + q; }
+  public only(p: int): int { return p + 100; }
+}
+private class Double extends Scale {
+  public override by(p: int = 2): int { return p * 2; }
+  public override plus(p: int = 7, q: int = 9): int { return p * q; }
+  // `Scale.only` has no default, so only a call on a `Double` may use this one.
+  public override only(p: int = 3): int { return p; }
+}
+private interface Counter { count(p: int = 1): int; found(p?: int): int; }
+private class Tens {
+  public count(p: int = 3): int { return p * 10; }
+  public found(p: int | null = 4): int { return p ?? 0; }
+}
+private function show(c: Counter): void {
+  console.log(c.count(), c.found(), c.count(1), c.found(1), c.found(null));
+}
+private function each<T extends Counter>(c: &T): void {
+  console.log(c.count(), c.found(), c.count(1), c.found(1), c.found(null));
+}

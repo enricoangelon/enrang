@@ -1,0 +1,4 @@
+//! stdout: tab	quote" back\\slash 😀\nit is "quoted" it's\n['\\t', '\\n', '\\\\', '\\'', '"', '\\x7F']
+console.log("tab\tquote\" back\\slash \u{1F600}");
+console.log('it is "quoted"', "it's");
+console.log(["\t", "\n", "\\", "'", "\"", "\u{7F}"]);

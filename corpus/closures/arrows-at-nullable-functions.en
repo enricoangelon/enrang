@@ -1,0 +1,41 @@
+//! stdout: file
+// An arrow that uses no outer variable is stored where a function or null may be.
+const next: (fn(x: int) => int) | null = x => x + 1;
+if (next != null) { console.log(next(1)); }
+
+let hook: (fn(name: &string) => string) | null = null;
+console.log(call(hook, "none"));
+hook = name => `<${name}>`;
+console.log(call(hook, "set"));
+hook = shout;
+console.log(call(hook, "named"));
+console.log(call(name => name.repeat(2), "twice"), call(null, "null"));
+
+const button = new Button { label: "ok", press: label => { console.log("pressed", label); } };
+button.click();
+new Button { label: "idle" }.click();
+
+const steps: ((fn(n: int) => int) | null)[] = [n => n * 2, null, n => n - 3];
+let value = 10;
+for (const step of &steps) {
+  if (step == null) { console.log("skip"); } else { value = step(value); console.log(value); }
+}
+const square = pick(true);
+if (square != null) { console.log(square(4), pick(false) == null); }
+
+private function shout(s: &string): string { return s.toUpperCase(); }
+private function call(f: (fn(name: &string) => string) | null, name: &string): string {
+  return f == null ? name.toString() : f(name);
+}
+private function pick(yes: bool): (fn(n: int) => int) | null {
+  if (yes) { return n => n * n; }
+  return null;
+}
+
+private class Button {
+  public label: string;
+  public press?: fn(label: &string) => void;
+  public click(): void {
+    if (this.press != null) { this.press(&this.label); } else { console.log("nothing on", this.label); }
+  }
+}

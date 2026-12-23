@@ -1,0 +1,71 @@
+//! stdout: 7 5
+let total = new Total {};
+let text = new Text { out: "" };
+const e = add(num(1), mul(num(2), num(3)));
+console.log(e.accept(&total), e.accept(&text));
+
+private function num(n: i64): Box<Expr> {
+  return new Box(new Num { n });
+}
+
+private function add(a: Box<Expr>, b: Box<Expr>): Box<Expr> {
+  return new Box(new Binary { op: "+", a, b });
+}
+
+private function mul(a: Box<Expr>, b: Box<Expr>): Box<Expr> {
+  return new Box(new Binary { op: "*", a, b });
+}
+
+public interface Visitor {
+  let num(n: i64): i64;
+  let binary(op: &string, a: &Expr, b: &Expr): i64;
+}
+
+public interface Expr {
+  accept(let v: &Visitor): i64;
+}
+
+public final class Num implements Expr {
+  public n: i64;
+
+  public accept(let v: &Visitor): i64 {
+    return v.num(this.n);
+  }
+}
+
+public final class Binary implements Expr {
+  public op: string;
+  public a: Box<Expr>;
+  public b: Box<Expr>;
+
+  public accept(let v: &Visitor): i64 {
+    return v.binary(&this.op, &*this.a, &*this.b);
+  }
+}
+
+public final class Total implements Visitor {
+  public num(n: i64): i64 {
+    return n;
+  }
+
+  public binary(op: &string, a: &Expr, b: &Expr): i64 {
+    const x = a.accept(this);
+    const y = b.accept(this);
+    return op == "+" ? x + y : x * y;
+  }
+}
+
+public final class Text implements Visitor {
+  public out: string;
+
+  public num(n: i64): i64 {
+    this.out += `${n}`;
+    return this.out.length() as i64;
+  }
+
+  public binary(op: &string, a: &Expr, b: &Expr): i64 {
+    a.accept(this);
+    this.out += op;
+    return b.accept(this);
+  }
+}

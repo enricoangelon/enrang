@@ -1,0 +1,35 @@
+$ enrang test --ci v-me-10-err.test.en
+[exit 1]
+[stdout]
+FAIL v-me-10-err.test.en
+  text  FAILED
+  rejects  FAILED
+
+fail[T0007]: the test returned an error
+ --> v-me-10-err.test.en:1:6
+  |
+1 | test("text", (): Result<void> => { return Err("disk, full"); });
+  |      ^^^^^^
+  |
+  = note: error: disk, full
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test v-me-10-err.test.en -t "text"
+  = explain: run `enrang explain T0007`
+
+fail[T0007]: the test returned an error
+ --> v-me-10-err.test.en:3:6
+  |
+3 | test("rejects", (): Result<void> => { return Err(AgeError.Negative); });
+  |      ^^^^^^^^^
+  |
+  = note: error: invalid age
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test v-me-10-err.test.en -t "rejects"
+  = explain: run `enrang explain T0007`
+
+Tests  2 failed, 0 passed, 2 total
+[stderr]

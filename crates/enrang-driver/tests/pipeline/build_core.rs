@@ -11,7 +11,7 @@ use enrang_diag::RenderOpts;
 use enrang_driver::{Session, Typed, check_types};
 use enrang_mir::{Bodies, Body, VerifyError, print_module, verify};
 use enrang_target::{TargetOpts, host_target, resolve};
-use enrang_testkit::{Harness, TempDir, extract_cases, golden, workspace_root};
+use enrang_testkit::{Harness, TempDir, extract_cases, golden, in_parallel, workspace_root};
 
 /// The suite directory of these goldens, under `tests/golden/pipeline/`.
 const DIR: &str = "mir/core";
@@ -104,20 +104,19 @@ pub fn register(h: &mut Harness) {
             .filter(|p| p.to_string_lossy().ends_with(".pass.en"))
             .collect();
         files.sort();
-        let (mut ran, mut failed) = (0, Vec::new());
-        for f in files {
-            let source = std::fs::read_to_string(&f).expect("a fixture");
+        let outcomes = in_parallel(&files, |f| {
+            let source = std::fs::read_to_string(f).expect("a fixture");
             // A fixture for another target or loaded as a library is checked
             // differently; a `covers` or `row` header changes nothing.
-            if source
-                .lines()
-                .any(|l| l.starts_with("//! target:") || l.starts_with("//! library"))
-            {
-                continue;
-            }
+            let other = (source.lines())
+                .any(|l| l.starts_with("//! target:") || l.starts_with("//! library"));
+            if other { None } else { corpus_run(&source) }
+        });
+        let (mut ran, mut failed) = (0, Vec::new());
+        for (f, outcome) in files.iter().zip(outcomes) {
             let name = f.to_string_lossy().replace('\\', "/");
             let known = KNOWN_GAPS.iter().any(|(k, _)| name.ends_with(k));
-            match (corpus_run(&source), known) {
+            match (outcome, known) {
                 (Some(Ok(errors)), false) if errors.is_empty() => ran += 1,
                 (Some(Ok(errors)), true) if errors.is_empty() => {
                     failed.push(format!("{name}: builds now, remove it from KNOWN_GAPS"))

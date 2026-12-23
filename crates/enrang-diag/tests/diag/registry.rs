@@ -518,11 +518,11 @@ pub fn register(h: &mut Harness) {
             );
         }
     });
-    h.case("registry/the current milestone is M3", || {
-        assert_eq!(CURRENT_MILESTONE, Milestone::M3);
+    h.case("registry/the current milestone is M4", || {
+        assert_eq!(CURRENT_MILESTONE, Milestone::M4);
     });
     h.case(
-        "registry/M3 reaches M0's commands, M1's syntax and command-line rows, M2's type rows and M3's borrow rows",
+        "registry/M4 reaches M0's commands, M1's syntax and command-line rows, M2's type rows, M3's borrow rows and its own",
         || {
             let reached: Vec<Code> = Code::ALL.iter().copied().filter(|c| c.reached()).collect();
             let of = |milestone: Milestone| -> Vec<Code> {
@@ -536,7 +536,11 @@ pub fn register(h: &mut Harness) {
             let m1 = of(Milestone::M1);
             let m2 = of(Milestone::M2);
             let m3 = of(Milestone::M3);
-            assert_eq!(reached.len(), 2 + m1.len() + m2.len() + m3.len());
+            let m4 = of(Milestone::M4);
+            assert_eq!(
+                reached.len(),
+                2 + m1.len() + m2.len() + m3.len() + m4.len()
+            );
             // ARCHITECTURE 12's M1 row: the syntax-owned rows, and what `check`'s flags
             // report before any source is read.
             let command_line: Vec<Code> = m1
@@ -565,12 +569,12 @@ pub fn register(h: &mut Harness) {
                 assert_eq!(code.fixture(), FixtureKind::Compile, "{code}");
             }
             assert_eq!(m1.len(), 75, "{m1:?}");
-            // Every syntax row of M1 is reached; those of M4 wait for `enrang test`.
+            // Every syntax row is reached: M1's, and M4's three on test files.
             for code in Code::ALL
                 .iter()
                 .filter(|code| code.owner() == Owner::Syntax)
             {
-                assert_eq!(code.reached(), code.since() == Milestone::M1, "{code}");
+                assert!(code.reached(), "{code}");
             }
             // ARCHITECTURE 12's M2 row: resolve and types, every one a compile fixture's,
             // and EN0435, the layout limit, which phase 4 reports once phase 2 passed.
@@ -591,10 +595,11 @@ pub fn register(h: &mut Harness) {
                 .filter(|code| code.severity() == Severity::Warning)
                 .count();
             assert_eq!(warnings, 6);
-            // The sema rows of M2 are reached; those of M4, M6 and M9 wait for the
-            // features that report them.
+            // The sema rows of M2 and M4 are reached; those of M5, M6 and M9 wait for
+            // the features that report them.
             for code in Code::ALL.iter().filter(|code| code.owner() == Owner::Sema) {
-                assert_eq!(code.reached(), code.since() == Milestone::M2, "{code}");
+                let reached = matches!(code.since(), Milestone::M2 | Milestone::M4);
+                assert_eq!(code.reached(), reached, "{code}");
             }
             // ARCHITECTURE 12's M3 row: moves, read-only marks, loans, contracts and R3,
             // every one a compile fixture's and an error; phase 3 reports them all but
@@ -620,7 +625,7 @@ pub fn register(h: &mut Harness) {
                 assert_eq!(code.reached(), code.since() == Milestone::M3, "{code}");
             }
             // Every phase 3 row is the borrow checker's and M3's, but EN0316, the
-            // check of an interface file's stored code on load, which M4 brings.
+            // check of an interface file's stored code on load, which M4 brought.
             for code in Code::ALL
                 .iter()
                 .filter(|code| code.phase() == Phase::Borrows && **code != Code::EN0316)
@@ -628,8 +633,23 @@ pub fn register(h: &mut Harness) {
                 assert_eq!(code.owner(), Owner::Borrowck, "{code}");
                 assert!(code.reached(), "{code}");
             }
-            assert_eq!(Code::EN0316.since(), Milestone::M4);
-            assert!(!Code::EN0316.reached());
+            // ARCHITECTURE 12's M4 row: making a program concrete, the VM, the allocator
+            // attributes, interface files, and every row of the test runner but T0008,
+            // the native watchdog's.
+            assert_eq!(m4.len(), 31, "{m4:?}");
+            assert!(m4.contains(&Code::EN0316));
+            for (owner, count) in [
+                (Owner::Syntax, 3),
+                (Owner::Sema, 9),
+                (Owner::Mono, 5),
+                (Owner::Driver, 3),
+                (Owner::Vm, 1),
+                (Owner::Testrun, 10),
+            ] {
+                let own = m4.iter().filter(|code| code.owner() == owner).count();
+                assert_eq!(own, count, "{owner}");
+            }
+            assert!(!Code::T0008.reached());
         },
     );
     h.case(
@@ -785,8 +805,11 @@ pub fn register(h: &mut Harness) {
         "registry/syntax, sema and borrowck rows are Compile rows",
         || {
             for row in ROWS {
+                // Two tests of one name need a test file, which no compile fixture is.
+                let test_file = row.name == "EN1109";
                 if matches!(row.owner, Owner::Syntax | Owner::Sema | Owner::Borrowck) {
-                    assert_eq!(row.fixture, FixtureKind::Compile, "{}", row.name);
+                    let cli = row.fixture == FixtureKind::Cli;
+                    assert_eq!(cli, test_file, "{}", row.name);
                 }
             }
         },

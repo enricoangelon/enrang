@@ -1,0 +1,11 @@
+import { port } from "core";
+
+public function scancode(): u8 {
+  unsafe { return port.inb(0x60); }
+}
+
+public function pause(): void {
+  unsafe { asm(`pause`); }
+}
+
+public function letter(code: u8): string { return code == 0x1E ? "a" : "?"; }

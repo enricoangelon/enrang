@@ -59,7 +59,8 @@ use std::fmt::Write as _;
 
 use enrang_diag::{CURRENT_MILESTONE, Code, Milestone, Phase};
 use enrang_testkit::{
-    FixtureStatus, GateReport, Harness, Rng, Xoshiro256, reported, rng_for, scaled, workspace_root,
+    FixtureStatus, GateReport, Harness, Rng, Xoshiro256, in_parallel, reported, rng_for, scaled,
+    workspace_root,
 };
 
 use crate::covers::{Line, bump_problems, gate_lines, row_cells};
@@ -289,16 +290,13 @@ pub fn printed_mir(out: &str) -> bool {
 /// One line per compile fixture: `check --emit=mir`, with the flags its header asks
 /// for, shows its MIR verified.
 pub fn verify_lines(fixtures: &[Fixture], run: &Run<'_>) -> Vec<Line> {
-    fixtures
-        .iter()
-        .map(|fixture| {
-            let holds = fixture.check_args().is_some_and(|mut args| {
-                args.insert(1, "--emit=mir".to_owned());
-                verified(fixture.near_miss, &run(&Place::Root, &args))
-            });
-            line_if(&format!("verified {}", fixture.path), holds)
-        })
-        .collect()
+    in_parallel(fixtures, |fixture| {
+        let holds = fixture.check_args().is_some_and(|mut args| {
+            args.insert(1, "--emit=mir".to_owned());
+            verified(fixture.near_miss, &run(&Place::Root, &args))
+        });
+        line_if(&format!("verified {}", fixture.path), holds)
+    })
 }
 
 /// A narrowed `for...of` head, the program TESTING 18's `.mir` row is about.
@@ -679,7 +677,7 @@ fn m3_report(lines: &[Line], current: Milestone) -> GateReport {
 
 /// The items of TESTING 23's row for `milestone`, split at its `;`s. The cells are
 /// split at pipes that are not escaped, since M3's row writes `T \| null`.
-fn row_items(milestone: Milestone) -> Vec<String> {
+pub fn row_items(milestone: Milestone) -> Vec<String> {
     let testing = read("docs/TESTING.md");
     let row = testing
         .lines()

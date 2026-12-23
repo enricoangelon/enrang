@@ -1,0 +1,23 @@
+//! stdout: true 500 124750
+// A long array in a scrambled order, sorted by two keys: equal ones keep their order.
+let xs: Item[] = [];
+let state: u32 = 7;
+for (let i = 0; i < 500; i++) {
+  state = state.wrappingMul(1103515245).wrappingAdd(12345);
+  xs.push(new Item { key: ((state >> 16) % 10) as i64, at: i });
+}
+xs.sortBy((a, b) => a.key.compare(&b.key));
+let good = true;
+for (let i = 1; i < xs.length(); i++) {
+  const a = &xs[i - 1];
+  const b = &xs[i];
+  if (a.key > b.key || (a.key == b.key && a.at >= b.at)) {
+    good = false;
+  }
+}
+console.log(good, xs.length(), xs.reduce(0, (sum, x) => sum + x.at));
+
+public class Item {
+  public key: i64;
+  public at: i64;
+}

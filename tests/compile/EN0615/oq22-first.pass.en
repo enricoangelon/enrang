@@ -1,3 +1,4 @@
+//! stdout: Ada\n5
 const ada: string = "Ada";
 const grace: string = "Grace";
 const pick: fn(a: &string, b: &string) => &string = first;

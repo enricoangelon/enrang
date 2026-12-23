@@ -2,6 +2,9 @@
 
 use enrang_diag::Milestone;
 
+use crate::run::RUN;
+use crate::test::TEST;
+
 /// A command that works at this milestone.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub struct Working {
@@ -51,7 +54,7 @@ pub(crate) const TARGETS: Working = Working {
 
 /// Every command that works, in the order of the table in ARCHITECTURE 11, which
 /// is the order `--help` shows them in.
-pub const WORKING: &[Working] = &[CHECK, FMT, EXPLAIN, INIT, TARGETS];
+pub const WORKING: &[Working] = &[RUN, TEST, CHECK, FMT, EXPLAIN, INIT, TARGETS];
 
 /// A command a later milestone delivers.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -74,22 +77,10 @@ pub const LATER: &[LaterCommand] = &[
         delivers: "M5 builds native output",
     },
     LaterCommand {
-        name: "run",
-        usage: "run [file] [-- args]",
-        since: Milestone::M4,
-        delivers: "M4 runs programs in the VM with `--vm`, and M5 runs them natively",
-    },
-    LaterCommand {
         name: "dev",
         usage: "dev <file>",
         since: Milestone::M6,
         delivers: "M6 delivers the dev session with hot reload",
-    },
-    LaterCommand {
-        name: "test",
-        usage: "test [paths]",
-        since: Milestone::M4,
-        delivers: "M4 runs tests in the VM, and M5 runs them natively",
     },
 ];
 

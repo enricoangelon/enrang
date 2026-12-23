@@ -1,7 +1,8 @@
 //! Passes over declarations and finished bodies (plan d.13, d.15, d.17): R1/R2
 //! positions (`positions.rs`), the view and string facts (`views.rs`), the five
 //! unsafe powers (`unsafety.rs`), deferred names in expressions (`deferred.rs`),
-//! exhaustiveness (`matches.rs`), and phase 4's size check (`sizes.rs`).
+//! exhaustiveness (`matches.rs`), what typing rejected with no report
+//! (`rejected.rs`), and phase 4's size check (`sizes.rs`).
 //!
 //! Besides the HIR walk of `walk.rs`, the passes that need what HIR does not keep,
 //! the types as written with their spans and the names as written, walk a body's
@@ -10,7 +11,9 @@
 pub(crate) mod deferred;
 pub(crate) mod matches;
 pub(crate) mod positions;
+pub(crate) mod rejected;
 pub(crate) mod sizes;
+pub(crate) mod stored;
 pub(crate) mod unsafety;
 pub(crate) mod views;
 

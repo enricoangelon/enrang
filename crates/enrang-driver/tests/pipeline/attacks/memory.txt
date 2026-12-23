@@ -1,0 +1,588 @@
+=== temp in match subject kept by arm
+let kept: &string = "x";
+match (make()) {
+  E.A => { console.log("a"); },
+  E.B => { console.log("b"); },
+}
+console.log(kept);
+
+private enum E {
+  A { s: string },
+  B,
+}
+private function make(): E { return E.A { s: "heap".repeat(3) }; }
+--- exit 0
+a
+x
+
+=== match arm keeps ref to payload, subject reassigned after
+let e = E.A { s: "heap".repeat(3) };
+let kept: &string = "none";
+match (e) {
+  E.A => { kept = &e.s; },
+  E.B => {},
+}
+e = E.B;
+console.log(kept);
+
+private enum E {
+  A { s: string },
+  B,
+}
+--- EN0706@7
+
+=== match arm changes subject through alias then reads payload
+let e = E.A { s: "heap".repeat(3) };
+const r = &e;
+match (e) {
+  E.A => {
+    clear(r);
+    console.log(e.s);
+  },
+  E.B => {},
+}
+
+private enum E {
+  A { s: string },
+  B,
+}
+private function clear(e: &E): void { *e = E.B; }
+--- EN0708@3
+
+=== match on a reference, clear through another reference copy
+let e = E.A { s: "heap".repeat(3) };
+visit(&e);
+
+private function visit(r: &E): void {
+  const q = r;
+  match (*r) {
+    E.A => {
+      *q = E.B;
+      console.log(r.s);
+    },
+    E.B => {},
+  }
+}
+private enum E {
+  A { s: string },
+  B,
+}
+--- EN0708@6
+
+=== destructor reads through its field after the target's end
+{
+  let s = "heap".repeat(3);
+  const g = new Guard(&s);
+  s += "more";
+}
+
+private class Guard {
+  private s: &string;
+  public constructor(s: &string) { this.s = s; }
+  public destructor() { console.log(this.s); }
+}
+--- EN0706@4
+
+=== guard declared before its target by later store
+let g = new Guard("static");
+{
+  const s = "heap".repeat(3);
+  g.set(&s);
+}
+console.log("end");
+
+private class Guard {
+  private s: &string;
+  public constructor(s: &string) { this.s = s; }
+  public set(s: &string): void { this.s = s; }
+  public destructor() { console.log(this.s); }
+}
+--- EN0711@5
+
+=== guard's target declared after it
+let g = new Guard("static");
+const s = "heap".repeat(3);
+g.set(&s);
+
+private class Guard {
+  private s: &string;
+  public constructor(s: &string) { this.s = s; }
+  public set(s: &string): void { this.s = s; }
+  public destructor() { console.log(this.s); }
+}
+--- EN0711@10
+
+=== recursive store through an SCC
+let g = new Holder("static");
+{
+  let s = "heap".repeat(3);
+  even(&g, &s, 5);
+}
+console.log(g.get());
+
+private function even(h: &Holder, s: &string, n: i64): void {
+  if (n == 0) { return; }
+  odd(h, s, n - 1);
+}
+private function odd(h: &Holder, s: &string, n: i64): void {
+  if (n == 0) {
+    h.set(s);
+    return;
+  }
+  even(h, s, n - 1);
+}
+private class Holder {
+  private s: &string;
+  public constructor(s: &string) { this.s = s; }
+  public set(s: &string): void { this.s = s; }
+  public get(): &string { return this.s; }
+}
+--- EN0616@1 EN0711@5
+
+=== recursive writer in an SCC through a callee
+let xs = ["heap".repeat(3)];
+const f = &xs[0];
+ping(&xs, 3);
+console.log(f);
+
+private function ping(xs: &string[], n: i64): void {
+  if (n > 0) { pong(xs, n - 1); }
+}
+private function pong(xs: &string[], n: i64): void {
+  if (n == 0) {
+    xs.push("x".repeat(9));
+  } else {
+    ping(xs, n - 1);
+  }
+}
+--- EN0706@3
+
+=== result of a recursive picker borrowed from both
+let a = ["a".repeat(5)];
+let b = ["b".repeat(5)];
+const r = pick(&a, &b, 3);
+b = [];
+console.log(r);
+
+private function pick(a: &string[], b: &string[], n: i64): &string {
+  if (n == 0) { return &a[0]; }
+  return pick(b, a, n - 1);
+}
+--- EN0706@4
+
+=== tuple swap of refs keeps both loans
+let a = "a".repeat(5);
+let b = "b".repeat(5);
+let p: &string = &a;
+let q: &string = &b;
+[p, q] = [q, p];
+a = "changed";
+console.log(q);
+--- EN0706@6
+
+=== tuple swap, the other
+let a = "a".repeat(5);
+let b = "b".repeat(5);
+let p: &string = &a;
+let q: &string = &b;
+[p, q] = [q, p];
+b = "changed";
+console.log(p);
+--- EN0706@6
+
+=== nullable ref kept from a narrowed local
+let s: string | null = "heap".repeat(3);
+let kept: &string | null = null;
+if (s != null) { kept = &s; }
+s = null;
+if (kept != null) { console.log(kept); }
+--- EN0706@4
+
+=== narrowed path cleared by a method
+let b = new Box2("heap".repeat(3));
+b.go();
+
+private class Box2 {
+  public v: string | null;
+  public constructor(v: string) { this.v = v; }
+  private clear(): void { this.v = null; }
+  public go(): void {
+    if (this.v != null) {
+      const r = &this.v;
+      this.clear();
+      console.log(r);
+    }
+  }
+}
+--- EN0706@11
+
+=== narrowed read after a clear
+let b = new Box2("heap".repeat(3));
+b.go();
+
+private class Box2 {
+  public v: string | null;
+  public constructor(v: string) { this.v = v; }
+  private clear(): void { this.v = null; }
+  public go(): void {
+    if (this.v != null) {
+      this.clear();
+      console.log(this.v.length());
+    }
+  }
+}
+--- EN0401@11
+
+=== closure stored in a local clears a narrowed local
+let s: string | null = "heap".repeat(3);
+const f = () => { s = null; };
+if (s != null) {
+  f();
+  console.log(s.length());
+}
+--- EN0715@3
+
+=== local function clears a narrowed local
+let s: string | null = "heap".repeat(3);
+function clear(): void { s = null; }
+if (s != null) {
+  clear();
+  console.log(s.length());
+}
+--- EN0401@5
+
+=== for over a field while a method replaces it
+let h = new H(["a".repeat(4), "b".repeat(4)]);
+for (const x of &h.items) {
+  h.reset();
+  console.log(x);
+}
+
+private class H {
+  public items: string[];
+  public constructor(items: string[]) { this.items = items; }
+  public reset(): void { this.items = []; }
+}
+--- EN0706@3
+
+=== for over a call result while the owner changes
+let h = new H(["a".repeat(4), "b".repeat(4)]);
+for (const x of h.all()) {
+  h.reset();
+  console.log(x);
+}
+
+private class H {
+  private items: string[];
+  public constructor(items: string[]) { this.items = items; }
+  public all(): &Slice<string> { return &this.items; }
+  public reset(): void { this.items = []; }
+}
+--- EN0706@3
+
+=== kept element after the loop then push
+let xs = ["a".repeat(4), "b".repeat(4)];
+let kept: &string = "none";
+for (const x of &xs) { kept = x; }
+xs.push("c".repeat(40));
+console.log(kept);
+--- EN0706@4
+
+=== nested loop keeps the inner element of an earlier outer turn
+let g = [["a".repeat(4)], ["b".repeat(4)]];
+let kept: &string = "none";
+for (const row of &g) {
+  console.log(kept);
+  row.push("z".repeat(9));
+  kept = &row[0];
+}
+--- exit 0
+none
+aaaa
+
+=== kept element written while another turn's binds
+let g = [["a".repeat(4)], ["b".repeat(4)]];
+let kept: &string[] | null = null;
+for (const row of &g) {
+  if (kept != null) { kept.push("k".repeat(9)); }
+  row.push("z".repeat(9));
+  kept = row;
+}
+console.log(g);
+--- exit 0
+[['aaaa', 'zzzzzzzzz', 'kkkkkkkkk'], ['bbbb', 'zzzzzzzzz']]
+
+=== second run of the loop with a ref kept from the first
+let g = [["a".repeat(4)], ["b".repeat(4)]];
+let kept: &string = "none";
+for (const i of 0..2) {
+  for (const row of &g) {
+    row.push("z".repeat(9));
+    console.log(kept);
+  }
+  kept = &g[0][0];
+}
+--- EN0706@4
+
+=== unbox while a ref into the box lives
+let b = new Box("heap".repeat(3));
+const r = &*b;
+const s = b.unbox();
+console.log(r, s);
+--- EN0709@3
+
+=== unbox then use of an inner ref read earlier
+let b = new Box("heap".repeat(3));
+const n = b.length();
+const s = b.unbox();
+console.log(n, s);
+--- exit 0
+12 heapheapheap
+
+=== mem.replace under a live ref
+import { mem } from "core";
+let s = "heap".repeat(3);
+const r = &s;
+const old = mem.replace(&s, "new");
+console.log(r, old);
+--- EN0706@4
+
+=== mem.replace of a field, dropping what a ref reads
+import { mem } from "core";
+let p = new P("heap".repeat(3));
+const r = &p.name;
+mem.replace(&p.name, "new".repeat(3));
+console.log(r);
+
+private class P {
+  public constructor(public name: string) {}
+}
+--- EN0706@4
+
+=== mem.swap of an element with itself
+import { mem } from "core";
+let xs = ["a".repeat(3), "b".repeat(3)];
+mem.swap(&xs[0], &xs[0]);
+console.log(xs);
+--- EN0707@3
+
+=== swap elements by ref
+import { mem } from "core";
+let xs = ["a".repeat(3), "b".repeat(3)];
+mem.swap(&xs[0], &xs[1]);
+console.log(xs);
+--- EN0707@3
+
+=== swap two fields by ref
+import { mem } from "core";
+let p = new P("a".repeat(3), "b".repeat(3));
+mem.swap(&p.a, &p.b);
+console.log(p);
+
+private class P {
+  public constructor(public a: string, public b: string) {}
+}
+--- exit 0
+P { a: 'bbb', b: 'aaa' }
+
+=== string part kept over an append
+let s = "heap".repeat(3);
+const part = s.slice(0, 2);
+s += "more".repeat(9);
+console.log(part);
+--- EN0706@3
+
+=== string part in a borrowing class kept over an append
+let s = "heap".repeat(3);
+let lx = new Lx(&s);
+const t = lx.next();
+s += "more".repeat(9);
+console.log(t);
+
+private class Lx {
+  private src: &string;
+  public constructor(src: &string) { this.src = src; }
+  public next(): readonly &string { return this.src.slice(0, 2); }
+}
+--- EN0706@4
+
+=== append a part of itself
+let s = "heap".repeat(3);
+s += s.slice(0, 4);
+console.log(s);
+--- EN0708@2
+
+=== append a part of itself through a function
+let s = "heap".repeat(3);
+s += head(&s);
+console.log(s);
+
+private function head(s: &string): readonly &string { return s.slice(0, 4); }
+--- EN0708@2
+
+=== push an own element's clone
+let xs = ["heap".repeat(3)];
+xs.push(xs[0].clone());
+xs.push(xs[0].slice(0, 2).toString());
+console.log(xs);
+--- exit 0
+['heapheapheap', 'heapheapheap', 'he']
+
+=== extend an array with itself
+let xs = ["heap".repeat(3)];
+xs.extend(xs.clone());
+console.log(xs);
+--- exit 0
+['heapheapheap', 'heapheapheap']
+
+=== extend with itself moved
+let xs = ["heap".repeat(3)];
+xs.extend(xs);
+console.log(xs);
+--- EN0709@2 EN0601@3
+
+=== insert what remove gives
+let xs = ["a".repeat(3), "b".repeat(3)];
+xs.insert(0, xs.remove(1));
+console.log(xs);
+--- exit 0
+['bbb', 'aaa']
+
+=== assignment target index evaluated before the right side shrinks
+let xs = ["a".repeat(3), "b".repeat(3)];
+xs[1] = xs.pop() ?? "none";
+console.log(xs);
+--- panic: index 1 is out of bounds for length 1
+
+=== target through a call result while the right side changes the array
+let xs = ["a".repeat(3), "b".repeat(3)];
+*slot(&xs) = grow(&xs);
+console.log(xs);
+
+private function slot(xs: &string[]): &string { return &xs[0]; }
+private function grow(xs: &string[]): string {
+  xs.push("z".repeat(50));
+  return "g".repeat(2);
+}
+--- EN0707@2
+
+=== tuple part given another reference, whose target changes
+let a = [1];
+let b = [2];
+let c = [3];
+let t: [&i32[], &i32[]] = [&a, &b];
+t[0] = &c;
+c.push(4);
+console.log(t[0].length());
+--- EN0706@6
+
+=== a tuple written part by part keeps both loans
+let a = "a".repeat(3);
+let b = "b".repeat(3);
+let t: [&string, &string] = ["x", "y"];
+t[0] = &a;
+t[1] = &b;
+a += "!";
+console.log(t[1]);
+--- EN0706@6
+
+=== push what a reference into the list reads
+let xs = [1, 2];
+const r = &xs[0];
+xs.push(*r);
+console.log(xs);
+--- exit 0
+[1, 2, 1]
+
+=== an object's own field given to its method
+let c = new C();
+c.add(c.n);
+console.log(c.n);
+
+private class C {
+  public n: i64 = 2;
+  public add(k: i64): void { this.n += k; }
+}
+--- exit 0
+4
+
+=== the field read through a reference
+let c = new C();
+const r = &c;
+c.add(r.n);
+console.log(c.n);
+
+private class C {
+  public n: i64 = 2;
+  public add(k: i64): void { this.n += k; }
+}
+--- exit 0
+4
+
+=== read through a reference after the borrow
+let n = 3;
+const r = &n;
+bump(&n, *r);
+console.log(n);
+
+private function bump(a: &i64, by: i64): void { *a += by; }
+--- EN0706@3
+
+=== read through a reference before the borrow
+let n = 3;
+const r = &n;
+bump(*r, &n);
+console.log(n);
+
+private function bump(by: i64, a: &i64): void { *a += by; }
+--- exit 0
+6
+
+=== an object made again from its own field
+let p = new P(1);
+p = new P(p.n);
+p.set(p.n);
+console.log(p.n);
+
+private class P {
+  public n: i64;
+  public constructor(n: i64) { this.n = n + 1; }
+  public set(n: i64): void { this.n = n * 10; }
+}
+--- exit 0
+30
+
+=== a number and then a reference to it
+let n = 3;
+bump(n, &n);
+console.log(n);
+
+private function bump(by: i64, a: &i64): void { *a += by; }
+--- exit 0
+6
+
+=== this's field given to this's method
+let c = new C();
+c.twice();
+console.log(c.n);
+
+private class C {
+  public n: i64 = 2;
+  public add(k: i64): void { this.n += k; }
+  public twice(): void { this.add(this.n); }
+}
+--- exit 0
+4
+
+=== a number the receiver holds
+let n = 3;
+let h = new H(&n);
+h.add(n);
+console.log(n);
+
+private class H {
+  private n: &i64;
+  public constructor(n: &i64) { this.n = n; }
+  public add(k: i64): void { *this.n += k; }
+}
+--- EN0708@3

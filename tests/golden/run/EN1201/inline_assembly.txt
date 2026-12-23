@@ -1,0 +1,15 @@
+$ enrang run --vm vga.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN1201]: this program cannot run in the VM: inline assembly is reachable
+ --> vga.en:9:12
+  |
+9 |   unsafe { asm(`out dx, al`, { in: { dx: port, al: c } }); }
+  |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ inline assembly cannot be interpreted
+  |
+  = note: reached through <top level> -> write -> putc
+help: build it natively: enrang build --target=i386-none
+  = explain: run `enrang explain EN1201`
+
+error: aborting due to 1 previous error

@@ -1,0 +1,6 @@
+//! stdout: 100 true
+//! allocs: 1
+let xs: i64[] = [];
+xs.reserve(100);
+for (let i = 0; i < 100; i++) { xs.push(i); }
+console.log(xs.length(), xs.capacity() >= 100);

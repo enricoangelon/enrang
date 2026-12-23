@@ -14,6 +14,10 @@
 //! The TypeScript perspective; this section is optional.
 //! ```
 //!
+//! An example that needs more than one file, or a file and a command, opens each file
+//! with a line `// file: <name>`, and the command follows them on a line of its own,
+//! `$ enrang ...`, with what it prints.
+//!
 //! A malformed file panics on first use, and the suite reads every page.
 
 use std::collections::BTreeMap;
@@ -36,7 +40,10 @@ const FAMILIES: &[(&str, &str)] = &[
     ("EN08", include_str!("../explain/EN08.txt")),
     ("EN09", include_str!("../explain/EN09.txt")),
     ("EN10", include_str!("../explain/EN10.txt")),
+    ("EN11", include_str!("../explain/EN11.txt")),
+    ("EN12", include_str!("../explain/EN12.txt")),
     ("EN13", include_str!("../explain/EN13.txt")),
+    ("T00", include_str!("../explain/T00.txt")),
 ];
 
 /// What `enrang explain <code>` prints for a code whose page has arrived.

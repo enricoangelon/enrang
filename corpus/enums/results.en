@@ -1,0 +1,38 @@
+//! stdout: Ok { value: 3 } Err { error: ParseError.NotANumber { text: 'x' } } Err { error: 'negative number' }\nOk { value: 7 } Err { error: 'empty' } Err { error: 'ParseError.NotANumber { text: \\'y\\' }' }\nok 4\nerror ParseError.NotANumber { text: 'z' }
+console.log(sum("1", "2"), sum("1", "x"), sum("-3", "2"));
+console.log(first(&["7", "8"]), first(&[]), first(&["y"]));
+for (const s of ["4", "z"]) {
+  const r = parse(&s);
+  match (r) {
+    Ok => console.log("ok", r.value),
+    Err => console.log("error", r.error),
+  }
+}
+
+private function parse(s: &string): Result<i64, ParseError> {
+  const n = s.parseInt();
+  if (n == null) {
+    return Err(ParseError.NotANumber { text: s.toString() });
+  }
+  if (n < 0) {
+    return Err(ParseError.Negative);
+  }
+  return n;
+}
+
+private function sum(a: &string, b: &string): Result<i64, ParseError> {
+  return parse(a)? + parse(b)?;
+}
+
+private function first(xs: &Slice<string>): Result<i64> {
+  const x = xs.first();
+  if (x == null) {
+    return Err("empty");
+  }
+  return parse(x)?;
+}
+
+public enum ParseError {
+  NotANumber { text: string },
+  Negative = "negative number",
+}

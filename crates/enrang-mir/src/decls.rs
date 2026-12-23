@@ -20,8 +20,8 @@ use enrang_hir::{
     ConstTree, ConstValue, Contract, DefData, DefId, DefKind, EnumDef, EnumValues, ExtendDef,
     Feature, FeatureSet, FieldDef, FieldIdx, FnRef, FnSig, Generics, IfaceDef, Implicit,
     IntrinsicKind, IntrinsicName, ItemPath, LangItem, Mark, ModuleId, ModuleInfo, ModulePath,
-    ParamId, ParamSig, Perm, Reason, Receiver, Repr, ResultPerm, RetSources, Shape, Tcx, Ty,
-    TyKind, TyParamDef, VariantDef, VariantValue, Vis,
+    ParamId, ParamSig, Perm, Reason, Receiver, Repr, ResultPerm, RetSources, STATIC_OVERLOAD,
+    Shape, Tcx, Ty, TyKind, TyParamDef, VariantDef, VariantValue, Vis, quote,
 };
 
 use crate::body::{
@@ -33,7 +33,7 @@ use crate::parse::{
     PResult, ParentAst, PathAst, ReasonAst, ResultAst, ShimAst, TopLevel, TyAst, err, scalar,
     shim_of,
 };
-use crate::print::{PERMS, Printer, REASONS, REPRS, name_of, quote};
+use crate::print::{PERMS, Printer, REASONS, REPRS, name_of};
 use crate::proj::PlaceTy;
 
 // ---------------------------------------------------------------------------------
@@ -46,6 +46,9 @@ pub(crate) struct Names {
     pub adts: Vec<(Symbol, AdtId, ModulePath)>,
     pub defs: BTreeMap<ItemPath, DefId>,
     pub modules: BTreeMap<ModulePath, ModuleId>,
+    /// In stored code, the module each name that `module` has for one stands for
+    /// ([`ModulePath::seen_from`]).
+    pub seen: Option<BTreeMap<String, ModulePath>>,
 }
 
 impl Names {
@@ -58,9 +61,28 @@ impl Names {
             .map(|(_, a, _)| *a)
     }
 
+    /// The type `name` that `module` declares.
+    fn adt_in(&self, module: &str, name: Symbol) -> Option<AdtId> {
+        let module = self.module_named(Some(module));
+        let mut all = self.adts.iter();
+        all.find(|(n, _, m)| *n == name && *m == module)
+            .map(|(_, a, _)| *a)
+    }
+
+    /// The module a name's prefix names: none and `::` are this one.
+    fn module_named(&self, prefix: Option<&str>) -> ModulePath {
+        match prefix {
+            None | Some("") => self.module,
+            Some(path) => {
+                let seen = self.seen.as_ref().and_then(|s| s.get(path)).copied();
+                seen.unwrap_or_else(|| ModulePath::new(path))
+            }
+        }
+    }
+
     pub fn path(&self, p: &PathAst) -> ItemPath {
         ItemPath {
-            module: p.module.as_deref().map_or(self.module, ModulePath::new),
+            module: self.module_named(p.module.as_deref()),
             segments: p.segs.iter().map(|s| s.name).collect(),
             overload: p.overload.clone(),
         }
@@ -117,7 +139,28 @@ pub(crate) fn resolve_ty(tcx: &Tcx, names: &Names, scope: &Scope, t: &TyAst) -> 
     let c = *tcx.common();
     let go = |t: &TyAst| resolve_ty(tcx, names, scope, t);
     Ok(match t {
-        TyAst::Named { name, args, at } => {
+        TyAst::Param(place, at) => match scope.params.get(*place as usize) {
+            Some(&(_, p)) => tcx.mk_param(p),
+            None => return err(*at, format!("no type parameter `#{place}`")),
+        },
+        TyAst::Named {
+            module: Some(module),
+            name,
+            args,
+            at,
+        } => {
+            let Some(adt) = names.adt_in(module, *name) else {
+                return err(*at, format!("no type `{name}` in `{module}`"));
+            };
+            let args: Vec<Ty> = args.iter().map(go).collect::<PResult<_>>()?;
+            mk_adt(tcx, adt, args, *at)?
+        }
+        TyAst::Named {
+            module: None,
+            name,
+            args,
+            at,
+        } => {
             let n = name.as_str();
             let prim = match n {
                 "bool" => Some(c.bool),
@@ -153,6 +196,10 @@ pub(crate) fn resolve_ty(tcx: &Tcx, names: &Names, scope: &Scope, t: &TyAst) -> 
                 }
             }
             if args.is_empty() {
+                // What an error left with no type: in no stored code.
+                if n == "_" && names.seen.is_none() {
+                    return Ok(c.error);
+                }
                 if n == "Self"
                     && let Some(t) = scope.self_ty
                 {
@@ -166,17 +213,13 @@ pub(crate) fn resolve_ty(tcx: &Tcx, names: &Names, scope: &Scope, t: &TyAst) -> 
                 return err(*at, format!("no type `{n}`"));
             };
             let mut args = args;
-            let want = tcx.generics(tcx.adt(adt).generics).params.len();
             if tcx.is_lang_adt(adt, LangItem::Result)
                 && args.len() == 1
                 && let Some(failure) = tcx.lang_adt(LangItem::Failure)
             {
                 args.push(tcx.mk_adt(failure, &[]));
             }
-            if args.len() != want {
-                return err(*at, format!("`{n}` takes {want} type arguments"));
-            }
-            tcx.mk_adt(adt, &args)
+            mk_adt(tcx, adt, args, *at)?
         }
         TyAst::Ref(t) => tcx.mk_ref(go(t)?),
         TyAst::Raw(t) => tcx.mk_raw(go(t)?),
@@ -227,8 +270,17 @@ pub(crate) fn resolve_ty(tcx: &Tcx, names: &Names, scope: &Scope, t: &TyAst) -> 
                 tcx.mk_fn_ptr(abi, sig)
             }
         }
-        TyAst::Error => c.error,
     })
+}
+
+/// `adt` with `args`, which must be as many as it takes.
+fn mk_adt(tcx: &Tcx, adt: AdtId, args: Vec<Ty>, at: u32) -> PResult<Ty> {
+    let want = tcx.generics(tcx.adt(adt).generics).params.len();
+    if args.len() != want {
+        let name = tcx.adt(adt).name;
+        return err(at, format!("`{name}` takes {want} type arguments"));
+    }
+    Ok(tcx.mk_adt(adt, &args))
 }
 
 /// A function with its type arguments: the parent segment's, then the last's; a
@@ -342,9 +394,7 @@ pub(crate) fn const_tree(
                 let Some(fty) = pt.project(tcx, crate::body::Proj::Field(f)) else {
                     break;
                 };
-                let name = pt
-                    .field_name(tcx, f)
-                    .map_or_else(|| i.to_string(), |n| n.to_string());
+                let name = pt.field_label(tcx, f);
                 let Some((_, c, _)) = fields.iter().find(|(n, _, _)| *n == name) else {
                     return err(*at, format!("field `{name}` is missing"));
                 };
@@ -797,6 +847,7 @@ impl Definer<'_> {
             self.tcx
                 .class_contract_or_insert_with(adt, || ClassContract {
                     writes_through_fields: true,
+                    handed_by: None,
                 });
         }
         Ok(())
@@ -1132,6 +1183,7 @@ pub(crate) fn define(tcx: &mut Tcx, top: &TopLevel, file: FileId, base: BytePos)
             adts: Vec::new(),
             defs: BTreeMap::new(),
             modules: BTreeMap::new(),
+            seen: None,
         },
         file,
         base,
@@ -1174,13 +1226,52 @@ pub(crate) fn define(tcx: &mut Tcx, top: &TopLevel, file: FileId, base: BytePos)
     Ok(d.names)
 }
 
+/// The definition at `path`.
+pub(crate) fn def_at(tcx: &Tcx, path: &ItemPath) -> Option<DefId> {
+    tcx.defs().find(|(_, d)| d.path == *path).map(|(d, _)| d)
+}
+
+/// The parameter types that tell an overload from the others of its name, as stored
+/// code of `from` spells them; `None` for a definition that has none.
+pub(crate) fn overload_from(tcx: &Tcx, d: DefId, from: ModulePath) -> Option<Vec<String>> {
+    let own = tcx.def(d).path.overload.as_ref()?;
+    let mark = own.first().filter(|s| *s == STATIC_OVERLOAD).cloned();
+    let sig = tcx.sig_opt(d)?;
+    let scope = tcx.all_params(sig.generics);
+    let spell = |ty| tcx.ty_exact_string(ty, from, &scope);
+    let params = sig.params.iter().map(|p| spell(p.ty));
+    Some(mark.into_iter().chain(params).collect())
+}
+
+/// The resolution tables of stored code of `module` against `tcx`.
+pub(crate) fn stored_names(tcx: &Tcx, module: ModulePath) -> Names {
+    let mut names = names_of(tcx, module);
+    let modules = tcx.modules();
+    names.seen = Some(
+        modules
+            .map(|(_, info)| (info.path.seen_from(module), info.path))
+            .collect(),
+    );
+    let defs = std::mem::take(&mut names.defs);
+    names.defs = (defs.into_iter())
+        .map(|(mut path, d)| {
+            if let Some(overload) = overload_from(tcx, d, module) {
+                path.overload = Some(overload);
+            }
+            (path, d)
+        })
+        .collect();
+    names
+}
+
 /// The resolution tables of an existing `tcx`, its texts in module `module`.
-fn names_of(tcx: &Tcx, module: ModulePath) -> Names {
+pub(crate) fn names_of(tcx: &Tcx, module: ModulePath) -> Names {
     let mut names = Names {
         module,
         adts: Vec::new(),
         defs: BTreeMap::new(),
         modules: BTreeMap::new(),
+        seen: None,
     };
     for (m, info) in tcx.modules() {
         names.modules.insert(info.path, m);
@@ -1265,10 +1356,11 @@ pub(crate) fn body_head(
                     let d = names.def(p)?;
                     (enrang_hir::BodyOwner::Fn(d), fn_scope(d))
                 }
-                ParentAst::Const(p) => (
-                    enrang_hir::BodyOwner::Const(names.def(p)?),
-                    Scope::default(),
-                ),
+                // A constant, or a class: its initialisers'.
+                ParentAst::Const(p) => {
+                    let d = names.def(p)?;
+                    (enrang_hir::BodyOwner::Const(d), fn_scope(d))
+                }
                 ParentAst::Test(p) => {
                     (enrang_hir::BodyOwner::Test(names.def(p)?), Scope::default())
                 }
@@ -1277,6 +1369,17 @@ pub(crate) fn body_head(
                 }
             };
             (BodyOwner::Arrow(parent, enrang_hir::ArrowId(*k)), scope)
+        }
+        OwnerAst::Shim(ShimAst::Ctor(p)) => {
+            let def = names.def(p)?;
+            let Some(adt) = tcx.adt_of(def).filter(|&a| tcx.adt(a).is_class()) else {
+                return err(p.at, format!("`{}` is no class", names.path(p)));
+            };
+            let class = tcx.adt_identity(adt);
+            (
+                BodyOwner::Shim(ShimKind::ImplicitCtor { class }),
+                fn_scope(def),
+            )
         }
         OwnerAst::Shim(s) => {
             let scope = Scope::default();
@@ -1288,6 +1391,7 @@ pub(crate) fn body_head(
                     from: resolve_ty(tcx, names, &scope, a)?,
                     to: resolve_ty(tcx, names, &scope, c)?,
                 },
+                ShimAst::Ctor(_) => unreachable!("matched above"),
             };
             (BodyOwner::Shim(kind), scope)
         }
@@ -1328,15 +1432,21 @@ pub(crate) fn self_ty(tcx: &Tcx, def: DefId) -> Ty {
         .map_or(tcx.common().error, |e| e.ty)
 }
 
+/// The type of a method's `this`, generic: `&` what [`self_ty`] gives, a member of
+/// the `@lang` class behind `string`, `T[]`, `Slice<T>` or `Box<T>` taking that type.
+pub fn this_ty(tcx: &Tcx, def: DefId) -> Ty {
+    tcx.mk_ref(crate::verify::builtin(tcx, self_ty(tcx, def)))
+}
+
 // ---------------------------------------------------------------------------------
 // Printing.
 
-/// Every definition the bodies reference, and what those reference in turn: the
-/// ADTs of their types, the functions they call or name, statics, the parents of
+/// Every definition the bodies reference, `roots`, and what those reference in turn:
+/// the ADTs of their types, the functions they call or name, statics, the parents of
 /// methods, the owners of arrows.
-fn referenced(tcx: &Tcx, bodies: &[&Body]) -> BTreeSet<DefId> {
+fn referenced(tcx: &Tcx, bodies: &[&Body], roots: Vec<DefId>) -> BTreeSet<DefId> {
     let mut tys: Vec<Ty> = Vec::new();
-    let mut defs: Vec<DefId> = Vec::new();
+    let mut defs = roots;
     let fns = |f: enrang_hir::FnRef, tys: &mut Vec<Ty>, defs: &mut Vec<DefId>| {
         defs.push(f.def);
         tys.extend(tcx.list(f.args).iter().copied());
@@ -1357,25 +1467,24 @@ fn referenced(tcx: &Tcx, bodies: &[&Body]) -> BTreeSet<DefId> {
         }
     };
     for b in bodies {
-        match b.owner {
-            BodyOwner::Fn(d) | BodyOwner::Test(d) => defs.push(d),
-            BodyOwner::Arrow(p, _) => match p {
-                enrang_hir::BodyOwner::Fn(d)
-                | enrang_hir::BodyOwner::Const(d)
-                | enrang_hir::BodyOwner::Test(d) => defs.push(d),
-                enrang_hir::BodyOwner::Statements(_) => {}
-            },
-            BodyOwner::Statements(_) => {}
-            BodyOwner::Shim(k) => match k {
-                ShimKind::FnAsClosure(f) | ShimKind::StringForm(f) => fns(f, &mut tys, &mut defs),
+        defs.extend(b.owner.def(tcx));
+        if let BodyOwner::Shim(k) = b.owner {
+            match k {
+                ShimKind::FnAsClosure(f) | ShimKind::StringForm(f) | ShimKind::AbstractStub(f) => {
+                    fns(f, &mut tys, &mut defs)
+                }
                 ShimKind::StringFormEnv { from, to } => tys.extend([from, to]),
                 ShimKind::DropGlue(t)
                 | ShimKind::CloneGlue(t)
                 | ShimKind::EqGlue(t)
-                | ShimKind::ShowGlue(t)
                 | ShimKind::DisplayGlue(t)
-                | ShimKind::NamedFill(t) => tys.push(t),
-            },
+                | ShimKind::NamedFill(t)
+                | ShimKind::FnValueAsClosure(t)
+                | ShimKind::ImplicitCtor { class: t } => tys.push(t),
+                ShimKind::ArrowAsFn(p, a) => defs.extend(BodyOwner::Arrow(p, a).def(tcx)),
+                ShimKind::Test(d) => defs.push(d),
+                ShimKind::Start => {}
+            }
         }
         tys.extend(b.locals.iter().map(|l| l.ty));
         tys.extend(b.captures.iter().map(|c| c.ty));
@@ -1474,6 +1583,7 @@ fn referenced(tcx: &Tcx, bodies: &[&Body]) -> BTreeSet<DefId> {
                     AdtKind::Interface(_) => {}
                 }
             }
+            DefKind::TypeAlias => tys.extend(tcx.alias(d).map(|a| a.ty)),
             DefKind::Const | DefKind::Static => {
                 tys.extend(tcx.item_ty(d));
                 if let Some(tree) = tcx.const_value(d) {
@@ -1533,7 +1643,7 @@ pub(crate) fn print_decls(p: &Printer, bodies: &[&Body]) -> String {
             _ => None,
         })
         .collect();
-    let mut defs: Vec<DefId> = referenced(tcx, bodies)
+    let mut defs: Vec<DefId> = referenced(tcx, bodies, Vec::new())
         .into_iter()
         .filter(|d| !owners.contains(d))
         .filter(|&d| {
@@ -1560,6 +1670,168 @@ pub(crate) fn print_decls(p: &Printer, bodies: &[&Body]) -> String {
         out.push_str(&decl(p, d));
     }
     out
+}
+
+/// The definitions that the code of `module` was compiled against: what its own ones and
+/// `bodies` reach, and `bound`, the items its imports name, since a constant's value or
+/// an alias's type leaves no other trace.
+pub fn reached_items(
+    tcx: &Tcx,
+    module: ModuleId,
+    bodies: &[&Body],
+    bound: &BTreeSet<DefId>,
+) -> BTreeSet<DefId> {
+    let own = (tcx.defs()).filter(|(_, d)| d.module == module && !d.test_part);
+    let roots = own.map(|(d, _)| d).chain(bound.iter().copied()).collect();
+    referenced(tcx, bodies, roots)
+}
+
+/// The names in other user modules that code of `module` which reaches `reached` relies
+/// on, as its interface file writes them, each with every definition that has it: an
+/// overload set is one name. A class that inherits a member the code uses has that
+/// member's name too, with no definition, since one it gains is what a call would find.
+pub fn used_names(
+    tcx: &Tcx,
+    module: ModuleId,
+    reached: &BTreeSet<DefId>,
+) -> BTreeMap<String, Vec<DefId>> {
+    let other = |d: &DefId| {
+        let data = tcx.def(*d);
+        data.module != module
+            && !tcx.module(data.module).library
+            && !matches!(data.kind, DefKind::Module | DefKind::Test)
+    };
+    let mut names: BTreeMap<ItemPath, Vec<DefId>> = BTreeMap::new();
+    let mut members: BTreeMap<AdtId, BTreeSet<Symbol>> = BTreeMap::new();
+    for &d in reached {
+        let data = tcx.def(d);
+        if other(&d) {
+            names.insert(unloaded(&data.path), Vec::new());
+        }
+        if let Some(class) = data.parent.and_then(|p| tcx.adt_of(p)) {
+            members
+                .entry(class)
+                .or_default()
+                .extend(data.path.segments.last());
+        }
+    }
+    for &d in reached.iter().filter(|&d| other(d)) {
+        let bases = tcx.adt_of(d).map(|a| bases(tcx, a)).unwrap_or_default();
+        for name in bases.iter().filter_map(|b| members.get(b)).flatten() {
+            names.entry(tcx.def(d).path.child(*name)).or_default();
+        }
+    }
+    let modules: BTreeSet<ModulePath> = names.keys().map(|p| p.module).collect();
+    for (d, data) in tcx.defs() {
+        if modules.contains(&data.path.module)
+            && !data.test_part
+            && let Some(defs) = names.get_mut(&unloaded(&data.path))
+        {
+            defs.push(d);
+        }
+    }
+    let from = tcx.module(module).path;
+    (names.into_iter())
+        .map(|(path, defs)| (stored_name(tcx, &path, from), defs))
+        .collect()
+}
+
+/// The classes `class` extends, itself not among them.
+fn bases(tcx: &Tcx, class: AdtId) -> Vec<AdtId> {
+    let mut out = Vec::new();
+    let base = |a: AdtId| tcx.adt(a).as_class().and_then(|c| c.base);
+    let mut next = base(class);
+    while let Some(TyKind::Adt(a, _)) = next.map(|t| tcx.kind(t)) {
+        out.push(a);
+        next = base(a);
+    }
+    out
+}
+
+/// `path` as every overload of its name has it.
+fn unloaded(path: &ItemPath) -> ItemPath {
+    ItemPath {
+        overload: None,
+        ..path.clone()
+    }
+}
+
+/// The name `path` has in an interface file of `from`, the same for each overload.
+pub fn stored_name(tcx: &Tcx, path: &ItemPath, from: ModulePath) -> String {
+    Printer::stored(tcx, from, Vec::new()).path(&unloaded(path))
+}
+
+/// The name of an item in an interface file of `from`: `"./lib"::Stack::push`.
+pub fn stored_path(tcx: &Tcx, d: DefId, from: ModulePath) -> String {
+    Printer::stored(tcx, from, Vec::new()).def_path(d)
+}
+
+/// The type parameters in scope of a definition's own text.
+fn scope_of(tcx: &Tcx, d: DefId) -> Vec<ParamId> {
+    let generics = match tcx.def(d).kind {
+        DefKind::Adt(a) | DefKind::StrUnion(a) => Some(tcx.adt(a).generics),
+        DefKind::Extend => {
+            let block = tcx.extends().iter().find(|e| e.def == d);
+            block.map(|e| e.generics)
+        }
+        DefKind::TypeAlias => tcx.alias(d).map(|a| a.generics),
+        _ => tcx.sig_opt(d).map(|s| s.generics),
+    };
+    generics.map_or_else(Vec::new, |g| tcx.all_params(g))
+}
+
+/// Everything about the definitions `defs` of one name that code compiled in another
+/// module relies on, but their contracts and their class's flag, which such code is
+/// checked against again whenever they change (ARCHITECTURE 6.8).
+pub fn print_used(tcx: &Tcx, defs: &[DefId]) -> String {
+    let mut defs: Vec<&DefId> = defs.iter().collect();
+    defs.sort_by_key(|&&d| &tcx.def(d).path);
+    defs.into_iter().map(|&d| used(tcx, d)).collect()
+}
+
+/// The declaration of `d`, whether its type parameters may stand for a view or a
+/// `string`, a class's destructor and an interface's members.
+fn used(tcx: &Tcx, d: DefId) -> String {
+    let data = tcx.def(d);
+    let p = Printer::stored(tcx, data.path.module, scope_of(tcx, d));
+    let mut out = match data.kind {
+        DefKind::TypeAlias => {
+            let ty = tcx.alias(d).map_or(tcx.common().error, |a| a.ty);
+            format!("type {} = {};\n", p.def_path(d), p.ty(ty))
+        }
+        _ => decl(&p, d),
+    };
+    if let Some(facts) = tcx.facts(d) {
+        for (what, ok) in [("views", &facts.views_ok), ("strings", &facts.strings_ok)] {
+            out.push_str(&format!("{what} {ok:?}\n"));
+        }
+    }
+    let adt = tcx.adt_of(d).map(|a| &tcx.adt(a).kind);
+    match adt {
+        Some(AdtKind::Class(c)) if c.dtor.is_some() => out.push_str("destructor\n"),
+        Some(AdtKind::Interface(i)) => {
+            for &m in &i.methods {
+                let p = Printer::stored(tcx, data.path.module, scope_of(tcx, m));
+                out.push_str(&decl(&p, m));
+            }
+        }
+        _ => {}
+    }
+    out
+}
+
+/// The contract of a function, or the flag of a class whose fields hold references, as
+/// the interface file of its own module states it; `None` for what has neither.
+pub fn print_contract(tcx: &Tcx, d: DefId) -> Option<String> {
+    let p = Printer::stored(tcx, tcx.def(d).path.module, scope_of(tcx, d));
+    let path = p.def_path(d);
+    if let Some(a) = tcx.adt_of(d) {
+        let on = tcx.class_contract_memo(a)?.writes_through_fields;
+        return (on || tcx.is_borrowing_class(a))
+            .then(|| format!("{path}{}", if on { " writes_through_fields" } else { "" }));
+    }
+    let contract = tcx.contract_memo(d)?;
+    Some(format!("{path}{}", contract_text(&p, &contract)))
 }
 
 /// The `@` attributes of a definition, in a fixed order.
@@ -1670,7 +1942,8 @@ fn decl(p: &Printer, d: DefId) -> String {
                     let wtf = match tcx.class_contract_memo(a) {
                         Some(ClassContract {
                             writes_through_fields: true,
-                        }) => " writes_through_fields",
+                            ..
+                        }) if p.contracts => " writes_through_fields",
                         _ => "",
                     };
                     let mut lines = Vec::new();
@@ -1838,7 +2111,7 @@ pub(crate) fn fn_head(p: &Printer, d: DefId) -> (String, usize) {
     if !wheres.is_empty() {
         head.push_str(&format!(" where {}", wheres.join(", ")));
     }
-    if let Some(c) = tcx.contract_memo(d) {
+    if let Some(c) = tcx.contract_memo(d).filter(|_| p.contracts) {
         head.push_str(&contract_text(p, &c));
     }
     (head, params.len())

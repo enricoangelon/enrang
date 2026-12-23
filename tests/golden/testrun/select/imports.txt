@@ -1,0 +1,92 @@
+$ enrang test --ci a.test.en
+[exit 1]
+[stdout]
+FAIL a.test.en
+  four
+  inline  FAILED
+  wrong call
+
+fail[T0006]: the value is not the same as its snapshot
+ --> a.test.en:3:31
+  |
+3 | test("inline", () => { expect(twice(3)).toMatchInlineSnapshot(raw`7`); });
+  |                               ^^^^^^^^ actual
+  |
+  = note: difference, `-` the snapshot and `+` the value:
+          - 7
+          + 6
+  = note: ran on vm64, used N of 200000000 fuel
+help: accept the new value
+  |
+  | enrang test a.test.en -u
+help: rerun this test
+  |
+  | enrang test a.test.en -t "inline"
+  = explain: run `enrang explain T0006`
+
+Tests  1 failed, 2 passed, 3 total
+[stderr]
+$ enrang test -u a.test.en
+[exit 0]
+[stdout]
+PASS a.test.en
+  four
+  inline
+  wrong call
+
+Tests  3 passed, 3 total
+Time  N ms
+[stderr]
+$ cat a.test.en
+import { twice } from "./b";
+test("four", () => { expect(four(2)).toBe(8); });
+test("inline", () => { expect(twice(3)).toMatchInlineSnapshot(raw`6`); });
+compileFails(
+  "wrong call",
+  raw`
+  import { four } from "./a";
+  import { twice } from "./snippet";
+  console.log(four("x"), twice(1)); //~ EN0401
+`,
+);
+$ cat b.test.en
+test.only("twice", () => { expect(twice(2)).toBe(5); });
+test("other", () => { const broken: int = "x"; });
+$ enrang test --ci b.test.en
+[exit 1]
+[stdout]
+FAIL b.test.en  NOT RUN
+
+Tests  1 failed, 0 passed, 1 total
+[stderr]
+error[EN0401]: mismatched types: expected `int`, found `string`
+ --> b.test.en:2:43
+  |
+2 | test("other", () => { const broken: int = "x"; });
+  |                                           ^^^ this is `string`
+  |                                     --- `int` is required by this annotation
+  |
+  = note: Enrang never converts between numbers and strings implicitly.
+  = explain: run `enrang explain EN0401`
+
+error: aborting due to 1 previous error
+$ enrang run --vm main.en
+[exit 0]
+[stdout]
+4 4
+[stderr]
+$ enrang check main.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0401]: mismatched types: expected `int`, found `string`
+ --> b.test.en:2:43
+  |
+2 | test("other", () => { const broken: int = "x"; });
+  |                                           ^^^ this is `string`
+  |                                     --- `int` is required by this annotation
+  |
+  = note: Enrang never converts between numbers and strings implicitly.
+  = explain: run `enrang explain EN0401`
+
+error: aborting due to 1 previous error

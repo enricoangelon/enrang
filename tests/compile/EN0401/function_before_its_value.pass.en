@@ -1,0 +1,6 @@
+//! stdout: 6\n9
+const xs = [1, 2, 3];
+console.log(xs.reduce(0, (sum: int, x) => sum + x));
+console.log(apply(3, square));
+private function apply(x: int, f: (x: int) => int): int { return f(x); }
+private function square(x: int): int { return x * x; }

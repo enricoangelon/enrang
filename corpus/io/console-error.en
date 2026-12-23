@@ -1,0 +1,4 @@
+//! stdout: out
+//! stderr: one 2 [3]
+console.error("one", 2, [3]);
+console.log("out");

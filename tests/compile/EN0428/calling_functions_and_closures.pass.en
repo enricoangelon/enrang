@@ -2,6 +2,8 @@ const count = 3;
 const f: fn(n: i64) => i64 = double;
 console.log(f(count), double(count));
 apply((n: i64) => console.log(n));
+const table = [f, double];
+console.log(table.map(g => g(count)));
 
 private function double(n: i64): i64 {
   return n * 2;

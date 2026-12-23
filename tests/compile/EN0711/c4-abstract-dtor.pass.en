@@ -1,3 +1,5 @@
+//! stdout: area 4
+//! panic: "`Shape.area` is abstract, and the subclass that implements it is already cleaned up" at 12:20
 {
   const q = new Sq { side: 2 };
   console.log(q.describe());

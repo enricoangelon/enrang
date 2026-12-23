@@ -1,0 +1,44 @@
+$ enrang check tests/compile/EN0301/library_name.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0301]: cannot find `swap` in this scope
+ --> tests/compile/EN0301/library_name.fail.en:3:1
+  |
+3 | swap(&xs, &ys); //~ EN0301
+  | ^^^^ not found
+  |
+help: write `mem.swap`
+  |
+3 | mem.swap(&xs, &ys); //~ EN0301
+  | ~~~~~~~~
+  = explain: run `enrang explain EN0301`
+
+error[EN0301]: cannot find `fs` in this scope
+ --> tests/compile/EN0301/library_name.fail.en:4:17
+  |
+4 | console.log(xs, fs.readFile("a.txt").isOk()); //~ EN0301
+  |                 ^^ not found
+  |
+help: import it: `import { fs } from "os";`
+  = explain: run `enrang explain EN0301`
+
+error[EN0301]: cannot find `os` in this scope
+ --> tests/compile/EN0301/library_name.fail.en:5:1
+  |
+5 | os.exit(1); //~ EN0301
+  | ^^ not found
+  |
+help: import it: `import { os } from "os";`
+  = explain: run `enrang explain EN0301`
+
+error[EN0301]: cannot find `exit` in this scope
+ --> tests/compile/EN0301/library_name.fail.en:6:1
+  |
+6 | exit(1); //~ EN0301
+  | ^^^^ not found
+  |
+help: import it: `import { exit } from "os/os";`
+  = explain: run `enrang explain EN0301`
+
+error: aborting due to 4 previous errors

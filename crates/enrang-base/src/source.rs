@@ -88,6 +88,10 @@ pub enum FileOrigin {
     Snippet {
         outer: Span,
     },
+    /// The places of a module that has no source: its code was stored compiled, with
+    /// the line and column of each part and none of the text, so the file's text is
+    /// blank and no line of it is ever shown.
+    Stored,
 }
 
 #[derive(Clone, Debug)]

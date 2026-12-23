@@ -1,3 +1,4 @@
+//! stdout: beep 7\nRobot { id: 7 }
 let a: Box<Speaker> = new Box(new Dog { name: "Rex", tricks: [] });
 let b: Box<Speaker> = new Box(new Robot { id: 7 });
 mem.swap(&a, &b);

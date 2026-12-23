@@ -1,13 +1,13 @@
-error[EN0501]: this `match` does not handle every `Shape`
+error[EN0501]: `match` doesn't handle `Shape.Empty`
   --> missing-case.en:8:17
    |
  4 |   Empty,
    |   ----- `Shape.Empty` is declared here
 ...
- 8 |   return match (s) {
-   |                 ^ missing `Shape.Empty`
+ 8 |   return match (*s) {
+   |                 ^^ missing `Shape.Empty`
    |
-help: add the missing arm
+help: add `Shape.Empty => ...`, or a `default` arm
    |
 11 +     Shape.Empty => panic("unhandled"),
    = explain: run `enrang explain EN0501`

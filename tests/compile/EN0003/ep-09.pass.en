@@ -1,3 +1,4 @@
+//! stdout: Header { len: 3, tag: 'x, flags: 0' }\nPacketError.Short { got: ['a, b', 'c'] }\n{ age: 36, name: 'Ada' }
 console.log(new Header { len: 3, tag: "x, flags: 0" });
 console.log(PacketError.Short { got: ["a, b", "c"] });
 console.log({ name: "Ada", age: 36 });

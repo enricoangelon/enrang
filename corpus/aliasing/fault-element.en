@@ -1,0 +1,8 @@
+//! fault: aliasing
+let xs: i64[] = [1, 2, 3];
+unsafe {
+  const p = xs.asPtr();
+  const first = &*p;
+  *p = 9;
+  console.log(first, xs[0]);
+}

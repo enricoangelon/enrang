@@ -1,0 +1,519 @@
+// SPEC 8.2, the elementary functions of `f64` (9.3): `core/math`, which `core/float` gives as members.
+// In Enrang and never an instruction, so that every target gives the same bits. The approximations and their
+// coefficients are those of fdlibm, each within one unit in the last place:
+//
+//   Copyright (C) 1993, 2004 by Sun Microsystems, Inc. All rights reserved.
+//   Developed at SunSoft, a Sun Microsystems, Inc. business.
+//   Permission to use, copy, modify, and distribute this software is freely granted, provided that this notice
+//   is preserved.
+//
+// The square root and the reduction of an angle are Enrang's own, in integers.
+import { __floor, __trunc } from "./float";
+
+private const IMPLICIT: u64 = 1 << 52;
+
+private const FRACTION: u64 = (1 << 52) - 1;
+
+/// The exponent field of `x`, with no sign.
+private function field(x: f64): i32 { return (x.toBits() >> 52 & 2047) as i32; }
+
+private function negative(x: f64): bool { return x.toBits() >> 63 == 1; }
+
+/// `x` with the low half of its bits zero, so that a product with another such number is exact.
+private function high(x: f64): f64 { return f64.fromBits(x.toBits() >> 32 << 32); }
+
+/// `x * 2^n`, rounded once.
+private function scaled(x: f64, n: i32): f64 {
+  let y = x;
+  let rest = n;
+  while (rest > 1023) {
+    y *= 8.98846567431158e307;
+    rest -= 1023;
+  }
+  // Down by 53 bits less than the least normal float, so that only the last step can lose any.
+  while (rest < -1022) {
+    y *= 2.004168360008973e-292;
+    rest += 969;
+  }
+  return y * f64.fromBits((rest + 1023) as u64 << 52);
+}
+
+/// Rounded correctly.
+private function __sqrt(x: f64): f64 {
+  if (x != x || x == 0.0 || x == f64.INFINITY) { return x; }
+  if (x < 0.0) { return f64.NAN; }
+  // `x` is `m * 2^e`, with `m` of 53 bits and then `e` even.
+  let e = field(x) - 1075;
+  let m = x.toBits() & FRACTION;
+  if (e == -1075) {
+    const up = m.leadingZeros() - 11;
+    m <<= up;
+    e = -1074 - up as i32;
+  } else {
+    m |= IMPLICIT;
+  }
+  if ((e & 1) == 1) {
+    m <<= 1;
+    e--;
+  }
+  // The root of `m * 2^54`, one bit at a time: 54 of them, and the last one rounds. It cannot be halfway,
+  // since the square of an odd number is odd.
+  let root: u64 = 0;
+  let rest: u64 = 0;
+  for (let at: i32 = 106; at >= 0; at -= 2) {
+    const next = at >= 54 ? m >> (at - 54) as u32 & 3 : 0;
+    rest = rest << 2 | next;
+    const less = root << 2 | 1;
+    root <<= 1;
+    if (rest >= less) {
+      rest -= less;
+      root |= 1;
+    }
+  }
+  const rounded = root + 1 >> 1;
+  return f64.fromBits((((e - 52) / 2 + 1074) as u64 << 52) + rounded);
+}
+
+/// An angle as `quarter * PI/2 + big + small`, at most `PI/4` from the quarter.
+private final class Angle {
+  public quarter: u64;
+  public big: f64;
+  public small: f64;
+}
+
+// The bits of `2/PI` after the point: enough for the largest `f64`.
+private const TWO_OVER_PI: u32[38] = [
+  0xA2F9836E, 0x4E441529, 0xFC2757D1, 0xF534DDC0, 0xDB629599, 0x3C439041, 0xFE5163AB, 0xDEBBC561,
+  0xB7246E3A, 0x424DD2E0, 0x06492EEA, 0x09D1921C, 0xFE1DEB1C, 0xB129A73E, 0xE88235F5, 0x2EBB4484,
+  0xE99C7026, 0xB45F7E41, 0x3991D639, 0x835339F4, 0x9C845F8B, 0xBDF9283B, 0x1FF897FF, 0xDE05980F,
+  0xEF2F118B, 0x5A0A6D1F, 0x6D367ECF, 0x27CB09B7, 0x4F463F66, 0x9E5FEA2D, 0x7527BAC7, 0xEBE5F17B,
+  0x3D0739F7, 0x8A5292EA, 0x6BFB5FB1, 0x1F8D5D08, 0x56033046, 0xFC7B6BAB,
+];
+
+/// The 32 bits of `2/PI` after its first `at`, which may be below zero.
+private function bitsAfter(at: i32): u32 {
+  if (at <= -32) { return 0; }
+  const i = (at >> 5) as isize;
+  const before: u64 = i < 0 ? 0 : TWO_OVER_PI[i] as u64;
+  const pair = before << 32 | TWO_OVER_PI[i + 1] as u64;
+  return (pair >> (32 - (at & 31)) as u32).wrap<u32>();
+}
+
+/// The 64 bits of `n` from bit `at` up. As everywhere here, the least significant limb is first.
+private function bitsFrom(n: &Slice<u32>, at: i32): u64 {
+  const i = (at / 32) as isize;
+  const shift = (at % 32) as u32;
+  const pair = n[i + 1] as u64 << 32 | n[i] as u64;
+  if (shift == 0) { return pair; }
+  const next: u64 = i + 2 < n.length() ? n[i + 2] as u64 : 0;
+  return pair >> shift | next << 64 - shift;
+}
+
+/// Adds `a * b` to `out`, which has a limb for each of theirs.
+private function addProduct(a: &Slice<u32>, b: &Slice<u32>, let out: &u32[8]): void {
+  for (let i: isize = 0; i < a.length(); i++) {
+    let carry: u64 = 0;
+    for (let j: isize = 0; j < b.length(); j++) {
+      carry += a[i] as u64 * b[j] as u64 + out[i + j] as u64;
+      out[i + j] = carry.wrap<u32>();
+      carry >>= 32;
+    }
+    out[i + b.length()] = carry as u32;
+  }
+}
+
+/// `x`, which is finite, less the nearest multiple of `PI/2` (Payne and Hanek): exact to 75 bits for any `x`.
+private function reduced(x: f64): Angle {
+  const size = x.abs();
+  if (size < 0.7853981633974483) { return new Angle { quarter: 0, big: x, small: 0.0 }; }
+  // `x` is `m * 2^e`. The bits of `2/PI` that `m * 2^e` makes multiples of four are left out, so the product with
+  // the next 192, times 2^-190, is `x / (PI/2)` less a multiple of four.
+  const e = field(x) - 1075;
+  const m = x.toBits() & FRACTION | IMPLICIT;
+  const mine: u32[2] = [m.wrap<u32>(), (m >> 32) as u32];
+  let other: u32[6] = [0; 6];
+  for (let i: i32 = 0; i < 6; i++) { other[(5 - i) as isize] = bitsAfter(e - 2 + 32 * i); }
+  let rest: u32[8] = [0; 8];
+  addProduct(&mine, &other, &rest);
+  let quarter = (rest[5] >> 30) as u64;
+  const over = (rest[5] >> 29 & 1) == 1;
+  if (over) {
+    // The next quarter is nearer: the distance to it is what is missing.
+    quarter++;
+    let carry: u64 = 1;
+    for (let i: isize = 0; i < 6; i++) {
+      carry += ~rest[i] as u64;
+      rest[i] = carry.wrap<u32>();
+      carry >>= 32;
+    }
+  }
+  rest[5] &= (1 << 30) - 1;
+
+  // Its first 128 bits times those of `PI/2`. No `f64` is so near a multiple that fewer than 128 are left.
+  let limb: isize = 5;
+  while (rest[limb] == 0) { limb--; }
+  const top = limb as i32 * 32 + 31 - rest[limb].leadingZeros() as i32;
+  const upper = bitsFrom(&rest, top - 63);
+  const lower = bitsFrom(&rest, top - 127);
+  const first: u32[4] = [
+    lower.wrap<u32>(),
+    (lower >> 32) as u32,
+    upper.wrap<u32>(),
+    (upper >> 32) as u32,
+  ];
+  const halfPi: u32[4] = [0x80DC1CD1, 0xC4C6628B, 0x2168C234, 0xC90FDAA2];
+  let turn: u32[8] = [0; 8];
+  addProduct(&first, &halfPi, &turn);
+  const at: i32 = turn[7] >> 31 == 1 ? 255 : 254;
+  const unit = at + top - 444;
+  let big = scaled((bitsFrom(&turn, at - 63) >> 11) as f64, unit - 52);
+  let small = scaled((bitsFrom(&turn, at - 116) >> 11) as f64, unit - 105);
+  if (over != (x < 0.0)) {
+    big = -big;
+    small = -small;
+  }
+  return new Angle { quarter: x < 0.0 ? 4 - quarter : quarter, big, small };
+}
+
+/// The sine of `x + y`, near zero.
+private function sinNear(x: f64, y: f64): f64 {
+  const z = x * x;
+  const w = z * z;
+  const r =
+    0.00833333333332249 +
+    z * (-0.0001984126982985795 + z * 2.7557313707070068e-06) +
+    z * w * (-2.5050760253406863e-08 + z * 1.58969099521155e-10);
+  const v = z * x;
+  return x - (z * (0.5 * y - v * r) - y - v * -0.16666666666666632);
+}
+
+/// The cosine of `x + y`, near one.
+private function cosNear(x: f64, y: f64): f64 {
+  const z = x * x;
+  const w = z * z;
+  const r =
+    z * (0.0416666666666666 + z * (-0.001388888888887411 + z * 2.480158728947673e-05)) +
+    w * w * (-2.7557314351390663e-07 + z * (2.087572321298175e-09 + z * -1.1359647557788195e-11));
+  const half = 0.5 * z;
+  const t = 1.0 - half;
+  return t + (1.0 - t - half + (z * r - x * y));
+}
+
+/// The sine of `x` and `more` quarters of a turn.
+private function wave(x: f64, more: u64): f64 {
+  if (!x.isFinite()) { return f64.NAN; }
+  const a = reduced(x);
+  const turn = a.quarter + more;
+  const s = (turn & 1) == 0 ? sinNear(a.big, a.small) : cosNear(a.big, a.small);
+  return (turn & 2) == 0 ? s : -s;
+}
+
+private function __sin(x: f64): f64 { return x == 0.0 ? x : wave(x, 0); }
+
+private function __cos(x: f64): f64 { return wave(x, 1); }
+
+private function __tan(x: f64): f64 {
+  if (!x.isFinite()) { return f64.NAN; }
+  if (x == 0.0) { return x; }
+  const a = reduced(x);
+  const odd = (a.quarter & 1) == 1;
+  let x = a.big;
+  let y = a.small;
+  // Near `PI/4` the tangent of what is missing is better.
+  const far = x.abs() >= 0.6744;
+  const minus = x < 0.0;
+  if (far) {
+    if (minus) {
+      x = -x;
+      y = -y;
+    }
+    x = 0.7853981633974483 - x + (3.061616997868383e-17 - y);
+    y = 0.0;
+  }
+  const z = x * x;
+  const w = z * z;
+  const r =
+    0.13333333333320124 +
+    w *
+      (0.021869488294859542 +
+        w *
+          (0.0035920791075913124 +
+            w *
+              (0.0005880412408202641 + w * (7.817944429395571e-05 + w * -1.8558637485527546e-05))));
+  const v =
+    z *
+    (0.05396825397622605 +
+      w *
+        (0.0088632398235993 +
+          w *
+            (0.0014562094543252903 +
+              w *
+                (0.0002464631348184699 +
+                  w * (7.140724913826082e-05 + w * 2.590730518636337e-05)))));
+  const s = z * x;
+  const t = y + z * (s * (r + v) + y) + s * 0.3333333333333341;
+  const sum = x + t;
+  if (far) {
+    const one = odd ? -1.0 : 1.0;
+    const u = one - 2.0 * (x + (t - sum * sum / (sum + one)));
+    return minus ? -u : u;
+  }
+  if (!odd) { return sum; }
+  // `-1 / (x + t)`, with the error of the sum and of the division put back.
+  const h = high(sum);
+  const lost = t - (h - x);
+  const q = -1.0 / sum;
+  const q0 = high(q);
+  return q0 + q * (1.0 + q0 * h + q0 * lost);
+}
+
+private function __atan(x: f64): f64 {
+  if (x != x || x == 0.0) { return x; }
+  const size = x.abs();
+  // The angle is `base + baseLow` and that of `t`.
+  let t = size;
+  let base = 0.0;
+  let baseLow = 0.0;
+  if (size >= 2.4375) {
+    t = -1.0 / size;
+    base = 1.5707963267948966;
+    baseLow = 6.123233995736766e-17;
+  } else if (size >= 1.1875) {
+    t = (size - 1.5) / (1.0 + 1.5 * size);
+    base = 0.982793723247329;
+    baseLow = 1.3903311031230998e-17;
+  } else if (size >= 0.6875) {
+    t = (size - 1.0) / (size + 1.0);
+    base = 0.7853981633974483;
+    baseLow = 3.061616997868383e-17;
+  } else if (size >= 0.4375) {
+    t = (2.0 * size - 1.0) / (2.0 + size);
+    base = 0.4636476090008061;
+    baseLow = 2.2698777452961687e-17;
+  }
+  const z = t * t;
+  const w = z * z;
+  const s =
+    z *
+      (0.3333333333333293 +
+        w *
+          (0.14285714272503466 +
+            w *
+              (0.09090887133436507 +
+                w *
+                  (0.06661073137387531 + w * (0.049768779946159324 + w * 0.016285820115365782))))) +
+    w *
+      (-0.19999999999876483 +
+        w *
+          (-0.11111110405462356 +
+            w * (-0.0769187620504483 + w * (-0.058335701337905735 + w * -0.036531572744216916))));
+  const angle = base - (t * s - baseLow - t);
+  return x < 0.0 ? -angle : angle;
+}
+
+private function __atan2(y: f64, x: f64): f64 {
+  if (x != x || y != y) { return f64.NAN; }
+  const back = negative(x);
+  let angle = 0.0;
+  if (y == 0.0 || (x.isInfinite() && !y.isInfinite())) {
+    angle = back ? f64.PI : 0.0;
+  } else if (x.isInfinite()) {
+    angle = back ? 3.0 * 0.7853981633974483 : 0.7853981633974483;
+  } else if (x == 0.0 || y.isInfinite()) {
+    angle = 1.5707963267948966;
+  } else {
+    // The quotient may round to zero or infinity, whose angles are still the nearest.
+    const near = __atan((y / x).abs());
+    angle = back ? f64.PI - (near - 1.2246467991473532e-16) : near;
+  }
+  return negative(y) ? -angle : angle;
+}
+
+private const LN2_HIGH: f64 = 0.6931471803691238;
+
+private const LN2_LOW: f64 = 1.9082149292705877e-10;
+
+/// `r` less what makes `e^r = 1 + 2r / (2 - c)`.
+private function expRest(r: f64): f64 {
+  const z = r * r;
+  return r -
+    z *
+      (0.16666666666666602 +
+        z *
+          (-0.0027777777777015593 +
+            z *
+              (6.613756321437934e-05 +
+                z * (-1.6533902205465252e-06 + z * 4.1381367970572385e-08))));
+}
+
+private function __exp(x: f64): f64 {
+  if (x != x) { return x; }
+  if (x > 709.782712893384) { return f64.INFINITY; }
+  if (x < -745.1332191019411) { return 0.0; }
+  // The steps below get the last bit of this one wrong.
+  if (x == 1.0) { return f64.E; }
+  // `x` is `n * ln 2 + big - small`.
+  const n = x.abs() > 0.34657359 ? __floor(x * 1.4426950408889634 + 0.5) : 0.0;
+  const big = x - n * LN2_HIGH;
+  const small = n * LN2_LOW;
+  const r = big - small;
+  const c = expRest(r);
+  return scaled(1.0 + (r * c / (2.0 - c) - small + big), n as i32);
+}
+
+/// `2^power * (1 + rest)`, with `1 + rest` between the root of a half and that of two.
+private final class Scale {
+  public power: f64;
+  public rest: f64;
+}
+
+/// `x`, above zero and finite.
+private function split(x: f64): Scale {
+  const tiny = field(x) == 0;
+  const bits = (tiny ? x * 18014398509481984.0 : x).toBits();
+  const n = bits.wrappingSub(0x3FE6A09E00000000).wrap<i64>() >> 52;
+  const one = f64.fromBits(bits.wrappingSub((n << 52).wrap<u64>()));
+  return new Scale { power: (tiny ? n - 54 : n) as f64, rest: one - 1.0 };
+}
+
+/// What `f - f*f/2` lacks of the logarithm of `1 + f`.
+private function logRest(f: f64): f64 {
+  const s = f / (2.0 + f);
+  const z = s * s;
+  const w = z * z;
+  const r =
+    w * (0.3999999999940942 + w * (0.22222198432149784 + w * 0.15313837699209373)) +
+    z *
+      (0.6666666666666735 +
+        w * (0.2857142874366239 + w * (0.1818357216161805 + w * 0.14798198605116586)));
+  return s * (0.5 * f * f + r);
+}
+
+private function __log(x: f64): f64 {
+  if (x < 0.0) { return f64.NAN; }
+  if (x == 0.0) { return -f64.INFINITY; }
+  if (!x.isFinite()) { return x; }
+  const s = split(x);
+  const f = s.rest;
+  return logRest(f) + s.power * LN2_LOW - 0.5 * f * f + f + s.power * LN2_HIGH;
+}
+
+private function __log2(x: f64): f64 {
+  if (x < 0.0) { return f64.NAN; }
+  if (x == 0.0) { return -f64.INFINITY; }
+  if (!x.isFinite()) { return x; }
+  const s = split(x);
+  const f = s.rest;
+  const half = 0.5 * f * f;
+  const big = high(f - half);
+  const small = f - big - half + logRest(f);
+  // The two products with `1 / ln 2`, itself in two parts, and the whole number, added with no loss.
+  const top = big * 1.4426950407214463;
+  const rest = (small + big) * 1.6751713164886512e-10 + small * 1.4426950407214463;
+  const sum = s.power + top;
+  return rest + (s.power - sum + top) + sum;
+}
+
+private function __pow(x: f64, y: f64): f64 {
+  if (y == 0.0) { return 1.0; }
+  if (x != x || y != y) { return f64.NAN; }
+  const size = x.abs();
+  if (y.isInfinite()) {
+    if (size == 1.0) { return f64.NAN; }
+    return (size > 1.0) == (y > 0.0) ? f64.INFINITY : 0.0;
+  }
+  const whole = __trunc(y) == y;
+  if (x < 0.0 && !whole && size != f64.INFINITY) { return f64.NAN; }
+  // Every float from 2^53 on is even.
+  const odd = whole && y.abs() < 9007199254740992.0 && (y.abs() as u64 & 1) == 1;
+  const r =
+    size == 0.0 || size == f64.INFINITY
+      ? (size == 0.0) == (y > 0.0) ? 0.0 : f64.INFINITY
+      : size == 1.0 ? 1.0 : power(size, y);
+  return odd && negative(x) ? -r : r;
+}
+
+/// `x^y` as `2^(y * log2 x)`, the logarithm in two parts: `x` is above zero, and neither is infinite or NaN.
+private function power(x: f64, y: f64): f64 {
+  if (y == 1.0) { return x; }
+  if (y == -1.0) { return 1.0 / x; }
+  if (y == 2.0) { return x * x; }
+  if (y == 0.5) { return __sqrt(x); }
+  let big = 0.0;
+  let small = 0.0;
+  if (y.abs() > 2147483648.0) {
+    if (x < 0.9999995 || x > 1.0000005) { return (x > 1.0) == (y > 0.0) ? f64.INFINITY : 0.0; }
+    // So near one, four terms of the series do.
+    const t = x - 1.0;
+    const w = t * t * (0.5 - t * (0.3333333333333333 - t * 0.25));
+    // `t` in two parts, whose products with the 24 bits of `1 / ln 2` lose nothing.
+    const th = high(t);
+    const u = 1.4426950216293335 * th;
+    const v = 1.4426950216293335 * (t - th) + (t * 1.9259629911266175e-08 - w * 1.4426950408889634);
+    big = high(u + v);
+    small = v - (big - u);
+  } else {
+    // `x` is `2^n * a`, and `a` near `c`, which is 1 or 1.5.
+    const tiny = field(x) == 0;
+    const bits = (tiny ? x * 9007199254740992.0 : x).toBits();
+    let n = (bits >> 52) as i32 - 1023 - (tiny ? 53 : 0);
+    let a = f64.fromBits(bits & FRACTION | 1023 << 52);
+    if (a >= 1.7320508075688772) {
+      a *= 0.5;
+      n++;
+    }
+    const mid = a >= 1.224744871391589;
+    const c = mid ? 1.5 : 1.0;
+    // `s = (a - c) / (a + c)` in two parts, and from it the logarithm of `a / c`, times 3/2.
+    const u = a - c;
+    const v = 1.0 / (a + c);
+    const s = u * v;
+    const sh = high(s);
+    const ah = high(a + c);
+    const al = a - (ah - c);
+    const sl = v * (u - sh * ah - sh * al);
+    const s2 = s * s;
+    const r =
+      s2 *
+        s2 *
+        (0.5999999999999946 +
+          s2 *
+            (0.4285714285785502 +
+              s2 *
+                (0.33333332981837743 +
+                  s2 *
+                    (0.272728123808534 + s2 * (0.23066074577556175 + s2 * 0.20697501780033842))))) +
+      sl * (sh + s);
+    const h2 = sh * sh;
+    const th = high(3.0 + h2 + r);
+    const tl = r - (th - 3.0 - h2);
+    const p = sh * th;
+    const q = sl * th + tl * s;
+    const ph = high(p + q);
+    const pl = q - (ph - p);
+    // Times `2 / (3 ln 2)`, and the logarithm of `c` added.
+    const zh = 0.9617967009544373 * ph;
+    const zl =
+      -7.028461650952758e-09 * ph + pl * 0.9617966939259756 + (mid ? 1.350039202129749e-08 : 0.0);
+    const ch = mid ? 0.5849624872207642 : 0.0;
+    const e = n as f64;
+    big = high(zh + zl + ch + e);
+    small = zl - (big - e - ch - zh);
+  }
+
+  const yh = high(y);
+  let ph = yh * big;
+  const pl = (y - yh) * big + y * small;
+  const z = pl + ph;
+  if (z > 1024.0 || (z == 1024.0 && pl + 8.008566259537294e-17 > z - ph)) { return f64.INFINITY; }
+  if (z < -1075.0 || (z == -1075.0 && pl <= z - ph)) { return 0.0; }
+  const n = z.abs() > 0.5 ? __floor(z + 0.5) : 0.0;
+  ph -= n;
+  const t = high(pl + ph);
+  const u = t * 0.6931471824645996;
+  const v = (pl - (t - ph)) * 0.6931471805599453 + t * -1.904654299957768e-09;
+  const w = u + v;
+  const lost = v - (w - u);
+  const c = expRest(w);
+  return scaled(1.0 - (w * c / (c - 2.0) - (lost + w * lost) - w), n as i32);
+}

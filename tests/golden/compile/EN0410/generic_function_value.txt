@@ -1,0 +1,32 @@
+$ enrang check tests/compile/EN0410/generic_function_value.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0410]: cannot infer the type of `T` in `id`
+ --> tests/compile/EN0410/generic_function_value.fail.en:1:11
+  |
+1 | const f = id; //~ EN0410 "cannot infer the type of `T` in `id`"
+  |           ^^ nothing here decides its type
+  |
+help: add a type annotation
+  = explain: run `enrang explain EN0410`
+
+error[EN0410]: cannot infer the type of `T` in `twice`
+ --> tests/compile/EN0410/generic_function_value.fail.en:2:19
+  |
+2 | console.log(twice(twice, 4)); //~ EN0410
+  |                   ^^^^^ nothing here decides its type
+  |
+help: add a type annotation
+  = explain: run `enrang explain EN0410`
+
+error[EN0410]: cannot infer the type of `T` in `drop`
+ --> tests/compile/EN0410/generic_function_value.fail.en:3:6
+  |
+3 | drop(drop); //~ EN0410
+  |      ^^^^ nothing here decides its type
+  |
+help: add a type annotation
+  = explain: run `enrang explain EN0410`
+
+error: aborting due to 3 previous errors

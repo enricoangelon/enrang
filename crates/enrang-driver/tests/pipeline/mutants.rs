@@ -174,7 +174,7 @@ pub struct Host {
 
 impl Host {
     /// A program of this suite, checked as `main.en`.
-    fn memory(name: String, text: String) -> Host {
+    pub fn memory(name: String, text: String) -> Host {
         Host {
             name,
             file: "main.en".to_owned(),
@@ -189,7 +189,7 @@ impl Host {
     /// A file of the workspace, by its path from the root, with its header and
     /// the files its relative imports read; a header that does not parse makes the
     /// host's case fail rather than the registration of every case.
-    fn disk(path: &str) -> Host {
+    pub fn disk(path: &str) -> Host {
         let read = fs::read_to_string(workspace_root().join(path)).map_err(|e| e.to_string());
         let text = read.clone().unwrap_or_default();
         let header = read.and_then(|text| fixture_header(&text));
@@ -279,6 +279,7 @@ pub fn hosts() -> Vec<Host> {
         crate::review3::accepted(),
         crate::soundfix::accepted(),
         crate::integrate::accepted(),
+        crate::attack::accepted(),
     ];
     for (name, text) in programs.into_iter().flatten() {
         hosts.push(Host::memory(name, text));
@@ -320,6 +321,7 @@ pub fn run(host: &Host) -> Result<Outcome, String> {
     let options = CheckOptions {
         library_entry: host.library,
         project: None,
+        ..CheckOptions::default()
     };
     let mut session = Session::new();
     let mut result = None;
@@ -353,6 +355,7 @@ pub fn run(host: &Host) -> Result<Outcome, String> {
             }
         }
         Err(CheckError::Internal(internal)) => Err(format!("internal error: {}", internal.0)),
+        Err(CheckError::Later(_, what)) => Err(format!("not supported yet: {what}")),
         Err(CheckError::Unreadable { path, error }) => {
             Err(format!("cannot read {}: {error}", path.display()))
         }
@@ -935,6 +938,17 @@ fn draw(host: &Host) -> (Violation, Vec<usize>) {
         places.swap(i, j);
     }
     (violation, places)
+}
+
+/// `host` with the repaired line of the violation its case draws, at the first of its
+/// places where `check` passes it.
+pub fn repaired(host: &Host) -> Option<Host> {
+    let (violation, places) = draw(host);
+    places.into_iter().find_map(|site| {
+        let (text, line) = insert(&host.text, site, violation.fixed, violation.decls);
+        let judged = twin(host, text.clone(), &violation, line);
+        matches!(judged, Ok(Twin::Passes)).then(|| host.with_text(text))
+    })
 }
 
 /// One host's case: `scaled(1)` places taken, the violation rejected as intended

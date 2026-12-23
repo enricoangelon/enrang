@@ -1,0 +1,10 @@
+//! stdout: [99, 105, 116, 116, 224] 5
+const s = "città";
+let out: u32[] = [];
+let i: isize = 0;
+while (i < s.length()) {
+  const c = s.codePointAt(i);
+  out.push(c);
+  i += c < 0x80 ? 1 : 2;
+}
+console.log(out, out.length());

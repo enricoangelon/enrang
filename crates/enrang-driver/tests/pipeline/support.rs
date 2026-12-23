@@ -10,7 +10,7 @@ use enrang_diag::RenderOpts;
 use enrang_driver::{Session, Typed, check_types, run_phase3};
 use enrang_hir::Tcx;
 use enrang_mir::{Bodies, Body, print_module, verify};
-use enrang_target::{TargetOpts, host_target, resolve};
+use enrang_target::{TargetOpts, TargetSpec, host_target, resolve};
 use enrang_testkit::TempDir;
 
 /// A checked program's MIR, before elaboration.
@@ -27,6 +27,12 @@ impl Built {
     }
 }
 
+/// The row `name` of the target table.
+pub fn target(name: &str) -> Arc<TargetSpec> {
+    let row = resolve(name, &TargetOpts::default());
+    Arc::new(row.expect("a target").0)
+}
+
 /// Phases 1 and 2 of `source` as `main.en`; panics with the diagnostics when they
 /// reject it.
 fn checked(source: &str) -> (Session, Typed) {
@@ -39,11 +45,7 @@ fn checked_as(name: &str, source: &str) -> (Session, Typed) {
     let dir = TempDir::new("pipeline");
     dir.write(name, source);
     let mut session = Session::new();
-    let target = Arc::new(
-        resolve(host_target(), &TargetOpts::default())
-            .expect("a target")
-            .0,
-    );
+    let target = target(host_target());
     match check_types(&mut session, dir.path(), Path::new(name), target) {
         Ok(checked) => (session, checked),
         Err(e) => panic!("{e:?}\n{}", session.render(&RenderOpts::default())),
@@ -62,11 +64,7 @@ pub fn checked_program(source: &str) -> enrang_driver::Checked {
     let dir = TempDir::new("pipeline");
     dir.write("main.en", source);
     let mut session = Session::new();
-    let target = Arc::new(
-        resolve(host_target(), &TargetOpts::default())
-            .expect("a target")
-            .0,
-    );
+    let target = target(host_target());
     match enrang_driver::check(&mut session, dir.path(), Path::new("main.en"), target) {
         Ok(checked) => checked,
         Err(e) => panic!("{e:?}\n{}", session.render(&RenderOpts::default())),

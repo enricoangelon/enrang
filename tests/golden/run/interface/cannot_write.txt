@@ -1,0 +1,6 @@
+$ cp lib.en out
+$ enrang check
+[exit 0]
+[stdout]
+[stderr]
+warning: cannot write to out/interfaces/lib.eni: not a directory

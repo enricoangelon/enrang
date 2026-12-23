@@ -1,0 +1,3 @@
+public function third(xs: &i32[]): i32 {
+  return xs[2];
+}

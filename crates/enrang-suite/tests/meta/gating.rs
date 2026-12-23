@@ -22,30 +22,31 @@
 //! exception: their work lands before the commit that closes that milestone, so they
 //! are early, not stale. The real registry and the fake ones go through one function.
 
-use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Mutex, OnceLock};
 
 use enrang_diag::{CURRENT_MILESTONE, Code, FixtureKind, Milestone, explain};
 use enrang_testkit::{
-    FixtureStatus, GateReport, GateRow, Harness, compare, fixture_header, gate_building, reported,
+    FixtureStatus, GateReport, GateRow, Harness, compare, fixture_header, gate_building,
+    in_parallel, reported, scenarios, steady,
 };
 
 use crate::support::{
     Fixture, Golden, PROJECT_TRANSCRIPTS, Place, Ran, being_built, fired_codes, fixtures,
-    gate_transcripts, golden_args, goldens_in, milestone_in, parse_command, run_cached, run_cli_at,
-    stderr_of,
+    gate_transcripts, golden_args, goldens_in, milestone_in, parse_command, read, run_cached,
+    run_cli_at, run_here, stderr_of,
 };
 
 /// The rows reached at `milestone` whose fixture kind the gate cannot run yet. It runs
-/// `Compile` fixtures and `Cli` transcripts; a `Reload` or `TestRun` row needs a firing
-/// scenario of its own kind (TESTING 18), which the bump that reaches the first such
-/// row must teach the gate, and this list is what trips until then.
+/// `Compile` fixtures, `Cli` transcripts and the scenarios of `run` and `test`; a
+/// `Reload` row needs a firing scenario of its own kind (TESTING 18), which the bump that
+/// reaches the first such row must teach the gate, and this list is what trips until then.
 fn unrunnable(milestone: Milestone) -> Vec<Code> {
     Code::ALL
         .iter()
         .copied()
         .filter(|code| code.since() <= milestone)
-        .filter(|code| !matches!(code.fixture(), FixtureKind::Cli | FixtureKind::Compile))
+        .filter(|code| code.fixture() == FixtureKind::Reload)
         .collect()
 }
 
@@ -65,7 +66,7 @@ pub struct Page {
 }
 
 /// The command line, in a place, given its arguments: the real one or a fake.
-pub type Run<'a> = dyn Fn(&Place, &[String]) -> Ran + 'a;
+pub type Run<'a> = dyn Fn(&Place, &[String]) -> Ran + Sync + 'a;
 
 /// Where a registry's evidence comes from.
 pub struct Sources<'a> {
@@ -73,6 +74,9 @@ pub struct Sources<'a> {
     pub goldens: &'a [(Golden, Place)],
     /// The anchored compile fixtures.
     pub fixtures: &'a [Fixture],
+    /// The goldens of the scenarios of `run` and `test`, named `<suite>/<name>`, each
+    /// with whether playing it again gives the golden.
+    pub scenarios: &'a [(Golden, bool)],
     /// A code's explain page.
     pub page: &'a dyn Fn(&str) -> Option<Page>,
     /// The command line, in a place, given its arguments.
@@ -109,6 +113,39 @@ fn firing_transcripts(sources: &Sources<'_>) -> BTreeMap<String, FixtureStatus> 
         }
     }
     fired
+}
+
+/// The best status of each code a scenario's golden fires: any scenario's for a `Cli`
+/// code, and one of `test`'s for a `TestRun` code.
+fn firing_scenarios(sources: &Sources<'_>, kind: FixtureKind) -> BTreeMap<String, FixtureStatus> {
+    let mut fired = BTreeMap::new();
+    for (golden, same) in sources.scenarios {
+        if kind == FixtureKind::TestRun && !golden.name.starts_with("testrun/") {
+            continue;
+        }
+        let status = match same {
+            true => FixtureStatus::Passing,
+            false => FixtureStatus::Failing,
+        };
+        for code in fired_codes(&golden.text) {
+            let best = fired.entry(code).or_insert(FixtureStatus::Failing);
+            *best = best.best(status);
+        }
+    }
+    fired
+}
+
+/// The real scenarios, each played again once.
+pub fn real_scenarios() -> &'static [(Golden, bool)] {
+    static PLAYED: OnceLock<Vec<(Golden, bool)>> = OnceLock::new();
+    PLAYED.get_or_init(|| {
+        in_parallel(&scenarios(), |scenario| {
+            let name = format!("{}/{}", scenario.suite, scenario.name);
+            let text = read(&format!("tests/golden/{name}.txt"));
+            let same = scenario.play(&run_here) == text;
+            (Golden { name, text }, same)
+        })
+    })
 }
 
 /// `enrang check` on a fixture, from the workspace root, as the CLI fixture runner
@@ -253,7 +290,10 @@ fn check_page(code: &str, text: &str, failing: bool, sources: &Sources<'_>) -> O
 /// nothing else, with an empty stdout, exiting 1 for an error and 0 for a warning, as
 /// a firing fixture does, and its fixed source must pass `check`. For any other row its
 /// failing section must be a transcript of a real command, run in a fresh project,
-/// that fires the code with exactly this stderr.
+/// that fires the code with exactly this stderr; or, for a command that needs files,
+/// those files, the command run beside them, and a part of what it prints that has the
+/// code, but for the fuel it says was used; the fixed section then holds the files with
+/// which the command exits 0.
 fn page_status(row: &Row<'_>, sources: &Sources<'_>) -> FixtureStatus {
     let Some(page) = (sources.page)(row.name) else {
         return FixtureStatus::Missing;
@@ -276,6 +316,28 @@ fn page_status(row: &Row<'_>, sources: &Sources<'_>) -> FixtureStatus {
             && fired_codes(&failing.stderr) == BTreeSet::from([row.name.to_owned()]);
         let compiles = (fixed.code, fixed.stdout.as_str(), fixed.stderr.as_str()) == (0, "", "");
         fires && compiles
+    } else if page.failing.starts_with(FILE_MARK) {
+        let run = |text: &str, failing: bool| {
+            let (files, rest) = text.split_once("\n$ enrang ")?;
+            let (command, prints) = rest.split_once('\n').unwrap_or((rest, ""));
+            let files = page_files(row.name, files, failing);
+            let args = parse_command(&format!("$ enrang {command}")).ok()?;
+            Some((
+                (sources.run)(&Place::Files(files), &args),
+                prints.to_owned(),
+            ))
+        };
+        let (Some((failed, prints)), Some((fixed, _))) =
+            (run(&page.failing, true), run(&page.fixed, false))
+        else {
+            return FixtureStatus::Failing;
+        };
+        let whole = steady(&format!("{}{}", failed.stdout, failed.stderr));
+        let shown = steady(&format!("{prints}\n"));
+        failed.code != 0
+            && fired_codes(&prints).contains(row.name)
+            && whole.contains(&shown)
+            && fixed.code == 0
     } else {
         let (command, expected) = page.failing.split_once('\n').unwrap_or((&page.failing, ""));
         let Ok(args) = parse_command(command) else {
@@ -302,21 +364,19 @@ pub fn gate_registry(rows: &[Row<'_>], sources: &Sources<'_>, current: Milestone
     let transcripts = firing_transcripts(sources);
     let anchored = firing_fixtures(sources);
     let near = near_misses(sources);
+    let scenes = firing_scenarios(sources, FixtureKind::Cli);
+    let tests = firing_scenarios(sources, FixtureKind::TestRun);
     let status_in = |map: &BTreeMap<String, FixtureStatus>, name: &str| {
         map.get(name).copied().unwrap_or(FixtureStatus::Missing)
     };
     let mut lines: Vec<(String, Milestone, FixtureStatus)> = Vec::new();
     for row in rows {
-        let (own, other) = if row.fixture == FixtureKind::Compile {
-            (
-                status_in(&anchored, row.name),
-                status_in(&transcripts, row.name),
-            )
-        } else {
-            (
-                status_in(&transcripts, row.name),
-                status_in(&anchored, row.name),
-            )
+        let source = status_in(&anchored, row.name);
+        let command = status_in(&transcripts, row.name).best(status_in(&scenes, row.name));
+        let (own, other) = match row.fixture {
+            FixtureKind::Compile => (source, command),
+            FixtureKind::TestRun => (status_in(&tests, row.name), command.best(source)),
+            _ => (command, source),
         };
         let reached = row.since <= current;
         let fires = if reached { own } else { own.best(other) };
@@ -344,6 +404,7 @@ pub fn gate_registry(rows: &[Row<'_>], sources: &Sources<'_>, current: Milestone
         .keys()
         .chain(anchored.keys())
         .chain(near.keys())
+        .chain(scenes.keys())
         .chain(sources.fixtures.iter().map(|fixture| &fixture.code))
         .collect();
     report.orphans = claimed
@@ -376,6 +437,7 @@ fn real_page(name: &str) -> Option<Page> {
 pub fn real_report_at(goldens: &[(Golden, Place)], milestone: Milestone) -> GateReport {
     let fixtures = fixtures();
     let sources = Sources {
+        scenarios: real_scenarios(),
         goldens,
         fixtures: &fixtures,
         page: &real_page,
@@ -562,6 +624,7 @@ fn full_fake(current: Milestone) -> GateReport {
         _ => None,
     };
     let sources = Sources {
+        scenarios: &[],
         goldens: &goldens,
         fixtures: &[],
         page: &page,
@@ -648,6 +711,7 @@ fn compile_fake(current: Milestone) -> GateReport {
     // A later row is stale on any passing evidence, of its own kind or not.
     let goldens = [fake_golden("later-compile", &fake_error("EN9108"))];
     let sources = Sources {
+        scenarios: &[],
         goldens: &goldens,
         fixtures: &fixtures,
         page: &page,
@@ -731,6 +795,7 @@ fn rules_fake(current: Milestone) -> GateReport {
     };
     let goldens = [fake_golden("by-transcript", &fake_error("EN9202"))];
     let sources = Sources {
+        scenarios: &[],
         goldens: &goldens,
         fixtures: &fixtures,
         page: &page,
@@ -783,7 +848,21 @@ pub fn register(h: &mut Harness) {
             // `Compile` row, so each has three lines, all of them enforced at M2.
             let report = real_report_at(&gate_transcripts(), Milestone::M2);
             assert!(report.gaps.is_empty(), "\n{report}");
-            assert!(report.is_clean(), "\n{report}");
+            // M2 built M3, so evidence that lands early for a row due after M3, up to
+            // the milestone being built now (M4), reads as stale from M2. That says
+            // nothing about closing M2; any other stale row does.
+            let building = being_built(CURRENT_MILESTONE);
+            let after_m2 = being_built(Milestone::M2);
+            let stale: Vec<&str> = (report.stale.iter())
+                .filter(|finding| {
+                    !milestone_in(&finding.since)
+                        .is_some_and(|since| since > after_m2 && since <= building)
+                })
+                .map(|finding| finding.id.as_str())
+                .collect();
+            assert_eq!(stale, Vec::<&str>::new(), "\n{report}");
+            assert!(report.duplicates.is_empty(), "\n{report}");
+            assert!(report.orphans.is_empty(), "\n{report}");
             assert_eq!(report.enforced, enforced_lines(Milestone::M2));
             let m2: Vec<Code> = Code::ALL
                 .iter()
@@ -823,6 +902,7 @@ pub fn register(h: &mut Harness) {
                 (fixtures(), &page, vec!["EN0402 page"]),
             ] {
                 let sources = Sources {
+                    scenarios: &[],
                     goldens: &goldens,
                     fixtures: &fixtures,
                     page,
@@ -892,6 +972,7 @@ pub fn register(h: &mut Harness) {
                 (fixtures(), &page, vec!["EN0618 page"]),
             ] {
                 let sources = Sources {
+                    scenarios: &[],
                     goldens: &goldens,
                     fixtures: &fixtures,
                     page,
@@ -928,6 +1009,13 @@ pub fn register(h: &mut Harness) {
             for (golden, _) in &gate_transcripts() {
                 fired.extend(fired_codes(stderr_of(&golden.text)));
             }
+            let mut tests: BTreeSet<String> = BTreeSet::new();
+            for (golden, _) in real_scenarios() {
+                fired.extend(fired_codes(&golden.text));
+                if golden.name.starts_with("testrun/") {
+                    tests.extend(fired_codes(&golden.text));
+                }
+            }
             let mut anchored: BTreeSet<String> = BTreeSet::new();
             for fixture in fixtures() {
                 if let Ok(anchors) = &fixture.anchors {
@@ -937,6 +1025,7 @@ pub fn register(h: &mut Harness) {
             for code in Code::ALL.iter().filter(|code| code.reached()) {
                 let evidence = match code.fixture() {
                     FixtureKind::Compile => &anchored,
+                    FixtureKind::TestRun => &tests,
                     _ => &fired,
                 };
                 assert!(evidence.contains(code.name()), "{code}");
@@ -989,6 +1078,7 @@ pub fn register(h: &mut Harness) {
                 .collect();
             let goldens = gate_transcripts();
             let sources = Sources {
+                scenarios: real_scenarios(),
                 goldens: &goldens,
                 fixtures: &fixtures,
                 page: &real_page,
@@ -1020,13 +1110,14 @@ pub fn register(h: &mut Harness) {
             let next = being_built(CURRENT_MILESTONE);
             let later = Code::ALL
                 .iter()
-                .find(|code| code.fixture() == FixtureKind::Cli && code.since() > next)
-                .expect("a command-line row after the milestone being built");
+                .find(|code| code.since() > next)
+                .expect("a row after the milestone being built");
             let stderr = format!("error[{later}]: invented\n");
             let cli = FakeCli::new([("target", stderr.as_str())]);
             let goldens = [fake_golden("target", &stderr)];
             let page = |_: &str| None;
             let sources = Sources {
+ scenarios: &[],
                 goldens: &goldens,
                 fixtures: &[],
                 page: &page,
@@ -1043,6 +1134,7 @@ pub fn register(h: &mut Harness) {
         let rows = [fake_row("EN9001", Milestone::M0), fake_row("EN9002", Milestone::M2)];
         let page = |_: &str| None;
         let sources = Sources {
+ scenarios: &[],
             goldens: &goldens,
             fixtures: &[],
             page: &page,
@@ -1117,6 +1209,7 @@ pub fn register(h: &mut Harness) {
         ];
         let page = |name: &str| (name == "EN9001").then(|| fake_transcript("clean", "EN9001"));
         let sources = Sources {
+            scenarios: &[],
             goldens: &goldens,
             fixtures: &[],
             page: &page,
@@ -1172,6 +1265,7 @@ pub fn register(h: &mut Harness) {
             })
         };
         let sources = Sources {
+            scenarios: &[],
             goldens: &[],
             fixtures: &[],
             page: &page,
@@ -1329,6 +1423,7 @@ pub fn register(h: &mut Harness) {
             };
             let gated = |fixtures: &[Fixture]| {
                 let sources = Sources {
+                    scenarios: &[],
                     goldens: &[],
                     fixtures,
                     page: &page,
@@ -1372,6 +1467,7 @@ pub fn register(h: &mut Harness) {
         )];
         let page = |_: &str| None;
         let sources = Sources {
+            scenarios: &[],
             goldens: &goldens,
             fixtures: &fixtures,
             page: &page,
@@ -1402,6 +1498,7 @@ pub fn register(h: &mut Harness) {
                 })
             };
             let sources = Sources {
+ scenarios: &[],
                 goldens: &[],
                 fixtures: &[],
                 page: &page,
@@ -1435,7 +1532,7 @@ pub fn register(h: &mut Harness) {
                 page_files("EN9101", "x", false),
                 [("page.en".to_owned(), b"x\n".to_vec())]
             );
-            let seen = RefCell::new(Vec::new());
+            let seen = Mutex::new(Vec::new());
             let page = |_: &str| {
                 Some(Page {
                     failing: failing.to_owned(),
@@ -1447,7 +1544,8 @@ pub fn register(h: &mut Harness) {
                     panic!("a page runs in a directory of its own files")
                 };
                 let names: Vec<&str> = files.iter().map(|(name, _)| name.as_str()).collect();
-                seen.borrow_mut()
+                seen.lock()
+                    .expect("the list")
                     .push(format!("{} in {}", args.join(" "), names.join(" ")));
                 let stderr = if names.len() == 2 {
                     "error[EN9101]: fake\n --> main.en:1:10\n"
@@ -1461,6 +1559,7 @@ pub fn register(h: &mut Harness) {
                 }
             };
             let sources = Sources {
+ scenarios: &[],
                 goldens: &[],
                 fixtures: &[],
                 page: &page,
@@ -1469,7 +1568,7 @@ pub fn register(h: &mut Harness) {
             let row = fake_compile_row("EN9101", Milestone::M0);
             assert_eq!(page_status(&row, &sources), FixtureStatus::Passing);
             assert_eq!(
-                *seen.borrow(),
+                *seen.lock().expect("the list"),
                 ["check main.en in main.en user.en", "check page.en in page.en"]
             );
         },
@@ -1496,6 +1595,7 @@ pub fn register(h: &mut Harness) {
                 })
             };
             let sources = Sources {
+ scenarios: &[],
                 goldens: &[],
                 fixtures: &[],
                 page: &page,
@@ -1543,6 +1643,7 @@ pub fn register(h: &mut Harness) {
                     })
                 };
                 let sources = Sources {
+                    scenarios: &[],
                     goldens: &[],
                     fixtures: &[],
                     page: &page,
@@ -1574,6 +1675,81 @@ pub fn register(h: &mut Harness) {
             assert_eq!(status(&several, &passes), FixtureStatus::Passing);
         },
     );
+    h.case(
+        "gating/a page with files runs its command beside them",
+        || {
+            let block = "fail[T0001]: x\n = note: used 5 of 9 fuel\n";
+            let cli = FakeCli::new([("bad", ""), ("good", ""), ("both", "")])
+                .breaking("bad", 1, &format!("FAIL a\n\n{block}\nTests  1 failed\n"))
+                .breaking("both", 0, block);
+            let run = |place: &Place, args: &[String]| {
+                assert_eq!(args, ["test", "a.test.en"]);
+                cli.run(place, args)
+            };
+            let row = Row {
+                fixture: FixtureKind::TestRun,
+                ..fake_row("T0001", Milestone::M4)
+            };
+            let status = |failing: &str, prints: &str, fixed: &str| {
+                let command = "$ enrang test a.test.en";
+                let page = |_: &str| {
+                    Some(Page {
+                        failing: format!("// file: a.test.en\n{failing}\n{command}\n{prints}"),
+                        fixed: format!("// file: a.test.en\n{fixed}\n{command}"),
+                    })
+                };
+                let sources = Sources {
+                    scenarios: &[],
+                    goldens: &[],
+                    fixtures: &[],
+                    page: &page,
+                    run: &run,
+                };
+                page_status(&row, &sources)
+            };
+            let (good, bad) = (FixtureStatus::Passing, FixtureStatus::Failing);
+            let block = block.trim_end();
+            assert_eq!(status("bad", block, "good"), good);
+            // It may stop before the end, and the fuel may change.
+            assert_eq!(status("bad", "fail[T0001]: x", "good"), good);
+            assert_eq!(status("bad", &block.replace("5 of", "7 of"), "good"), good);
+            // It shows something else, or not the code; it doesn't fail; its fix fails.
+            assert_eq!(status("bad", "fail[T0001]: y", "good"), bad);
+            assert_eq!(status("bad", "FAIL a", "good"), bad);
+            assert_eq!(status("both", block, "good"), bad);
+            assert_eq!(status("bad", block, "bad"), bad);
+        },
+    );
+    h.case(
+        "gating/a TestRun row needs a scenario of `test` that plays again",
+        || {
+            let scene = |name: &str, same: bool| {
+                let text = "$ enrang test\nfail[T0001]: x\n".to_owned();
+                let name = name.to_owned();
+                (Golden { name, text }, same)
+            };
+            let fires = |scenarios: &[(Golden, bool)], kind: FixtureKind| {
+                let row = Row {
+                    fixture: kind,
+                    ..fake_row("T0001", Milestone::M0)
+                };
+                let sources = Sources {
+                    scenarios,
+                    goldens: &[],
+                    fixtures: &[],
+                    page: &|_: &str| None,
+                    run: &|_, _| unreachable!("nothing runs"),
+                };
+                let report = gate_registry(&[row], &sources, Milestone::M4);
+                !report.gaps.iter().any(|gap| gap.id == "T0001 fires")
+            };
+            assert!(fires(&[scene("testrun/a", true)], FixtureKind::TestRun));
+            assert!(!fires(&[scene("testrun/a", false)], FixtureKind::TestRun));
+            assert!(!fires(&[scene("run/a", true)], FixtureKind::TestRun));
+            assert!(fires(&[scene("run/a", true)], FixtureKind::Cli));
+            assert!(!fires(&[scene("run/a", true)], FixtureKind::Compile));
+        },
+    );
     h.case("gating/EN0001's failing page source is Latin-1", || {
         assert_eq!(page_source("EN0001", "caf\u{e9}", true), b"caf\xe9\n");
         assert_eq!(
@@ -1590,7 +1766,8 @@ pub fn register(h: &mut Harness) {
         || {
             for code in Code::ALL.iter().filter(|code| code.reached()) {
                 let page = explain(*code).expect("a reached row has a page");
-                if code.fixture() == FixtureKind::Compile {
+                // `page_status` runs those that need files.
+                if code.fixture() == FixtureKind::Compile || page.failing.starts_with(FILE_MARK) {
                     continue;
                 }
                 let (command, expected) = page.failing.split_once('\n').expect("a transcript");
@@ -1606,6 +1783,7 @@ pub fn register(h: &mut Harness) {
         let fixtures = fixtures();
         let goldens: [(Golden, Place); 0] = [];
         let sources = Sources {
+            scenarios: real_scenarios(),
             goldens: &goldens,
             fixtures: &fixtures,
             page: &real_page,
@@ -1628,6 +1806,7 @@ pub fn register(h: &mut Harness) {
             let fixtures = fixtures();
             let goldens: [(Golden, Place); 0] = [];
             let sources = Sources {
+                scenarios: real_scenarios(),
                 goldens: &goldens,
                 fixtures: &fixtures,
                 page: &real_page,
@@ -1664,20 +1843,13 @@ pub fn register(h: &mut Harness) {
         },
     );
     h.case(
-        "gating/the bump that reaches the first TestRun rows must teach the gate their kind",
+        "gating/the bump that reaches the first Reload rows must teach the gate their kind",
         || {
-            // At M4 `enrang test` arrives, and with it the first `TestRun` rows, whose
+            // At M6 `enrang dev` arrives, and with it the first `Reload` rows, whose
             // evidence TESTING 18 says is a firing scenario of that kind, not a
             // transcript. Until the gate runs them, this trips on that bump.
-            let tripped = unrunnable(Milestone::M4);
-            assert!(tripped.contains(&Code::EN1106), "{tripped:?}");
-            assert!(
-                tripped
-                    .iter()
-                    .all(|code| code.fixture() == FixtureKind::TestRun),
-                "{tripped:?}"
-            );
-            assert_eq!(unrunnable(Milestone::M3), Vec::<Code>::new());
+            assert!(!unrunnable(Milestone::M6).is_empty());
+            assert_eq!(unrunnable(Milestone::M5), Vec::<Code>::new());
         },
     );
     let fired_rows: &[(&str, &[&str])] = &[

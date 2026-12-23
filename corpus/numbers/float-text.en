@@ -1,0 +1,9 @@
+//! stdout: file
+console.log(1.0, 1.5, 0.1 + 0.2, 100.0 / 3.0);
+console.log(1e21, 1e20, 123456789012345680000.0);
+console.log(1e-6, 1e-7, 0.000123, 1.5e-9);
+console.log(-0.0, 0.0, 1.0 / 3.0, 2.0 / 3.0);
+const zero = 0.0;
+console.log(zero / zero, 1.0 / zero, -1.0 / zero);
+console.log(5e-324, 1.7976931348623157e308, 2.2250738585072014e-308);
+console.log(123456789.125, 2251799813685249.5);

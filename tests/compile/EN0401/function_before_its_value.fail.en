@@ -1,0 +1,2 @@
+const xs = [1, 2, 3];
+console.log(xs.reduce((sum: int, x) => sum + x, 0)); //~ EN0401 "`reduce` takes its function last"

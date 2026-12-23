@@ -1,0 +1,6 @@
+//! stdout: 4
+//! panic: "index 4 is out of bounds for length 3" at 6:1
+let xs = [1, 2, 3];
+xs.insert(3, 4);
+console.log(xs.pop());
+xs.insert(4, 9);

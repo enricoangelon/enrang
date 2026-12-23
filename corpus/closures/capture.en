@@ -1,0 +1,18 @@
+//! stdout: 3\n3\n[3, 6, 9]\n7 15
+let count = 0;
+const bump = () => {
+  count += 1;
+  return count;
+};
+bump();
+bump();
+console.log(bump());
+console.log(count);
+const factor = 3;
+const scale = (x: i64) => x * factor;
+console.log([1, 2, 3].map(x => scale(*x)));
+console.log(apply(x => x - factor, 10), apply(scale, 5));
+
+private function apply(f: (x: i64) => i64, x: i64): i64 {
+  return f(x);
+}

@@ -1,4 +1,5 @@
 //! covers: H31
+//! stdout: 1 [1]
 let list: Pt[] = [new Pt()]; list[0].xs.push(1); const p = firstLanes(&list, false);
 if (p != null) {
   const [u, v] = p; const e = &u[0];

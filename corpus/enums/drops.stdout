@@ -1,0 +1,13 @@
+drop c
+drop b
+drop a
+--
+took d
+drop d
+end of take
+drop e
+kept f
+end of take
+drop f
+none
+end of take

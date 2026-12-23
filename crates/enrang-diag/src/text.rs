@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use enrang_base::{BytePos, FileId, SourceMap, Span};
+use enrang_base::{BytePos, FileId, FileOrigin, SourceMap, Span};
 
 use crate::diagnostic::{Diagnostic, Entry, Severity};
 use crate::snippet::{GutterMark, HelpLine, HelpSection, plan_help};
@@ -340,9 +340,36 @@ impl Writer<'_> {
         }
     }
 
+    /// The labels of a block in a module read from its interface file: that has places
+    /// and no text, so each is at its line and column, `19:3: ...`.
+    fn stored_block(&mut self, block: &LabelBlock<'_>, severity: Severity) {
+        for (line, annotations) in &block.lines {
+            for a in annotations.iter().filter(|a| !a.text.is_empty()) {
+                let style = match a.primary {
+                    true => Style::of(severity),
+                    false => Style::Secondary,
+                };
+                let head = format!("{line}:{}: ", a.column + 1);
+                for (i, text) in a.text.split('\n').enumerate() {
+                    self.gutter(None, GutterMark::Bar);
+                    self.out.push(' ');
+                    match i {
+                        0 => self.out.push_str(&head),
+                        _ => self.out.push_str(&" ".repeat(head.len())),
+                    }
+                    self.paint.push(style, &shown(text), self.out);
+                    self.out.push('\n');
+                }
+            }
+        }
+    }
+
     fn label_block(&mut self, block: &LabelBlock<'_>, severity: Severity) {
         self.location(block.location);
         self.bare_gutter();
+        if self.map.file(block.file).origin == FileOrigin::Stored {
+            return self.stored_block(block, severity);
+        }
         let mut previous: Option<u32> = None;
         for (&line, annotations) in &block.lines {
             if let Some(previous) = previous {

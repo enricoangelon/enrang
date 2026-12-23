@@ -1,0 +1,7 @@
+$ enrang explain EN0824
+[exit 0]
+[stdout]
+EN0824: allocation reachable from an interrupt handler, panic handler or the allocator
+
+No explain page yet: it arrives with milestone M9, and this is milestone M4.
+[stderr]

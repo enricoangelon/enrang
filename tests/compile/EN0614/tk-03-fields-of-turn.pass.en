@@ -1,3 +1,4 @@
+//! stdout: [1] [2]\n[1] [2]
 let ps1 = [new Pair { a: [1], b: [2] }];
 const r = firstFields(&ps1);
 if (r != null) { console.log(*r[0], *r[1]); }

@@ -74,7 +74,7 @@ pub(crate) enum Placement {
 impl Placement {
     /// The placement of a file, by its name.
     pub(crate) fn of(file: &SourceFile) -> Placement {
-        if file.path.to_string_lossy().ends_with(".test.en") {
+        if crate::is_test_file(file) {
             Placement::TestPart
         } else {
             Placement::Module
@@ -149,6 +149,9 @@ pub(crate) struct Parser<'a> {
     undefined_init: Option<(BytePos, BytePos)>,
     /// The right side of a `type` alias is being parsed (EN0216's wording).
     in_alias: bool,
+    /// The statements read before the one being parsed and kept in front of it: the
+    /// first variables of `let i = 0, j = 0;`.
+    earlier: Vec<Stmt>,
 }
 
 /// What `break` and `continue` see around them.
@@ -240,6 +243,7 @@ impl<'a> Parser<'a> {
             param_ty: None,
             undefined_init: None,
             in_alias: false,
+            earlier: Vec::new(),
         }
     }
 

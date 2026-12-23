@@ -1,0 +1,35 @@
+$ enrang test --ci T0007.test.en
+[exit 1]
+[stdout]
+FAIL T0007.test.en
+  a text  FAILED
+  an error that prints itself  FAILED
+
+fail[T0007]: the test returned an error
+ --> T0007.test.en:9:6
+  |
+9 | test("a text", (): Result<void> => { return Err("disk, full"); });
+  |      ^^^^^^^^
+  |
+  = note: error: disk, full
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test T0007.test.en -t "a text"
+  = explain: run `enrang explain T0007`
+
+fail[T0007]: the test returned an error
+  --> T0007.test.en:11:6
+   |
+11 | test("an error that prints itself", (): Result<void, DiskError> => {
+   |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: error: the disk is full, 12 bytes free
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test T0007.test.en -t "an error that prints itself"
+   = explain: run `enrang explain T0007`
+
+Tests  2 failed, 0 passed, 2 total
+[stderr]

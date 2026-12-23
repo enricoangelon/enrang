@@ -1,0 +1,12 @@
+// A call through the base may leave the argument out, so the override needs a default too.
+const a: Box<Scale> = new Box(new Double {});
+console.log(a.by());
+
+private class Scale { public by(p: int = 1): int { return p; } }
+private class Double extends Scale {
+  public override by(p: int): int { return p * 2; } //~ EN0443 "`by` overrides nothing in `Scale`"
+}
+private abstract class Shape { public abstract grow(by: int, limit?: int): int; }
+private class Square extends Shape {
+  public override grow(by: int, limit: int | null): int { return by; } //~ EN0443 "`grow` overrides nothing in `Shape`"
+}

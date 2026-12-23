@@ -1,0 +1,42 @@
+$ enrang check tests/compile/EN0104/return_on_the_next_line.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0104]: `if` needs braces around its body
+ --> tests/compile/EN0104/return_on_the_next_line.fail.en:7:7
+  |
+7 |       return this.width; //~ EN0104
+  |       ^^^^^^^^^^^^^^^^^^ this statement is not in braces
+  |
+help: put the `return` on the line above, where it needs no braces
+  |
+6 ~     if (long) return this.width; //~ EN0104
+  = explain: run `enrang explain EN0104`
+
+error[EN0104]: `else` needs braces around its body
+  --> tests/compile/EN0104/return_on_the_next_line.fail.en:11:7
+   |
+11 |       return 2; //~ EN0104
+   |       ^^^^^^^^^ this statement is not in braces
+   |
+help: put the `return` on the line above, where it needs no braces
+   |
+10 ~     } else return 2; //~ EN0104
+   = explain: run `enrang explain EN0104`
+
+error[EN0104]: `if` needs braces around its body
+  --> tests/compile/EN0104/return_on_the_next_line.fail.en:16:7
+   |
+16 |       return; //~ EN0104
+   |       ^^^^^^^ this statement is not in braces
+17 |       console.log("slam");
+   |       -------------------- indented as if it were inside the `if`
+   |
+help: put the lines indented under the `if` in braces
+   |
+15 |     if (!this.open) {
+   |                    ++
+18 +     }
+   = explain: run `enrang explain EN0104`
+
+error: aborting due to 3 previous errors

@@ -1,0 +1,4 @@
+//! stdout: file
+for (const s of ["", "a", "città", "€", "😀"]) {
+  console.log(s.length(), s.charCount(), s.isEmpty());
+}

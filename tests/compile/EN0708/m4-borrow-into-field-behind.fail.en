@@ -1,0 +1,15 @@
+Pen.run();
+private class Pen {
+  private to: &i64[];
+  public constructor(to: &i64[]) { this.to = to; }
+  public static run(): void {
+    let k = [1];
+    let o = [0];
+    let w = new Pen(&o);
+    const p = &w;
+    p.to = &k;
+    const r = &k[0]; //~ EN0708 "`k[0]` can't be read while `w` may write into it"
+    w.to.push(2);
+    console.log(r);
+  }
+}

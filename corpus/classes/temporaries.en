@@ -1,0 +1,25 @@
+//! stdout: file
+// A temporary of a statement ends with it, one of a condition before the body runs.
+console.log(new Loud("a").text());
+let n = 0;
+while (new Loud("test").text().length() + n < 6) {
+  console.log("body", n);
+  n += 1;
+}
+if (new Loud("if").text() == "if") {
+  console.log("then");
+}
+const kept = new Loud("b").text();
+console.log(kept);
+
+public class Loud {
+  public constructor(private name: string) {}
+
+  public text(): string {
+    return this.name.clone();
+  }
+
+  public destructor() {
+    console.log(`drop ${this.name}`);
+  }
+}

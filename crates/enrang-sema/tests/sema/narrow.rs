@@ -1072,7 +1072,7 @@ fn arrows(h: &mut Harness) {
         || {
             accepts_lib(
                 "public function f(xs: &i64[], p: string | null): void {
-  if (p != null) { xs.forEach(x => console.log(p.length())); p.length(); }
+  if (p != null) { xs.forEach(x => console.log(p.length())); console.log(p.length()); }
 }
 ",
             );

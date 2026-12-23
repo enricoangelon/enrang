@@ -1,0 +1,5 @@
+test("a", { fuel: 1 }, () => {});
+
+test.panics("b", () => {}, "text");
+
+test.each("c", (x: &i32) => {}, () => [1]);

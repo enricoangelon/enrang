@@ -1,0 +1,7 @@
+test("right", () => { expect(1).toBe(1); });
+
+test("wrong", () => { expect("a <b> & \"c\"").toBe("a"); });
+
+test.skip("later", () => {});
+
+test.todo("one day");

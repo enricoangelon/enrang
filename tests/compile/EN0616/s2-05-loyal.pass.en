@@ -1,3 +1,4 @@
+//! stdout: Ada!
 let fan = new Loyal("Ada");
 cheer(&fan);
 

@@ -63,7 +63,7 @@ statements (_1: string[]) -> int {
     _8 = &*_6 [reborrow];
     _9 = const "a": string;
     _10 = &_9 [temp-arg];
-    _11 = "core/prelude"::Eq<&string>::equals(move _8, move _10) -> bb9;
+    _11 = "core/prelude"::Eq<string>::equals(move _8, move _10) -> bb9;
   }
   bb7: {
     _13 = &_2 [auto-borrow]; //~ EN0706 "cannot mutate `queue` while iterating over it"

@@ -1,0 +1,26 @@
+import { Keeper, Lexer, Slot, look, touch } from "./lib";
+
+public class Cursor implements Copy {
+  private v: &i64[];
+
+  public constructor(v: &i64[]) { this.v = v; }
+
+  public poke(): void { touch(this.v); }
+}
+
+public class Sub extends Keeper {
+  private lexer: &Lexer;
+
+  public constructor(s: &string, lexer: &Lexer) {
+    this.lexer = lexer;
+    super(s);
+  }
+
+  public override take(o: &Lexer): void { this.lexer = o; }
+}
+
+public function size(slot: &Slot): isize {
+  if (slot.name == null) return 0;
+  look(slot);
+  return slot.name.length();
+}

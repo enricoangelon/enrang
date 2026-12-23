@@ -62,12 +62,16 @@ pub use adt::{
 pub use body::{
     Adjust, Arm, ArmBody, ArmValue, ArrayPart, ArrowBody, ArrowBodyKind, BinOp, BindingMode, Block,
     Body, BodyOwner, Callee, Capture, CastKind, ConvKind, ErrForm, ExpectArg, ExpectForm, Expr,
-    ExprKind, FieldInits, ForSource, FormKind, HirAsm, LocalDecl, LocalKind, LogOp, OptChain,
-    OptMember, Pat, SpreadKind, Stmt, StmtKind, TplPart, TryKind, UnOp, is_path_place,
+    ExprKind, FieldInits, ForSource, FormKind, HirAsm, LocalDecl, LocalKind, LogOp, Matcher,
+    OptChain, OptMember, Pat, SpreadKind, Stmt, StmtKind, TplPart, TryKind, UnOp, is_path_place,
 };
 pub use consts::{ConstTree, ConstValue, FnRef, StringTable};
-pub use contract::{ClassContract, Contract, Perm, Reason, ResultPerm, RetSources, Store};
+pub use contract::{
+    ClassContract, Contract, Perm, Reason, ResultPerm, RetSources, Store, carrying, is_ref_arg,
+    perm_of, perm_slots, ref_parts,
+};
 pub use def::{AliasDef, Attrs, DefData, DefFlags, DefKind, ModuleInfo, Repr, Vis};
+pub use display::quote;
 pub use enrang_target::{Feature, FeatureSet};
 pub use ids::{
     AdtId, ArrowId, BoundId, DefId, ExprId, FactId, FieldIdx, FnSigId, GenericsId, HostCallId,
@@ -77,9 +81,12 @@ pub use intrinsic::{AluOp, IntrinsicKind, IntrinsicName};
 pub use lang::{LangItem, LangLayer};
 pub use member::{FoundMethod, MemberKind, MemberRef};
 pub use narrow::{Fact, FactInfo, FactPath, NarrowRecord, PathStep, RecordKind};
-pub use path::{CTOR_SEGMENT, DTOR_SEGMENT, ItemPath, ModulePath};
+pub use path::{CTOR_SEGMENT, DTOR_SEGMENT, ItemPath, ModulePath, STATIC_OVERLOAD};
 pub use predicates::{is_slot_type, is_value_type};
-pub use program::{CheckedProgram, Entry, SatisfactionRecord, TestItem, TestItemKind, TopVarInfo};
+pub use program::{
+    AllowedPath, CheckedProgram, CompileKind, Entry, Imported, Named, SatisfactionRecord, TestItem,
+    TestItemKind, TestMode, TestOptions, TopVarInfo,
+};
 pub use res::{FormName, PrimTy, Res};
 pub use sig::{
     Bound, FnDecl, FnSig, Generics, Implicit, Mark, OncePerType, ParamEnv, ParamSig, Receiver,

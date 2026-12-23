@@ -1,0 +1,4 @@
+enrang check => 0
+cp out/interfaces/greet.eni greet.eni
+enrang check greet.eni => 2
+enrang fmt greet.eni => 2

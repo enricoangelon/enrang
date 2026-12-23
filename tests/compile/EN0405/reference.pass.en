@@ -1,0 +1,2 @@
+const names = ["a", "b"];
+for (const i of &[0, 1]) { console.log(names[*i]); }

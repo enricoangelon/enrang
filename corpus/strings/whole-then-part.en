@@ -1,0 +1,54 @@
+//! stdout: file
+let v = "some text".toUpperCase();
+let w = "other".toUpperCase();
+let q = &v;
+*q += "x";
+q = q.slice(0, 2);
+console.log(q);
+q = &w;
+*q += "y";
+console.log(q);
+for (let i = 0; i < 3; i++) {
+  const r = q;
+  q = q.slice(1);
+  console.log(r, q);
+}
+let t: [&string, i64] = [&v, 1];
+*t[0] += "x";
+show(&t);
+aim(&t, &w);
+console.log(t);
+*t[0] += "z";
+console.log(w);
+let u: [&string, i64] = ["lit", 1];
+show(&u);
+u = [&v, 3];
+*u[0] += "@";
+show(&u);
+let n: &string | null = &v;
+if (n != null) { *n += "#"; }
+n = v.slice(2, 5);
+console.log(n);
+n = null;
+console.log(n);
+let p = &v;
+if (p.length() > 3) { *p += "~"; } else { p = p.slice(1); }
+console.log(p);
+let whole = &w;
+let add = () => { *whole += "!"; };
+add();
+whole = whole.slice(0, 2);
+console.log(whole);
+p = p.slice(0, 1);
+console.log(p, pick(p, "lit"));
+let k = pick(&v, &w);
+*k += "k";
+console.log(k);
+k = pick("b", &v);
+console.log(k, w);
+k = pick(k.slice(1), k);
+console.log(k, v);
+
+private function show(t: &[&string, i64]): void { console.log(t[0], t[1]); }
+private function aim(let t: &[&string, i64], s: &string): void { t[0] = s; }
+private function pick<T>(a: &T, b: &T): &T { return b; }

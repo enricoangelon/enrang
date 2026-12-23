@@ -1,0 +1,13 @@
+enrang test --reporter=dots deep/../a.test.en => 1
+cat out/.last-failed
+enrang test --only-failed -t right => 2
+enrang test --only-failed -t lines => 1
+cp renamed a.test.en
+enrang test --only-failed => 1
+cat out/.last-failed
+cp only a.test.en
+enrang test => 0
+cat out/.last-failed
+cp gone a.test.en
+enrang test --only-failed => 0
+enrang test --only-failed -t right => 0

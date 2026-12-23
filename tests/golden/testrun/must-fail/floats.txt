@@ -1,0 +1,101 @@
+$ enrang test --ci floats.test.en
+[exit 1]
+[stdout]
+FAIL floats.test.en
+  toBeCloseTo  FAILED
+  not toBeCloseTo  FAILED
+  toBeNaN  FAILED
+  not toBeNaN  FAILED
+  toHaveBits  FAILED
+  not toHaveBits  FAILED
+
+fail[T0001]: `toBeCloseTo` does not hold
+ --> floats.test.en:3:36
+  |
+3 | test("toBeCloseTo", () => { expect(1.0).toBeCloseTo(1.2, 0.1); });
+  |                                    ^^^ actual
+  |                                                     --- expected
+  |
+  = note: expected: 1.2, give or take 0.1
+  = note: actual: 1
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test floats.test.en -t "toBeCloseTo"
+  = explain: run `enrang explain T0001`
+
+fail[T0001]: `not.toBeCloseTo` does not hold
+ --> floats.test.en:5:40
+  |
+5 | test("not toBeCloseTo", () => { expect(0.1 + 0.2).not.toBeCloseTo(0.3, 0.001); });
+  |                                        ^^^^^^^^^ actual
+  |                                                                   --- expected
+  |
+  = note: expected: not 0.3, give or take 0.001
+  = note: actual: 0.30000000000000004
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test floats.test.en -t "not toBeCloseTo"
+  = explain: run `enrang explain T0001`
+
+fail[T0001]: `toBeNaN` does not hold
+ --> floats.test.en:7:32
+  |
+7 | test("toBeNaN", () => { expect(ZERO).toBeNaN(); });
+  |                                ^^^^ actual
+  |
+  = note: expected: NaN
+  = note: actual: 0
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test floats.test.en -t "toBeNaN"
+  = explain: run `enrang explain T0001`
+
+fail[T0001]: `not.toBeNaN` does not hold
+ --> floats.test.en:9:36
+  |
+9 | test("not toBeNaN", () => { expect(ZERO / ZERO).not.toBeNaN(); });
+  |                                    ^^^^^^^^^^^ actual
+  |
+  = note: expected: not NaN
+  = note: actual: NaN
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test floats.test.en -t "not toBeNaN"
+  = explain: run `enrang explain T0001`
+
+fail[T0001]: `toHaveBits` does not hold
+  --> floats.test.en:11:35
+   |
+11 | test("toHaveBits", () => { expect(1.0 as f32).toHaveBits(0x3F800001); });
+   |                                   ^^^^^^^^^^ actual
+   |                                                          ---------- expected
+   |
+   = note: expected: the bits 0x3f800001
+   = note: actual: the bits 0x3f800000, of 1
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test floats.test.en -t "toHaveBits"
+   = explain: run `enrang explain T0001`
+
+fail[T0001]: `not.toHaveBits` does not hold
+  --> floats.test.en:13:39
+   |
+13 | test("not toHaveBits", () => { expect(1.0).not.toHaveBits(0x3FF0000000000000); });
+   |                                       ^^^ actual
+   |                                                           ------------------ expected
+   |
+   = note: expected: not the bits 0x3ff0000000000000
+   = note: actual: the bits 0x3ff0000000000000, of 1
+   = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+   |
+   | enrang test floats.test.en -t "not toHaveBits"
+   = explain: run `enrang explain T0001`
+
+Tests  6 failed, 0 passed, 6 total
+[stderr]

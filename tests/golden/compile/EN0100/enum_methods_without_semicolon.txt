@@ -1,0 +1,17 @@
+$ enrang check tests/compile/EN0100/enum_methods_without_semicolon.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0100]: expected `;` between an enum's cases and its methods
+ --> tests/compile/EN0100/enum_methods_without_semicolon.fail.en:5:3
+  |
+5 |   public next(): Signal { //~ EN0100 "expected `;` between an enum's cases and its methods"
+  |   ^^^^^^ the first method starts here
+  |
+help: end the cases with `;`
+  |
+4 |   Go;
+  |     ~
+  = explain: run `enrang explain EN0100`
+
+error: aborting due to 1 previous error

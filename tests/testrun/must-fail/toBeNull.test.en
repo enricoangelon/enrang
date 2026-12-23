@@ -1,0 +1,8 @@
+private function names(): string[] { return ["Ada"]; }
+
+test("toBeNull", () => { expect(names().last()).toBeNull(); });
+
+test("not", () => {
+  const none: i32[] = [];
+  expect(none.last()).not.toBeNull();
+});

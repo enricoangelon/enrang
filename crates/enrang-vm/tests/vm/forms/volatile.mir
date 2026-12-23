@@ -1,0 +1,22 @@
+//! vm: exit 78
+// A volatile access is a load or a store.
+fn main() -> int {
+  let _1: u16 temp;
+  let _2: *u16 temp;
+  let _3: u16 temp;
+  let _4: int temp;
+  let _5: int temp;
+  region r0: whole;
+  bb0: {
+    _1 = const 7: u16;
+    _2 = addr_of _1;
+    _3 = intrinsic VolatileRead(copy _2) @ r0;
+    _4 = cast(int_to_int, copy _3, int);
+    _0 = copy _4;
+    intrinsic VolatileWrite(copy _2, const 8: u16) @ r0;
+    _5 = cast(int_to_int, copy _1, int);
+    _0 = checked_mul(copy _0, const 10: int);
+    _0 = checked_add(copy _0, copy _5);
+    return;
+  }
+}

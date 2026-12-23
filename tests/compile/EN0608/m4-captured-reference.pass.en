@@ -1,0 +1,26 @@
+const xs: i64[] = [1, 2];
+const v = &xs;
+let f = () => { console.log(v.length()); };
+f();
+let g = () => { let h = () => { console.log(v[0]); }; h(); };
+g();
+each(() => { show(v); });
+for (const x of &xs) {
+  let say = () => { console.log(x); };
+  say();
+}
+let ys = [3];
+let m: &i64[] | null = &ys;
+let add = () => { m?.push(6); };
+add();
+console.log(xs, ys);
+work([1, 2]);
+
+private function each(f: () => void): void { f(); }
+private function show(xs: &i64[]): void { console.log(xs); }
+private function work(let ys: i64[]): void {
+  const v = &ys;
+  let f = () => { v.push(3); };
+  f();
+  console.log(ys);
+}

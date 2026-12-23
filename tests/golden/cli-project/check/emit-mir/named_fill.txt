@@ -52,8 +52,31 @@ statements (_1: string[]) -> int {
     storage_dead(_5);
     drop_glue(_2);
     storage_dead(_2);
+    _0 = const 0: int;
     drop_glue(_1);
     return;
+  }
+}
+
+shim implicit_ctor(Solo) (_1: &Solo) -> void {
+  phase elaborated;
+  let _1: &Solo; // this
+  bb0: {
+    switch const overridden(v): bool [0: bb2, otherwise: bb1];
+  }
+  bb1: {
+    switch const overridden(label): bool [0: bb4, otherwise: bb3];
+  }
+  bb2: {
+    field_init((*_1).v, const 1: i64);
+    goto bb1;
+  }
+  bb3: {
+    return;
+  }
+  bb4: {
+    field_init((*_1).label, const "solo": string);
+    goto bb3;
   }
 }
 

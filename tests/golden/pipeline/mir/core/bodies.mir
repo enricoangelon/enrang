@@ -55,6 +55,7 @@ statements (_1: string[]) -> int {
     drop(_3);
     storage_dead(_3);
     storage_dead(_2);
+    _0 = const 0: int;
     drop(_1);
     return;
   }

@@ -1,0 +1,28 @@
+//! stdout: file
+// An array given as a default is made only when the call leaves it out.
+show(1);
+show(2, [5]);
+show(3, []);
+console.log(new Bag().total(), new Bag([4, 6]).total(), new Bag().with(), new Bag().with([9]));
+
+private function show(n: i64, xs: i64[] = [1, 2], ys: i64[] = [...xs, n]): void {
+  console.log(n, xs, ys);
+}
+
+private class Bag {
+  private items: i64[];
+
+  public constructor(items: i64[] = [1, 2, 3]) { this.items = items; }
+
+  public total(): i64 {
+    let sum: i64 = 0;
+    for (const n of &this.items) { sum += *n; }
+    return sum;
+  }
+
+  public with(more: i64[] = [10, 10]): i64 {
+    let sum = this.total();
+    for (const n of &more) { sum += *n; }
+    return sum;
+  }
+}

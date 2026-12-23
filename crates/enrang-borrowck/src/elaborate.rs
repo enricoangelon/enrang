@@ -153,6 +153,18 @@ pub fn elaborate(tcx: &Tcx, mut b: Body, facts: &BorrowFacts) -> Body {
                     let kind = ConstKind::LiteralAddr(k);
                     *value = Rvalue::Use(Operand::Const(Box::new(Constant { kind, ty })));
                 }
+                // [D27]/[D28]: set `excl` on each `Ref` whose point is exclusive,
+                // before anything moves the statement's places.
+                if facts.exclusive.contains(&q) {
+                    match &mut st.kind {
+                        StatementKind::Assign { value, .. } => {
+                            if let Rvalue::Ref { excl, .. } = value {
+                                *excl = true;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
                 e.stmts.push(st);
             }
             e.stmts.extend(ups(q, span, region));
@@ -481,6 +493,7 @@ fn literal_statics(
                     Rvalue::Ref {
                         place: t,
                         origin: BorrowOrigin::LiteralView,
+                        ..
                     },
                 ..
             } = &st.kind
@@ -496,7 +509,9 @@ fn literal_statics(
                 .map(|o| match o {
                     Operand::Const(c) => match c.kind {
                         ConstKind::Value(v) => Some(ConstTree::Scalar(v)),
-                        ConstKind::LiteralAddr(_) => None,
+                        ConstKind::LiteralAddr(_) | ConstKind::Inst(_) | ConstKind::Static(_) => {
+                            None
+                        }
                     },
                     _ => None,
                 })

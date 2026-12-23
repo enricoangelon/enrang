@@ -1,3 +1,4 @@
+//! stdout: 66\n8\n3
 onKey(65);
 onKey(66, k => console.log(k));
 pad();

@@ -1,0 +1,167 @@
+$ enrang run a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `enrang run` arrives with milestone M5
+note: M5 runs programs natively; `enrang run --vm` runs them in the VM now
+note: this is milestone M4, so nothing was done
+$ enrang run --vm
+[exit 2]
+[stdout]
+[stderr]
+error[EN1305]: file not found: `enrang.json`
+help: give `enrang run` a file, or run `enrang init` to create a project
+  = explain: run `enrang explain EN1305`
+
+error: aborting due to 1 previous error
+$ enrang run --vm missing.en
+[exit 2]
+[stdout]
+[stderr]
+error[EN1305]: file not found: `missing.en`
+  = explain: run `enrang explain EN1305`
+
+error: aborting due to 1 previous error
+$ enrang run --vm --fuel=lots a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `--fuel=lots` is not a whole number
+usage: enrang run --vm [file] [flags] [-- args]
+$ enrang run --vm --max-memory=12Q a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `--max-memory=12Q` is not a size such as `64M`
+usage: enrang run --vm [file] [flags] [-- args]
+$ enrang run --vm --target=i386-linux a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `enrang run --target` arrives with milestone M5
+note: with `--vm` the layout is chosen by `--layout=vm64` or `--layout=vm32`
+note: this is milestone M4, so nothing was done
+$ enrang run --vm --cpu=native a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `enrang run --cpu` arrives with milestone M5
+note: with `--vm` the layout is chosen by `--layout=vm64` or `--layout=vm32`
+note: this is milestone M4, so nothing was done
+$ enrang run --vm --float=x87 a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `enrang run --float` arrives with milestone M5
+note: with `--vm` the layout is chosen by `--layout=vm64` or `--layout=vm32`
+note: this is milestone M4, so nothing was done
+$ enrang run --vm --emit=mir a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `--emit` is a flag of `enrang check`
+usage: enrang run --vm [file] [flags] [-- args]
+$ enrang run --vm --layuot=vm32 a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `--layuot=vm32` is not a flag of `enrang run`
+help: did you mean `--layout`?
+usage: enrang run --vm [file] [flags] [-- args]
+$ enrang run --vm --allow-net a.en
+[exit 0]
+[stdout]
+ran
+[stderr]
+note: Enrang has no network API yet, so `--allow-net` allows nothing
+$ enrang run --vm --allocator=enrang a.en
+[exit 0]
+[stdout]
+ran
+[stderr]
+$ enrang run --vm --allow-clock --allow-read=src --deny-env a.en
+[exit 0]
+[stdout]
+ran
+[stderr]
+$ enrang run --vm --allow-clock=yes a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `--allow-clock` takes no value
+usage: enrang run --vm [file] [flags] [-- args]
+$ enrang run --vm --allow-net --deny-net=example.com a.en
+[exit 0]
+[stdout]
+ran
+[stderr]
+note: Enrang has no network API yet, so `--allow-net` allows nothing
+$ enrang run --vm --allow-read= a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `--allow-read=` has an empty name in its list
+help: write it as `--allow-read[=<paths>]`
+usage: enrang run --vm [file] [flags] [-- args]
+$ enrang run --vm --allow-env=HOME, a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `--allow-env=HOME,` has an empty name in its list
+help: write it as `--allow-env[=<names>]`
+usage: enrang run --vm [file] [flags] [-- args]
+$ enrang run --vm --deny-write=,out a.en
+[exit 2]
+[stdout]
+[stderr]
+error: `--deny-write=,out` has an empty name in its list
+help: write it as `--deny-write[=<paths>]`
+usage: enrang run --vm [file] [flags] [-- args]
+$ enrang test --emit=mir
+[exit 2]
+[stdout]
+[stderr]
+error: `--emit` is a flag of `enrang check`
+usage: enrang test [paths] [flags]
+$ enrang test --target=i386-linux
+[exit 2]
+[stdout]
+[stderr]
+error: `enrang test --target` arrives with milestone M5
+note: M5 runs tests natively too; today they run in the VM
+note: this is milestone M4, so nothing was done
+$ enrang test --cpu=native
+[exit 2]
+[stdout]
+[stderr]
+error: `enrang test --cpu` arrives with milestone M5
+note: M5 runs tests natively too; today they run in the VM
+note: this is milestone M4, so nothing was done
+$ enrang test --float=x87
+[exit 2]
+[stdout]
+[stderr]
+error: `enrang test --float` arrives with milestone M5
+note: M5 runs tests natively too; today they run in the VM
+note: this is milestone M4, so nothing was done
+$ enrang test --matrix
+[exit 2]
+[stdout]
+[stderr]
+error: `enrang test --matrix` arrives with milestone M5
+note: M5 runs tests natively too; today they run in the VM
+note: this is milestone M4, so nothing was done
+$ enrang test --isolate
+[exit 2]
+[stdout]
+[stderr]
+error: `enrang test --isolate` arrives with milestone M5
+note: M5 runs tests natively too; today they run in the VM
+note: this is milestone M4, so nothing was done
+$ enrang test --watch
+[exit 2]
+[stdout]
+[stderr]
+error: `enrang test --watch` arrives with milestone M6
+note: M6 runs tests again when a file changes, with the dev session
+note: this is milestone M4, so nothing was done

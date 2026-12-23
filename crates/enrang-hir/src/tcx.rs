@@ -320,6 +320,11 @@ impl Tcx {
         HostCallId::new(self.host_calls.len() - 1)
     }
 
+    /// Every host call's name, by id.
+    pub fn host_call_names(&self) -> &[Symbol] {
+        &self.host_calls
+    }
+
     pub fn host_call_name(&self, id: HostCallId) -> Symbol {
         self.host_calls[id.index()]
     }
@@ -525,7 +530,7 @@ impl Tcx {
 
     /// The memoised flag of the borrowing class or tuple type `a`, if one was stored.
     pub fn class_contract_memo(&self, a: AdtId) -> Option<ClassContract> {
-        self.memo.borrow().class_contracts.get(&a).copied()
+        self.memo.borrow().class_contracts.get(&a).cloned()
     }
 
     /// The flag of `a`: the memoised one, or `compute`'s, stored (as
@@ -539,12 +544,8 @@ impl Tcx {
             return done;
         }
         let computed = compute();
-        *self
-            .memo
-            .borrow_mut()
-            .class_contracts
-            .entry(a)
-            .or_insert(computed)
+        let mut memo = self.memo.borrow_mut();
+        memo.class_contracts.entry(a).or_insert(computed).clone()
     }
 
     /// The memoised layout of `t`, if `enrang-layout` stored one.
@@ -583,6 +584,11 @@ impl Tcx {
 
     pub fn sig_opt(&self, d: DefId) -> Option<&FnSig> {
         self.sigs.get(&d)
+    }
+
+    /// Whether `def` is an `unsafe function` or `@naked`: all of its body is `unsafe`.
+    pub fn is_unsafe_fn(&self, def: DefId) -> bool {
+        self.def(def).attrs.naked || self.sig_opt(def).is_some_and(|s| s.unsafety)
     }
 
     /// Whether `d` takes `this` as its first argument, parameter 0 of its contract
@@ -645,10 +651,22 @@ impl Tcx {
         self.intern_list(&tys)
     }
 
-    /// An ADT's own type, with its parameters as arguments (`Stack<T>`).
+    /// An ADT's own type, with its parameters as arguments (`Stack<T>`, `T[]`).
     pub fn adt_identity(&self, a: AdtId) -> Ty {
         let args = self.identity_args(self.adts[a].generics);
-        self.intern_ty(TyKind::Adt(a, args))
+        self.class_ty(a, &self.list(args))
+    }
+
+    /// Class `adt` at `args`, a lang class normalised to its kind (A:758).
+    pub fn class_ty(&self, adt: AdtId, args: &[Ty]) -> Ty {
+        let first = args.first().copied().unwrap_or(self.common().error);
+        match self.lang_item_of(self.adts[adt].def) {
+            Some(LangItem::Str) => self.common().str,
+            Some(LangItem::Slice) => self.mk_slice(first),
+            Some(LangItem::Array) => self.mk_array(first),
+            Some(LangItem::Boxed) => self.mk_box(first),
+            _ => self.mk_adt(adt, args),
+        }
     }
 
     pub fn param(&self, p: ParamId) -> &TyParamDef {

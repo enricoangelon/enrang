@@ -1,3 +1,4 @@
+//! stdout: caught: not a number
 show(parseAge("x"));
 
 public function parseAge(s: &string): Result<i64> {

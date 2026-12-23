@@ -1,0 +1,19 @@
+//! stdout: Part [1, 2]['cd']c
+
+const xs = [1, 2, 3];
+const words = ["ab", "cd"];
+console.log(new Part(xs.slice(0, 2), words.slice(1, 2)));
+
+private final class Part implements Display {
+  private items: &Slice<int>;
+  private words: &Slice<string>;
+
+  public constructor(items: &Slice<int>, words: &Slice<string>) {
+    this.items = items;
+    this.words = words;
+  }
+
+  public fmt(let f: &Formatter): void {
+    writeTo(f, `Part ${this.items}${this.words}${this.words[0].slice(0, 1)}`);
+  }
+}

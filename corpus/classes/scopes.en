@@ -1,0 +1,37 @@
+//! stdout: file
+// Locals end in reverse order of declaration, on every way out of their scope.
+{
+  const a = new Loud("a");
+  const b = new Loud("b");
+  console.log("body");
+}
+console.log(early(true), early(false));
+for (let i = 0; i < 3; i++) {
+  const turn = new Loud(`turn ${i}`);
+  if (i == 0) {
+    continue;
+  }
+  if (i == 1) {
+    break;
+  }
+}
+const last = new Loud("last");
+console.log("end");
+
+private function early(stop: bool): i64 {
+  const c = new Loud("c");
+  if (stop) {
+    const d = new Loud("d");
+    return 1;
+  }
+  const e = new Loud("e");
+  return 2;
+}
+
+public class Loud {
+  public constructor(private name: string) {}
+
+  public destructor() {
+    console.log(`drop ${this.name}`);
+  }
+}

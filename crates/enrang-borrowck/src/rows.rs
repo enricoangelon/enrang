@@ -14,8 +14,8 @@
 
 use enrang_base::{Idx, Span, Symbol};
 use enrang_hir::{
-    CheckedProgram, ConstValue, Contract, DefId, FieldIdx, FnPtrSig, FnRef, ModuleId, Perm,
-    ResultPerm, Tcx, Ty, TyKind,
+    CheckedProgram, ConstValue, Contract, DefId, FieldIdx, FnPtrSig, FnRef, IntrinsicKind,
+    ModuleId, Perm, ResultPerm, Tcx, Ty, TyKind,
 };
 use enrang_mir::{
     AggregateKind, Bodies, Body, Callee, ClosureFn, ConstKind, Local, LocalKind, Operand, Place,
@@ -23,6 +23,7 @@ use enrang_mir::{
 };
 
 use crate::declared::{perm_slots, row};
+use crate::report::quoted;
 
 /// How a value's function type misses its slot's.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -105,7 +106,9 @@ fn misfit(tcx: &Tcx, from: Ty, to: Ty, top: bool, fixed: bool) -> Option<(RowKin
             let ys: Vec<Ty> = y.fields.iter().map(|f| f.1).collect();
             lists(&xs, &ys)
         }
-        (TyKind::FnPtr(_, x), TyKind::FnPtr(_, y)) | (TyKind::Closure(x), TyKind::Closure(y)) => {
+        // An `fn` value held by a closure (C12) is called in the closure's row.
+        (TyKind::FnPtr(_, x), TyKind::FnPtr(_, y) | TyKind::Closure(y))
+        | (TyKind::Closure(x), TyKind::Closure(y)) => {
             let ptr = matches!(tcx.kind(to), TyKind::FnPtr(..));
             let (x, y) = (tcx.fn_sig(x), tcx.fn_sig(y));
             if x.params.len() != y.params.len() {
@@ -301,7 +304,7 @@ fn made_here(b: &Body, op: &Operand) -> bool {
 /// what made the temporary that holds it, else the site.
 fn source_of(tcx: &Tcx, b: &Body, op: &Operand, site: Span) -> (String, Span) {
     let map = tcx.map();
-    let text = |s: Span| map.text(s).to_owned();
+    let text = |s: Span| quoted(map, s);
     let inside = |s: Span| s.lo >= site.lo && s.hi <= site.hi;
     let Some(l) = whole_local(op) else {
         return (text(site), site);
@@ -343,15 +346,26 @@ fn source_of(tcx: &Tcx, b: &Body, op: &Operand, site: Span) -> (String, Span) {
     }
 }
 
-/// One flow of a value into a slot: the operand, the slot's type, the names its
-/// declaration kept, and the site.
+/// One flow of a value into a slot.
 struct Flow<'a> {
     /// The value's type, and its operand when it is one.
     from: Option<Ty>,
     op: Option<&'a Operand>,
+    /// The slot's type, and where its declaration is.
     to: Ty,
-    names: Option<Vec<Symbol>>,
+    slot: Slot<'a>,
     site: Span,
+}
+
+/// Where a slot's declaration, which kept the names of a function type's
+/// parameters, is found.
+#[derive(Clone, Copy)]
+enum Slot<'a> {
+    /// The local's: a temporary's is that of the parameter it is passed to.
+    Local(Local),
+    Param(&'a Callee, usize),
+    /// It has none, or is a part of another.
+    Part,
 }
 
 /// The operands of `value`, assigned into a slot of type `dest`, each with the
@@ -390,30 +404,57 @@ fn flows<'a>(tcx: &Tcx, bodies: &Bodies, b: &'a Body) -> (Vec<Flow<'a>>, Vec<Row
     let mut named = Vec::new();
     for blk in b.blocks.iter() {
         for st in &blk.stmts {
-            let StatementKind::Assign { dest, value } = &st.kind else {
-                continue;
+            let (dest, value) = match &st.kind {
+                StatementKind::Assign { dest, value } => (dest, value),
+                StatementKind::Intrinsic { kind, args, dest } => {
+                    intrinsic_flows(tcx, b, (*kind, args, *dest), st.span, &mut out);
+                    continue;
+                }
+                _ => continue,
             };
             let Some(to) = b.place_ty(tcx, *dest).map(|t| t.ty) else {
                 continue;
             };
-            let names = (*dest == Place::local(Local::RETURN))
-                .then(|| ret_names(tcx, b))
-                .flatten();
-            let of_op = |op: &'a Operand, to: Ty, names| Flow {
+            let slot = match dest.is_local() {
+                true => Slot::Local(dest.local),
+                false => Slot::Part,
+            };
+            let of_op = |op: &'a Operand, to: Ty, slot| Flow {
                 from: operand_ty(tcx, b, op),
                 op: Some(op),
                 to,
-                names,
+                slot,
                 site: st.span,
             };
             match value {
-                Rvalue::Use(op) | Rvalue::Convert(_, op) => out.push(of_op(op, to, names)),
+                Rvalue::Use(op) | Rvalue::Convert(_, op) => out.push(of_op(op, to, slot)),
                 // `&p` is a value of type `&T` for `p: T`.
                 Rvalue::Ref { place, .. } => out.push(Flow {
                     from: b.place_ty(tcx, *place).map(|t| tcx.mk_ref(t.ty)),
                     op: None,
                     to,
-                    names,
+                    slot,
+                    site: st.span,
+                }),
+                Rvalue::ClosureReborrow(place) => out.push(Flow {
+                    from: b.place_ty(tcx, *place).map(|t| t.ty),
+                    op: None,
+                    to,
+                    slot,
+                    site: st.span,
+                }),
+                // `closure(fn_value, _e)`: the `fn` value its env holds.
+                Rvalue::ClosureValue {
+                    func: ClosureFn::FnValue,
+                    env,
+                } => out.push(Flow {
+                    from: b.place_ty(tcx, *env).and_then(|t| match tcx.kind(t.ty) {
+                        TyKind::Tuple(held) => tcx.list(held).first().copied(),
+                        _ => None,
+                    }),
+                    op: None,
+                    to,
+                    slot,
                     site: st.span,
                 }),
                 Rvalue::ClosureValue {
@@ -428,8 +469,12 @@ fn flows<'a>(tcx: &Tcx, bodies: &Bodies, b: &'a Body) -> (Vec<Flow<'a>>, Vec<Row
                     named.extend(arrow_sig_misfit(tcx, bodies, b, *a, to, st.span))
                 }
                 Rvalue::Aggregate(..) => {
+                    let slot = match value {
+                        Rvalue::Aggregate(AggregateKind::Present, _) => slot,
+                        _ => Slot::Part,
+                    };
                     for (op, t) in aggregate_flows(tcx, value, to) {
-                        out.push(of_op(op, t, None));
+                        out.push(of_op(op, t, slot));
                     }
                 }
                 _ => {}
@@ -446,18 +491,10 @@ fn flows<'a>(tcx: &Tcx, bodies: &Bodies, b: &'a Body) -> (Vec<Flow<'a>>, Vec<Row
                     from: Some(ret),
                     op: None,
                     to,
-                    names: None,
+                    slot: Slot::Part,
                     site: blk.term.span,
                 });
             }
-            let names = |i: usize| match callee {
-                Callee::Fn(f) | Callee::Virtual { method: f, .. } => {
-                    let this = usize::from(tcx.takes_this(f.def));
-                    let sig = tcx.sig_opt(f.def)?;
-                    sig.params.get(i.checked_sub(this)?)?.fn_names.clone()
-                }
-                _ => None,
-            };
             // The parameter's type as declared, before substitution: the row of
             // an `fn` or closure type written with a type parameter is computed
             // generically (SPEC 4.10, A:1363), so `fn(a: &T) => &T` keeps its
@@ -476,7 +513,7 @@ fn flows<'a>(tcx: &Tcx, bodies: &Bodies, b: &'a Body) -> (Vec<Flow<'a>>, Vec<Row
                     from: operand_ty(tcx, b, op),
                     op: Some(op),
                     to,
-                    names: names(i),
+                    slot: Slot::Param(callee, i),
                     site: blk.term.span,
                 });
                 if let Some(g) = generic(i).filter(|&g| g != to && !made_here(b, op)) {
@@ -484,7 +521,7 @@ fn flows<'a>(tcx: &Tcx, bodies: &Bodies, b: &'a Body) -> (Vec<Flow<'a>>, Vec<Row
                         from: operand_ty(tcx, b, op),
                         op: Some(op),
                         to: g,
-                        names: names(i),
+                        slot: Slot::Param(callee, i),
                         site: blk.term.span,
                     });
                 }
@@ -494,10 +531,74 @@ fn flows<'a>(tcx: &Tcx, bodies: &Bodies, b: &'a Body) -> (Vec<Flow<'a>>, Vec<Row
     (out, named)
 }
 
-/// The names the owner's declaration kept for a function type it returns.
-fn ret_names(tcx: &Tcx, b: &Body) -> Option<Vec<Symbol>> {
-    match b.owner {
-        enrang_mir::BodyOwner::Fn(d) => tcx.sig_opt(d)?.ret_fn_names.clone(),
+/// The flows of an intrinsic that stores a value or gives one back: an array
+/// literal's elements, and what a raw pointer reads, writes and copies.
+fn intrinsic_flows<'a>(
+    tcx: &Tcx,
+    b: &'a Body,
+    (kind, args, dest): (IntrinsicKind, &'a [Operand], Option<Place>),
+    site: Span,
+    out: &mut Vec<Flow<'a>>,
+) {
+    use IntrinsicKind as K;
+    let ty = |i: usize| operand_ty(tcx, b, args.get(i)?);
+    let under = |i: usize| match tcx.kind(ty(i)?) {
+        TyKind::Raw(t) | TyKind::Ref(t) => Some(t),
+        _ => None,
+    };
+    let (stored, given): (Vec<(usize, Option<Ty>)>, Option<Ty>) = match kind {
+        K::AllocArray(t) => (
+            (0..args.len()).map(|i| (i, Some(t))).collect(),
+            Some(tcx.mk_array(t)),
+        ),
+        K::SliceFromRaw(t) => (
+            vec![(0, Some(tcx.mk_raw(t)))],
+            Some(tcx.mk_ref(tcx.mk_slice(t))),
+        ),
+        K::MemRead | K::VolatileRead | K::ReadUnaligned => (Vec::new(), under(0)),
+        K::MemWrite | K::VolatileWrite | K::WriteUnaligned => (vec![(1, under(0))], None),
+        K::MemCopy | K::MemCopyOverlap => (vec![(1, ty(0))], None),
+        K::PtrAdd => (Vec::new(), ty(0)),
+        _ => return,
+    };
+    let to = dest.and_then(|d| Some(b.place_ty(tcx, d)?.ty));
+    let flow = |from, op, to: Option<Ty>| {
+        to.map(|to| Flow {
+            from,
+            op,
+            to,
+            slot: Slot::Part,
+            site,
+        })
+    };
+    out.extend(
+        stored
+            .into_iter()
+            .filter_map(|(i, to)| flow(ty(i), args.get(i), to)),
+    );
+    out.extend(flow(given, None, to));
+}
+
+/// The names the declaration of `slot` kept for the parameters of its function type.
+fn slot_names(tcx: &Tcx, b: &Body, slot: Slot) -> Option<Vec<Symbol>> {
+    match (slot, b.owner) {
+        (Slot::Local(Local::RETURN), enrang_mir::BodyOwner::Fn(d)) => {
+            tcx.sig_opt(d)?.ret_fn_names.clone()
+        }
+        (Slot::Local(l), _) if b.locals[l].kind == LocalKind::Temp => {
+            b.blocks.iter().find_map(|blk| match &blk.term.kind {
+                TerminatorKind::Call { callee, args, .. } => {
+                    let i = args.iter().position(|op| whole_local(op) == Some(l))?;
+                    slot_names(tcx, b, Slot::Param(callee, i))
+                }
+                _ => None,
+            })
+        }
+        (Slot::Param(Callee::Fn(f) | Callee::Virtual { method: f, .. }, i), _) => {
+            let this = usize::from(tcx.takes_this(f.def));
+            let sig = tcx.sig_opt(f.def)?;
+            sig.params.get(i.checked_sub(this)?)?.fn_names.clone()
+        }
         _ => None,
     }
 }
@@ -551,13 +652,7 @@ fn arrow_sig_misfit(
     let (TyKind::FnPtr(_, s) | TyKind::Closure(s)) = tcx.kind(to) else {
         return None;
     };
-    let parent = match b.owner {
-        enrang_mir::BodyOwner::Fn(d) => enrang_hir::BodyOwner::Fn(d),
-        enrang_mir::BodyOwner::Test(d) => enrang_hir::BodyOwner::Test(d),
-        enrang_mir::BodyOwner::Statements(m) => enrang_hir::BodyOwner::Statements(m),
-        enrang_mir::BodyOwner::Arrow(p, _) => p,
-        enrang_mir::BodyOwner::Shim(_) => return None,
-    };
+    let parent = b.owner.source(tcx)?;
     let ab = bodies.get(&enrang_mir::BodyOwner::Arrow(parent, a))?;
     let first = match ab.locals.get(Local(1)).map(|d| d.kind) {
         Some(LocalKind::ClosureEnv) => 1,
@@ -608,14 +703,14 @@ pub fn check_bodies(tcx: &Tcx, bodies: &Bodies) -> Vec<RowError> {
             if let Some((kind, x, y)) = misfit(tcx, from, f.to, true, fixed) {
                 let (source, site) = match f.op {
                     Some(op) => source_of(tcx, b, op, f.site),
-                    None => (tcx.map().text(f.site).to_owned(), f.site),
+                    None => (quoted(tcx.map(), f.site), f.site),
                 };
                 out.push(RowError {
                     kind,
                     from: x,
                     to: y,
                     slot: f.to,
-                    slot_names: f.names,
+                    slot_names: slot_names(tcx, b, f.slot),
                     source,
                     site,
                 });

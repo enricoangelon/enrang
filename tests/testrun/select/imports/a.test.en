@@ -1,0 +1,11 @@
+import { twice } from "./b";
+test("four", () => { expect(four(2)).toBe(8); });
+test("inline", () => { expect(twice(3)).toMatchInlineSnapshot(raw`7`); });
+compileFails(
+  "wrong call",
+  raw`
+  import { four } from "./a";
+  import { twice } from "./snippet";
+  console.log(four("x"), twice(1)); //~ EN0401
+`,
+);

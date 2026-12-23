@@ -1,0 +1,45 @@
+// SPEC 8.2, `panic`: `core/panic`.
+// `panic(...)`, `assert` and `unreachable` are compiler forms (SPEC 6).
+import { __os_panic } from "./sys";
+
+private const PANIC_BYTES: usize = 256;
+
+/// A panic's message as it is printed: at most 256 bytes, cut where a character starts.
+@lang("panic_buf") private final class PanicBuf {
+  private bytes: u8[256] = [0; 256];
+  private len: usize = 0;
+  private full: bool = false;
+
+  public static begin(): PanicBuf { return new PanicBuf {}; }
+
+  public let formatter(): Formatter {
+    unsafe { return Formatter.fromFn(__panicSink, this as *PanicBuf as *u8); }
+  }
+
+  public let end(): never {
+    unsafe { __os_panic(this.bytes.asPtr(), this.len); }
+  }
+}
+
+private unsafe function __panicSink(ctx: *u8, bytes: *u8, n: usize): void {
+  const p = ctx as *PanicBuf;
+  if ((*p).full) { return; }
+  const room = PANIC_BYTES - (*p).len;
+  let take = n;
+  if (n > room) {
+    (*p).full = true;
+    take = room;
+    while (take > 0 && (*bytes.add(take as isize) & 0xC0) == 0x80) { take--; }
+  }
+  mem.copy((*p).bytes.asPtr().add((*p).len as isize), bytes, take);
+  (*p).len += take;
+}
+
+/// The panic of an abstract method called while a base class cleans up (SPEC 4.3).
+@lang("abstract_called") private function __abstractCalled(const m: &string): never {
+  panic(`\`${m}\` is abstract, and the subclass that implements it is already cleaned up`);
+}
+
+private function __indexPanic(i: isize, n: isize): never {
+  panic(`index ${i} is out of bounds for length ${n}`);
+}

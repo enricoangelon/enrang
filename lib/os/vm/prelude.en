@@ -1,2 +1,14 @@
-// SPEC 8.1, the hosted prelude: `os/vm/prelude`. Signatures with explicit marks; bodies arrive at M4 (ARCHITECTURE 10).
+// SPEC 8.1, the hosted prelude: `os/vm/prelude`.
 // `console` is a compiler form on every hosted target (SPEC 6), so nothing is declared here.
+
+// A kernel's modules keep their interrupt handlers when they are tested in the VM, which takes no interrupts: what
+// reaches a handler is EN1205.
+@lang("interrupt_frame") public final class InterruptFrame {
+  public eip: usize;
+  public cs: usize;
+  public eflags: usize;
+}
+
+@lang("interrupt_handler") public final class InterruptHandler {
+  private addr: usize;
+}

@@ -1,3 +1,4 @@
+//! stdout: Animal { name: 'Rex' }
 {
   const pet: Box<Animal> = new Box(new Dog("Rex", new Box(new Toy("ball"))));
 }

@@ -1,0 +1,3 @@
+//! stdout: [] [1] 0
+const none: i64[] = [];
+console.log([...none], [...none, 1, ...none], [...none, ...none].length());

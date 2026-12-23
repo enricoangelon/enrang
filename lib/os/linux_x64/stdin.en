@@ -1,2 +1,2 @@
-// SPEC 8.4, `stdin`: `os/linux_x64/stdin`. Signatures with explicit marks; bodies arrive at M4 (ARCHITECTURE 10).
+// SPEC 8.4, `stdin`: `os/linux_x64/stdin`. Signatures; bodies arrive with the target's backend.
 public function readLine(): string | null { unreachable(); }

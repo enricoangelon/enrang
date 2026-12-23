@@ -1,0 +1,12 @@
+//! stdout: file
+let turns = 0;
+for (const u of [new Unit(), new Unit(), new Unit()]) {
+  turns++;
+  console.log("turn", turns);
+  if (turns == 2) { break; }
+}
+console.log("after");
+
+private final class Unit {
+  public destructor() { console.log("drop"); }
+}

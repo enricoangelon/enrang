@@ -1,0 +1,26 @@
+//! stdout: file
+for (const code of [200, 204, 250, 404, -1]) {
+  console.log(text(code));
+}
+for (const age of [3, 13, 40]) {
+  console.log(match (true) { age < 13 => "child", age < 20 => "teen", default => "adult" });
+}
+console.log(named(null), named("admin"), named("Bo"));
+
+private function text(code: i64): &string {
+  return match (code) {
+    200, 201 => "ok",
+    200..300 => "success",
+    404 => "not found",
+    -1 => "none",
+    default => "error",
+  };
+}
+
+private function named(name: string | null): string {
+  return match (name) {
+    null => "anonymous",
+    "admin" => "administrator",
+    default => `user ${name}`,
+  };
+}

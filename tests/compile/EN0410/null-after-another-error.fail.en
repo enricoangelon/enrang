@@ -1,0 +1,11 @@
+// Where a type is wrong already, nothing that would have come from it is missing.
+let at = nothing; //~ EN0301 "cannot find `nothing` in this scope"
+at = 1 < 2 ? 3 : null;
+at = { a: null, b: [] };
+gone(null, [], (x) => x); //~ EN0301 "cannot find `gone` in this scope"
+const p: Wrong = { a: null }; //~ EN0302 "cannot find type `Wrong` in this scope"
+const n = count("three"); //~ EN0401 "mismatched types: expected `&Box<_>`, found `string`"
+const q = null; //~ EN0410 "cannot infer the type of `null`"
+console.log(p, n, q);
+
+private function count<T>(x: &Box<T>): i64 { return 1; }

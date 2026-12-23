@@ -1,0 +1,38 @@
+//! stdout: let\nx\n=\n42
+//! row: INF-08
+let tokens = new Tokens("let x = 42".toString());
+all(&tokens);
+
+public interface TokenReader {
+  let next(): readonly &string | null;
+}
+
+public class Tokens implements TokenReader {
+  private pos: isize = 0;
+
+  public constructor(private text: string) {}
+
+  public next(): readonly &string | null {
+    while (this.pos < this.text.length() && this.text.byteAt(this.pos) == 32) {
+      this.pos += 1;
+    }
+    const start = this.pos;
+    while (this.pos < this.text.length() && this.text.byteAt(this.pos) != 32) {
+      this.pos += 1;
+    }
+    if (start == this.pos) {
+      return null;
+    }
+    return this.text.slice(start, this.pos);
+  }
+}
+
+private function all(t: &TokenReader): void {
+  while (true) {
+    const token = t.next();
+    if (token == null) {
+      return;
+    }
+    console.log(token);
+  }
+}

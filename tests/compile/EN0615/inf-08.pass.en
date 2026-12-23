@@ -1,3 +1,4 @@
+//! stdout: l\ne\nt\n \nx\n \n=\n \n4\n2
 const source: string = "let x = 42";
 let t = new Tokens(&source);
 let tok = t.next();

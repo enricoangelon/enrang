@@ -1,0 +1,31 @@
+$ enrang test --ci
+[exit 1]
+[stdout]
+FAIL a.test.en
+  no repair  FAILED
+  changed  FAILED
+
+fail[EN1107]: this `compileFails` can't be checked
+ --> a.test.en:1:27
+  |
+1 | compileFails("no repair", raw`const n: i32 = missing; //~ EN0301`, { fixes: true });
+  |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no diagnostic has a fix to apply
+  |
+help: rerun this test
+  |
+  | enrang test a.test.en -t "no repair"
+  = explain: run `enrang explain EN1107`
+
+fail[T0006]: there is no snapshot of these diagnostics, and `--ci` writes none
+ --> a.test.en:3:14
+  |
+3 | compileFails("changed", raw`const n: i32 = "one"; //~ EN0401`, { snapshot: true });
+  |              ^^^^^^^^^
+  |
+help: rerun this test
+  |
+  | enrang test a.test.en -t "changed"
+  = explain: run `enrang explain T0006`
+
+Tests  2 failed, 0 passed, 2 total
+[stderr]

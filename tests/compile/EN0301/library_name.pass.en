@@ -1,0 +1,8 @@
+import { fs, os } from "os";
+import { exit } from "os/os";
+
+let xs = [1, 2];
+let ys = [3];
+mem.swap(&xs, &ys);
+const text = fs.readFile("a.txt");
+if (os.args().length() > 9) { exit(1); }

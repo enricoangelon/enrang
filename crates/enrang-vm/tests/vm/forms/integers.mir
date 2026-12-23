@@ -1,0 +1,53 @@
+//! vm: exit 71422149
+// Integer operations with no overflow check, at the width of their type.
+fn main() -> int {
+  let _1: i8 temp;
+  let _2: i8 temp;
+  let _3: bool temp;
+  let _4: u8 temp;
+  let _5: int temp;
+  let _6: int temp;
+  let _7: int temp;
+  let _8: int temp;
+  let _9: int temp;
+  let _10: int temp;
+  let _11: int temp;
+  let _12: int temp;
+  bb0: {
+    _1 = const 127: i8;
+    _2 = intrinsic IntAdd(copy _1, const -120: i8);
+    _5 = cast(int_to_int, copy _2, int);
+    _0 = copy _5;
+    _2 = intrinsic IntAdd(copy _1, const 1: i8);
+    _3 = intrinsic IntLess(copy _2, const 0: i8);
+    _6 = cast(bool_to_int, copy _3, int);
+    _0 = checked_mul(copy _0, const 10: int);
+    _0 = checked_add(copy _0, copy _6);
+    _2 = intrinsic IntSub(const -128: i8, const 124: i8);
+    _7 = cast(int_to_int, copy _2, int);
+    _0 = checked_mul(copy _0, const 10: int);
+    _0 = checked_add(copy _0, copy _7);
+    _2 = intrinsic IntMul(const 43: i8, const 6: i8);
+    _8 = cast(int_to_int, copy _2, int);
+    _0 = checked_mul(copy _0, const 10: int);
+    _0 = checked_add(copy _0, copy _8);
+    _2 = intrinsic IntShl(const -127: i8, const 1: u32);
+    _9 = cast(int_to_int, copy _2, int);
+    _0 = checked_mul(copy _0, const 10: int);
+    _0 = checked_add(copy _0, copy _9);
+    _2 = intrinsic IntShr(const -128: i8, const 7: u32);
+    _3 = eq(copy _2, const -1: i8);
+    _10 = cast(bool_to_int, copy _3, int);
+    _0 = checked_mul(copy _0, const 10: int);
+    _0 = checked_add(copy _0, copy _10);
+    _4 = intrinsic IntShr(const 128: u8, const 5: u32);
+    _11 = cast(int_to_int, copy _4, int);
+    _0 = checked_mul(copy _0, const 10: int);
+    _0 = checked_add(copy _0, copy _11);
+    _4 = intrinsic IntWrap(const 777: int);
+    _12 = cast(int_to_int, copy _4, int);
+    _0 = checked_mul(copy _0, const 10: int);
+    _0 = checked_add(copy _0, copy _12);
+    return;
+  }
+}

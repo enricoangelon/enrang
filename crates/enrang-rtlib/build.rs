@@ -1,8 +1,9 @@
 //! Embeds `lib/` (ARCHITECTURE 10 "Embedding"): walks the directory in sorted order
 //! and writes `$OUT_DIR/lib_table.rs`, a table of `(key, include_str!(path))` sorted
 //! by key, where a key is the file's path under `lib/` with `/` separators and no
-//! `.en`. Every file and directory is announced with `rerun-if-changed`, so adding,
-//! removing or editing a library file rebuilds the table. Only std.
+//! `.en`. `lib/tests/`, the library's own tests, is left out. Every file and directory
+//! is announced with `rerun-if-changed`, so adding, removing or editing a library file
+//! rebuilds the table. Only std.
 
 #![forbid(unsafe_code)]
 
@@ -24,6 +25,9 @@ fn walk(dir: &Path, prefix: &str, out: &mut Vec<(String, PathBuf)>) {
             .expect("library file names are UTF-8")
             .to_owned();
         if path.is_dir() {
+            if prefix.is_empty() && name == "tests" {
+                continue;
+            }
             walk(&path, &format!("{prefix}{name}/"), out);
         } else if let Some(stem) = name.strip_suffix(".en") {
             println!("cargo:rerun-if-changed={}", path.display());

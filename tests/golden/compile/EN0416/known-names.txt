@@ -1,0 +1,77 @@
+$ enrang check tests/compile/EN0416/known-names.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0416]: `Page.fmt` is not the `fmt` of `Display`: `fmt` has another signature
+ --> tests/compile/EN0416/known-names.fail.en:8:10
+  |
+8 |   public fmt(let f: Formatter): void { f.write(&this.title); } //~ EN0416 "`fmt` has another signature"
+  |          ^^^ printing a `Page` would call it
+  |
+  = note: `Display` declares `fmt(let f: &Formatter): void`
+help: give it another name, or the signature that `Display` declares
+  = explain: run `enrang explain EN0416`
+
+error[EN0416]: `Page.clone` is not the `clone` of `Clone`: `clone` is private
+ --> tests/compile/EN0416/known-names.fail.en:9:11
+  |
+9 |   private clone(): Page { return new Page { title: "copy" }; } //~ EN0416 "`clone` is private"
+  |           ^^^^^ copying a `Page` would call it
+  |
+help: give it another name, or the signature that `Clone` declares
+  = explain: run `enrang explain EN0416`
+
+error[EN0416]: `Page.equals` is not the `equals` of `Eq`: `equals` has another signature
+  --> tests/compile/EN0416/known-names.fail.en:10:10
+   |
+10 |   public equals(title: &string): bool { return this.title == *title; } //~ EN0416 "`Page.equals` is not the `equals` of `Eq`"
+   |          ^^^^^^ comparing a `Page` would call it
+   |
+   = note: `Eq` declares `equals(other: &Page): bool`
+help: give it another name, or the signature that `Eq` declares
+   = explain: run `enrang explain EN0416`
+
+error[EN0416]: `Level.fmt` is not the `fmt` of `Display`: `fmt` has another signature
+  --> tests/compile/EN0416/known-names.fail.en:16:10
+   |
+16 |   public fmt(width: int): int { return width; } //~ EN0416 "`Level.fmt` is not the `fmt` of `Display`"
+   |          ^^^ printing a `Level` would call it
+   |
+   = note: `Display` declares `fmt(let f: &Formatter): void`
+help: give it another name, or the signature that `Display` declares
+   = explain: run `enrang explain EN0416`
+
+error[EN0416]: `Shape.clone` is not the `clone` of `Clone`: `clone` has another signature
+  --> tests/compile/EN0416/known-names.fail.en:20:3
+   |
+20 |   clone(times: int): int; //~ EN0416 "`Shape.clone` is not the `clone` of `Clone`"
+   |   ^^^^^ copying a `Shape` would call it
+   |
+   = note: `Clone` declares `clone(): Shape`
+help: give it another name, or the signature that `Clone` declares
+   = explain: run `enrang explain EN0416`
+
+error[EN0416]: `Child.fmt` is not the `fmt` of `Display`: `fmt` has another signature
+  --> tests/compile/EN0416/known-names.fail.en:28:10
+   |
+28 |   public fmt(width: int): void { console.log(width); } //~ EN0416 "`Child.fmt` is not the `fmt` of `Display`"
+   |          ^^^ printing a `Child` would call it
+   |
+   = note: `Display` declares `fmt(let f: &Formatter): void`
+help: give it another name, or the signature that `Display` declares
+   = explain: run `enrang explain EN0416`
+
+error[EN0416]: `Asserted` does not satisfy `Eq`: `equals` has another signature
+  --> tests/compile/EN0416/known-names.fail.en:31:35
+   |
+31 | private class Asserted implements Eq { //~ EN0416 "`Asserted` does not satisfy `Eq`"
+   |                                   ^^ required by this `implements`
+32 |   public n: int;
+33 |
+34 |   public equals(other: Asserted): bool { return this.n == other.n; }
+   |          ------ `Asserted.equals` is declared here
+   |
+   = note: `Eq` declares `equals(other: &Asserted): bool`
+   = explain: run `enrang explain EN0416`
+
+error: aborting due to 7 previous errors

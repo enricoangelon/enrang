@@ -1,3 +1,4 @@
+//! stdout: caught: name is empty\nErr { error: 'why' }
 show(checkName(""));
 console.log(fail("why"));
 

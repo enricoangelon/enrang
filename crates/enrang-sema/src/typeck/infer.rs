@@ -65,6 +65,9 @@ pub(crate) struct InferTable {
     pub locals: Vec<(InferVar, Span)>,
     /// The roots `apply_defaults` gave `int`.
     pub defaulted: BTreeSet<InferVar>,
+    /// Variables of a type a reported mismatch names: what that expression should
+    /// have decided is not reported a second time, as EN0410.
+    pub excused: BTreeSet<InferVar>,
 }
 
 impl InferTable {
@@ -101,6 +104,11 @@ impl InferTable {
     /// Whether some variable of `root`'s set is used as an index.
     fn indexed(&self, root: InferVar) -> bool {
         self.indexes.iter().any(|&v| self.root(v) == root)
+    }
+
+    /// Whether some variable of `root`'s set is excused.
+    fn is_excused(&self, root: InferVar) -> bool {
+        self.excused.iter().any(|&v| self.root(v) == root)
     }
 }
 
@@ -294,6 +302,21 @@ impl FnCtxt<'_, '_> {
         shallow_in(self.sema.tcx, &self.infer, t)
     }
 
+    /// The kind of `t`, a bound variable's being its value's: every test of a type
+    /// here goes through this, never through `Tcx::kind`, which sees the variable.
+    pub(crate) fn kind(&self, t: Ty) -> TyKind {
+        self.sema.tcx.kind(self.shallow(t))
+    }
+
+    /// The variable `t` was written as, which has a value by now or not: what tells
+    /// a type a default gave from one the source did.
+    pub(crate) fn variable(&self, t: Ty) -> Option<InferVar> {
+        match self.sema.tcx.kind(t) {
+            TyKind::Infer(v) => Some(self.infer.root(v)),
+            _ => None,
+        }
+    }
+
     /// `t` with every bound variable resolved ([`resolve_in`]).
     pub(crate) fn resolve(&self, t: Ty) -> Ty {
         resolve_in(self.sema.tcx, &self.infer, t)
@@ -305,9 +328,17 @@ impl FnCtxt<'_, '_> {
         self.sema.tcx.ty_string(shown)
     }
 
+    /// Whether `t` is Copy here. A number whose type is still open is, whatever
+    /// number it becomes.
+    pub(crate) fn copy_now(&self, t: Ty) -> bool {
+        let tcx = &*self.sema.tcx;
+        let t = display_in(tcx, &self.infer, t);
+        !tcx.has_infer(t) && tcx.is_copy(t, &self.env)
+    }
+
     /// The kind of the unbound variable `t` resolves to, if it does.
     pub(crate) fn var_kind(&self, t: Ty) -> Option<VarKind> {
-        match self.sema.tcx.kind(self.shallow(t)) {
+        match self.kind(t) {
             TyKind::Infer(v) => Some(self.infer.vars[self.infer.root(v)].kind),
             _ => None,
         }
@@ -328,9 +359,21 @@ impl FnCtxt<'_, '_> {
 
     /// Marks the variable of `t`, if it is one, as used as an index.
     pub(crate) fn note_index(&mut self, t: Ty) {
-        if let TyKind::Infer(v) = self.sema.tcx.kind(self.shallow(t)) {
+        if let TyKind::Infer(v) = self.kind(t) {
             self.infer.indexes.insert(v);
         }
+    }
+
+    /// Lets the variables of `t`, a type of a mismatch just reported, stay unknown.
+    pub(crate) fn excuse(&mut self, t: Ty) {
+        let t = self.resolve(t);
+        let excused = &mut self.infer.excused;
+        self.sema.tcx.any_ty(t, &mut |tcx, inner| {
+            if let TyKind::Infer(v) = tcx.kind(inner) {
+                excused.insert(v);
+            }
+            false
+        });
     }
 
     /// The defaults at the end of a body (S:727): `int`, or `isize` for a variable
@@ -346,16 +389,7 @@ impl FnCtxt<'_, '_> {
                 continue;
             }
             match self.infer.vars[root].kind {
-                VarKind::Int => {
-                    let ty = if self.infer.indexed(root) {
-                        common.isize
-                    } else {
-                        self.infer.defaulted.insert(root);
-                        common.i32
-                    };
-                    self.infer.vars[root].value = Some(ty);
-                }
-                VarKind::Float => self.infer.vars[root].value = Some(common.f64),
+                VarKind::Int | VarKind::Float => self.default_number(root),
                 VarKind::Any => {
                     if reported.contains(&root) {
                         continue;
@@ -364,15 +398,49 @@ impl FnCtxt<'_, '_> {
                         continue;
                     };
                     reported.insert(root);
+                    let excused = self.infer.is_excused(root);
                     self.infer.vars[root].value = Some(common.error);
-                    self.report_uninferred(origin.span, &origin.what);
+                    if !excused {
+                        self.report_uninferred(origin.span, &origin.what);
+                    }
                 }
             }
         }
     }
 
+    /// Gives the unbound number variable `root` its default: `int`, or `isize` for
+    /// one used as an index, or `f64`.
+    fn default_number(&mut self, root: InferVar) {
+        let common = *self.sema.tcx.common();
+        let ty = match self.infer.vars[root].kind {
+            VarKind::Int if self.infer.indexed(root) => common.isize,
+            VarKind::Int => {
+                self.infer.defaulted.insert(root);
+                common.i32
+            }
+            VarKind::Float => common.f64,
+            VarKind::Any => return,
+        };
+        self.infer.vars[root].value = Some(ty);
+    }
+
+    /// `t`, a number still unknown given its default: where it becomes an interface
+    /// value nothing later could name its class (S:727).
+    pub(crate) fn known_number(&mut self, t: Ty) -> Ty {
+        if let TyKind::Infer(v) = self.kind(self.shallow(t)) {
+            self.default_number(self.infer.root(v));
+        }
+        self.shallow(t)
+    }
+
     /// EN0410 at `span` for `what`.
     pub(crate) fn report_uninferred(&mut self, span: Span, what: &str) {
+        let help = match what {
+            "`null`" => {
+                "say what it may be besides `null`, as in `const name: string | null = null;`"
+            }
+            _ => "add a type annotation",
+        };
         self.sema.emit(
             Diagnostic::new(
                 Code::EN0410,
@@ -380,7 +448,7 @@ impl FnCtxt<'_, '_> {
                 span,
                 "nothing here decides its type",
             )
-            .with_help(Help::text("add a type annotation")),
+            .with_help(Help::text(help)),
         );
     }
 
@@ -548,7 +616,7 @@ impl Resolver<'_> {
                 for arg in &mut x.args {
                     match arg {
                         ExpectArg::Expr(e) => self.expr(e),
-                        ExpectArg::Arm(v) => self.arm_value(v),
+                        ExpectArg::Arm(v, _) => self.arm_value(v),
                     }
                 }
             }
@@ -605,9 +673,15 @@ impl Resolver<'_> {
     fn callee(&mut self, c: &mut Callee) {
         match c {
             Callee::Fn(f) | Callee::Super(f) => f.args = self.list(f.args),
-            Callee::BoundMember { args, .. }
-            | Callee::Intrinsic(_, args)
-            | Callee::SuperCtor { args, .. } => *args = self.list(*args),
+            Callee::BoundMember { args, .. } | Callee::SuperCtor { args, .. } => {
+                *args = self.list(*args);
+            }
+            Callee::Intrinsic(kind, args) => {
+                *args = self.list(*args);
+                if let Some(t) = kind.ty_mut() {
+                    *t = self.ty(*t);
+                }
+            }
             Callee::FnPtr(e) => self.expr(e),
             Callee::Form(form) => match form {
                 FormKind::SizeOf(t) | FormKind::AlignOf(t) | FormKind::OffsetOf(t, _) => {

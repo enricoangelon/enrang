@@ -1,0 +1,6 @@
+let all: string[] = [];
+let text = "0123456789abcdef";
+while (true) {
+  text = `${text}${text}`;
+  all.push(text.clone());
+}

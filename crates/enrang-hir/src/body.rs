@@ -8,6 +8,8 @@
 //! is `ExprKind::Never` of type `Error`, so a body can always be built, and no body
 //! with an error leaves phase 2, which then stops (SPEC 13.1).
 
+use std::sync::Arc;
+
 use enrang_base::{IdVec, Span, Symbol};
 pub use enrang_syntax::ast::{BinOp, LogOp, UnOp};
 use enrang_target::Feature;
@@ -113,6 +115,9 @@ pub struct ArrowBody {
     pub ret: Ty,
     pub sig: FnSigId,
     pub captures: Vec<Capture>,
+    /// Written in an `unsafe { }` block or an `unsafe function`, whose permission to
+    /// use raw pointers it keeps (EN0801).
+    pub in_unsafe: bool,
     pub span: Span,
 }
 
@@ -399,6 +404,9 @@ pub enum ConvKind {
     Upcast,
     BoxToInterface,
     RefToInterface,
+    /// `Mono` MIR only: a value whose `&string`s take the destination's form, whole,
+    /// a part, or either (S:1647). One made whole must be.
+    StringForm,
 }
 
 impl ConvKind {
@@ -461,6 +469,15 @@ impl Expr {
             span,
             kind,
             adjust: Vec::new(),
+        }
+    }
+
+    /// The type a call goes through when this is its callee: the `fn` value's own,
+    /// also when the call reads it through a reference (C05).
+    pub fn callee_ty(&self, tcx: &Tcx) -> Ty {
+        match tcx.kind(self.ty) {
+            TyKind::Ref(inner) if self.adjust == [Adjust::ReadThrough] => inner,
+            _ => self.ty,
         }
     }
 }
@@ -622,12 +639,68 @@ pub struct HirAsm {
     pub span: Span,
 }
 
+macro_rules! define_matchers {
+    ($($variant:ident $name:literal $least:literal $most:literal,)*) => {
+        /// What an `expect` checks (S:1752).
+        #[derive(Copy, Clone, Debug, PartialEq, Eq, Ord, PartialOrd, Hash)]
+        pub enum Matcher {
+            $($variant,)*
+        }
+
+        impl Matcher {
+            pub const ALL: &'static [Matcher] = &[$(Matcher::$variant,)*];
+
+            pub fn name(self) -> &'static str {
+                match self {
+                    $(Matcher::$variant => $name,)*
+                }
+            }
+
+            /// The least and the most arguments it takes.
+            pub fn arity(self) -> (usize, usize) {
+                match self {
+                    $(Matcher::$variant => ($least, $most),)*
+                }
+            }
+        }
+    };
+}
+
+define_matchers! {
+    Be "toBe" 1 1,
+    True "toBeTrue" 0 0,
+    False "toBeFalse" 0 0,
+    Null "toBeNull" 0 0,
+    Ok "toBeOk" 0 1,
+    Err "toBeErr" 0 1,
+    Pattern "toMatchPattern" 1 1,
+    Greater "toBeGreaterThan" 1 1,
+    GreaterOrEqual "toBeGreaterThanOrEqual" 1 1,
+    Less "toBeLessThan" 1 1,
+    LessOrEqual "toBeLessThanOrEqual" 1 1,
+    CloseTo "toBeCloseTo" 2 2,
+    NaN "toBeNaN" 0 0,
+    HasBits "toHaveBits" 1 1,
+    HasLength "toHaveLength" 1 1,
+    Contain "toContain" 1 1,
+    StartWith "toStartWith" 1 1,
+    EndWith "toEndWith" 1 1,
+    Snapshot "toMatchSnapshot" 0 0,
+    InlineSnapshot "toMatchInlineSnapshot" 1 1,
+}
+
+impl Matcher {
+    pub fn from_name(name: &str) -> Option<Matcher> {
+        Matcher::ALL.iter().copied().find(|m| m.name() == name)
+    }
+}
+
 /// `expect(actual).not.matcher(args)`, typed at M2 and lowered at M4.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExpectForm {
     pub actual: Expr,
     pub negated: bool,
-    pub matcher: Symbol,
+    pub matcher: Matcher,
     pub args: Vec<ExpectArg>,
     pub span: Span,
 }
@@ -635,7 +708,8 @@ pub struct ExpectForm {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ExpectArg {
     Expr(Expr),
-    Arm(ArmValue),
+    /// `toMatchPattern`'s value, and where it is written.
+    Arm(ArmValue, Span),
 }
 
 /// D6: a class's field initialisers and override defaults, typed once per class
@@ -643,11 +717,26 @@ pub enum ExpectArg {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FieldInits {
     pub adt: AdtId,
-    pub inits: Vec<(FieldIdx, Expr)>,
+    /// The field each statement of `body` gives its value.
+    pub fields: Vec<FieldIdx>,
+    /// The initialisers in member order, an expression statement each, with their
+    /// arrows; `BodyOwner::Const` of the class.
+    pub body: Arc<Body>,
     /// Each `this` written in an initialiser or override default, which typing
     /// types as an error with no report: phase 3 reports EN0610 at each (A:998;
     /// M3 plan K8). In source order.
     pub this_spans: Vec<Span>,
+}
+
+impl FieldInits {
+    /// Each field with an initialiser, and its value.
+    pub fn values(&self) -> impl Iterator<Item = (FieldIdx, &Expr)> {
+        let values = self.body.root.stmts.iter().map(|s| match &s.kind {
+            StmtKind::Expr(e) => e,
+            _ => unreachable!("a field initialiser is an expression"),
+        });
+        self.fields.iter().copied().zip(values)
+    }
 }
 
 /// A place reached only through locals, fields, narrowed payloads and dereferences
@@ -656,17 +745,16 @@ pub struct FieldInits {
 /// `Ref` or `Boxed`. Everything else is false: `Index`, `Static`, `Call`, a raw
 /// `Deref`.
 ///
-/// ARCHITECTURE writes `is_path_place(e: &Expr)`, but telling a reference's `Deref`
-/// from a raw one needs the operand's kind, so this takes the `Tcx`.
-pub fn is_path_place(tcx: &Tcx, e: &Expr) -> bool {
+/// Telling a reference's `Deref` from a raw one needs the operand's kind: `kind` gives
+/// it, so the type checker can look through the inference variables of its own types.
+pub fn is_path_place(kind: &dyn Fn(Ty) -> TyKind, e: &Expr) -> bool {
     match &e.kind {
         ExprKind::Local(_) => true,
         ExprKind::Field(base, _) | ExprKind::NarrowedPayload(base, _, _) => {
-            is_path_place(tcx, base)
+            is_path_place(kind, base)
         }
         ExprKind::Deref(base) => {
-            matches!(tcx.kind(base.ty), TyKind::Ref(_) | TyKind::Boxed(_))
-                && is_path_place(tcx, base)
+            matches!(kind(base.ty), TyKind::Ref(_) | TyKind::Boxed(_)) && is_path_place(kind, base)
         }
         _ => false,
     }

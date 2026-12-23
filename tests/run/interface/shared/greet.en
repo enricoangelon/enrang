@@ -1,0 +1,14 @@
+import { twice } from "./times";
+
+/** Greets one person, more each time. */
+public class Greeter {
+  private name: string;
+  private times: i64 = 1;
+
+  public constructor(name: string) { this.name = name; }
+
+  public greet(): void {
+    for (const i of 0..this.times) { console.log(`Hello, ${this.name}!`); }
+    this.times = twice(this.times);
+  }
+}

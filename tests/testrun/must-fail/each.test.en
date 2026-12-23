@@ -1,0 +1,14 @@
+private class Case {
+  public input: string;
+  public want: i64;
+}
+
+test.each(
+  "parses",
+  () => [
+    new Case { input: "1", want: 1 },
+    new Case { input: "x", want: 1 },
+    new Case { input: "3", want: 3 },
+  ],
+  (c: &Case) => { expect(c.input.parseInt() ?? 0).toBe(c.want); },
+);

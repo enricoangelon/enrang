@@ -1,0 +1,22 @@
+//! stdout: file
+let a = new Item("a");
+const b = &a;
+*b = new Item("b");
+console.log("after b");
+let c = new Box(new Item("c"));
+*c = new Item("d");
+console.log("after d");
+let e: Box<Item> | null = new Box(new Item("e"));
+if (e != null) {
+  *e = new Item("f");
+}
+let g: Item[] = [new Item("g"), new Item("h")];
+for (const x of &g) {
+  *x = new Item(`${x.name}2`);
+}
+console.log("end");
+
+private class Item {
+  public constructor(public name: string) {}
+  public destructor() { console.log("-", this.name); }
+}

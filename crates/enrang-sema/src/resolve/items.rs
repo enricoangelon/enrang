@@ -23,6 +23,23 @@ use enrang_syntax::ast;
 use crate::cx::Sema;
 use crate::lower::decorators;
 use crate::lower::{BodyAst, ItemAst, ItemAstKind};
+use crate::resolve::testopts;
+
+/// EN1109's note.
+const FOUND_BY: &str =
+    "a test's name, after those of its `describe`s, is how `-t`, snapshots and reports find it";
+
+/// A test's name as its ID has it: on one line, with nothing a terminal obeys.
+fn plain(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.chars() {
+        match c.is_control() {
+            true => out.extend(c.escape_default()),
+            false => out.push(c),
+        }
+    }
+    out
+}
 
 /// Collects every module's items.
 pub(crate) fn collect(sema: &mut Sema) {
@@ -35,9 +52,11 @@ pub(crate) fn collect(sema: &mut Sema) {
             module,
             index,
             library: loaded.library,
+            stored: loaded.stored.is_some(),
             test_part: false,
             extends: 0,
             tests: 0,
+            test_ids: BTreeMap::new(),
             asserts: 0,
         };
         if entry && !loaded.ast.stmts.is_empty() && !loaded.library {
@@ -69,9 +88,13 @@ struct Collector<'s, 'a> {
     module: ModuleId,
     index: usize,
     library: bool,
+    /// The module is read from its interface file.
+    stored: bool,
     test_part: bool,
     extends: usize,
     tests: usize,
+    /// Where each test ID of the module is first given.
+    test_ids: BTreeMap<String, Span>,
     asserts: usize,
 }
 
@@ -117,7 +140,12 @@ impl<'a> Collector<'_, 'a> {
         if !self.library {
             data.attrs.lang = None;
         }
-        let lang = data.attrs.lang;
+        // A `declare` names an item that a layer above defines, as `core` calls the
+        // OS layer's `os_write`.
+        let lang = data
+            .attrs
+            .lang
+            .filter(|_| data.kind != DefKind::DeclareFn || data.attrs.intrinsic.is_some());
         let def = self.sema.tcx.define_def(data);
         if let Some(item) = lang {
             self.sema.tcx.set_lang(item, def);
@@ -134,9 +162,13 @@ impl<'a> Collector<'_, 'a> {
         });
     }
 
-    /// Registers a body to type; library bodies are never typed at M2.
+    /// Registers a body to type. M4: library bodies are typed too, so a
+    /// monomorphised user call can resolve to a library function whose body mono
+    /// serves (the D10 "never a library body" gap, closed).
+    ///
+    /// A function read from an interface file has none: its body is there compiled.
     fn owner(&mut self, owner: BodyOwner, body: BodyAst<'a>) {
-        if self.library {
+        if self.stored && !self.test_part && matches!(owner, BodyOwner::Fn(_)) {
             return;
         }
         self.sema
@@ -272,50 +304,98 @@ impl<'a> Collector<'_, 'a> {
                 def
             }
             ast::ItemKind::Describe(d) => {
-                let prefix = format!("{prefix}{} > ", d.name.value);
+                let prefix = format!("{prefix}{} > ", plain(d.name.value.as_str()));
                 for inner in &d.items {
                     self.item(inner, &prefix);
                 }
                 return;
             }
             ast::ItemKind::Test(t) => {
+                let panic_substring = t.extra.as_ref().and_then(|e| match e {
+                    ast::TestExtra::Message(m) => Some(m.value.to_string()),
+                    _ => None,
+                });
+                let options = testopts::of_test(self.sema, t.options.as_ref());
                 let def = self.test(
-                    item.span,
-                    &format!("{prefix}{}", t.name.value),
-                    TestItemKind::Test { mode: t.mode },
+                    (item.span, t.name.span),
+                    &format!("{prefix}{}", plain(t.name.value.as_str())),
+                    TestItemKind::Test {
+                        mode: t.mode,
+                        panic_substring,
+                        cases: None,
+                        options,
+                    },
                 );
                 if let Some(body) = &t.body {
                     self.owner(BodyOwner::Test(def), BodyAst::Test(body));
                 }
-                if let Some(ast::TestExtra::Cases(cases)) = &t.extra
-                    && !self.library
-                {
-                    self.sema.decls.test_cases.insert(def, cases);
+                if let Some(ast::TestExtra::Cases(cases)) = &t.extra {
+                    let made = self.generator(def, item.span);
+                    self.owner(BodyOwner::Test(made), BodyAst::Test(cases));
                 }
                 def
             }
-            ast::ItemKind::CompileCase(c) => self.test(
-                item.span,
-                &format!("{prefix}{}", c.name.value),
-                TestItemKind::Compile(c.kind),
-            ),
+            ast::ItemKind::CompileCase(c) => {
+                let options = c.options.as_ref();
+                let (snapshot, fixes) = testopts::of_compile_test(self.sema, options);
+                self.test(
+                    (item.span, c.name.span),
+                    &format!("{prefix}{}", plain(c.name.value.as_str())),
+                    TestItemKind::Compile {
+                        kind: c.kind,
+                        snippet: c.source.value.to_string(),
+                        literal: c.source.span,
+                        snapshot,
+                        fixes,
+                    },
+                )
+            }
         };
         self.sema.res.item_defs.insert(item.id, def);
     }
 
-    fn test(&mut self, span: Span, id: &str, kind: TestItemKind) -> DefId {
+    fn test(&mut self, (span, name): (Span, Span), id: &str, kind: TestItemKind) -> DefId {
         let segment = ItemPath::test_segment(self.tests);
         self.tests += 1;
         let data = self.data(&[segment], DefKind::Test, Vis::Private, span, span);
         let def = self.define(data);
         self.record(def, ItemAstKind::Test);
+        if id.is_empty() {
+            let d = Diagnostic::new(Code::EN1109, "this test has no name", name, "it is empty");
+            self.sema.emit(d.note(FOUND_BY));
+        } else if let Some(&first) = self.test_ids.get(id) {
+            let text = format!("two tests are named `{id}`");
+            let d = Diagnostic::new(Code::EN1109, text, name, "the name is taken");
+            let d = d.with_secondary(first, "the first is here");
+            self.sema.emit(d.note(FOUND_BY));
+        }
+        self.test_ids.entry(id.to_owned()).or_insert(name);
         self.sema.tests.push(TestItem {
             id: id.to_owned(),
             def,
             module: self.module,
             kind,
             span,
+            name,
         });
+        def
+    }
+
+    /// The item of `test`'s case generator.
+    fn generator(&mut self, test: DefId, span: Span) -> DefId {
+        let segment = ItemPath::test_segment(self.tests);
+        self.tests += 1;
+        let data = self.data(&[segment], DefKind::Test, Vis::Private, span, span);
+        let def = self.define(data);
+        self.record(def, ItemAstKind::Test);
+        self.sema.decls.generators.insert(def, test);
+        if let Some(TestItem {
+            kind: TestItemKind::Test { cases, .. },
+            ..
+        }) = self.sema.tests.last_mut()
+        {
+            *cases = Some(def);
+        }
         def
     }
 

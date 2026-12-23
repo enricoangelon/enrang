@@ -81,11 +81,11 @@ impl FnCtxt<'_, '_> {
             return;
         };
         let mut t = self.shallow(t);
-        if let TyKind::Nullable(inner) = self.sema.tcx.kind(t) {
+        if let TyKind::Nullable(inner) = self.kind(t) {
             t = self.shallow(inner);
         }
         let numeric = matches!(
-            self.sema.tcx.kind(t),
+            self.kind(t),
             TyKind::Int(_) | TyKind::Float(_) | TyKind::Infer(_)
         );
         if numeric && self.var_kind(t) != Some(VarKind::Any) {
@@ -97,7 +97,7 @@ impl FnCtxt<'_, '_> {
     fn str_literal(&mut self, text: Symbol, span: Span, ex: Expect) -> hir::Expr {
         let union = ex.ty().and_then(|t| {
             let t = self.shallow(t);
-            let t = match self.sema.tcx.kind(t) {
+            let t = match self.kind(t) {
                 TyKind::Nullable(inner) => inner,
                 _ => t,
             };
@@ -122,7 +122,7 @@ impl FnCtxt<'_, '_> {
     ) -> hir::Expr {
         match self.union_case(adt, text) {
             Some(variant) => {
-                let args = match self.sema.tcx.kind(union_ty) {
+                let args = match self.kind(union_ty) {
                     TyKind::Adt(_, args) => args,
                     _ => self.sema.tcx.empty_list(),
                 };
@@ -206,14 +206,11 @@ impl FnCtxt<'_, '_> {
         ty: Ty,
         literal: &Literal,
     ) {
-        let root = match self.sema.tcx.kind(ty) {
-            TyKind::Infer(v) => Some(self.infer.root(v)),
-            _ => None,
-        };
+        let root = self.variable(ty);
         let ty = self.resolve(ty);
         let tcx = &*self.sema.tcx;
         let ptr_bits = u32::from(tcx.target().layout.ptr_bytes) * 8;
-        let value = match (tcx.kind(ty), literal) {
+        let value = match (self.kind(ty), literal) {
             (TyKind::Int(int), Literal::Int { value, negative }) => {
                 int_bits(int, ptr_bits, *value, *negative).map(|bits| ConstValue::Int(bits, ty))
             }
@@ -250,7 +247,7 @@ impl FnCtxt<'_, '_> {
         let shown = self.sema.tcx.ty_string(ty);
         let tcx = &*self.sema.tcx;
         let ptr_bits = u32::from(tcx.target().layout.ptr_bytes) * 8;
-        let label = match tcx.kind(ty) {
+        let label = match self.kind(ty) {
             TyKind::Int(int) => {
                 let (min, max) = int_range(int, ptr_bits);
                 format!("`{shown}` holds {min} to {max}")

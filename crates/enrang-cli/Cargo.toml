@@ -17,6 +17,7 @@ test = false
 enrang-diag = { path = "../enrang-diag" }
 enrang-target = { path = "../enrang-target" }
 enrang-driver = { path = "../enrang-driver" }
+enrang-testrun = { path = "../enrang-testrun" }
 
 [dev-dependencies]
 enrang-syntax = { path = "../enrang-syntax" }

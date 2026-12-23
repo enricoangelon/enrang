@@ -1,0 +1,8 @@
+//! stdout: Ada\nBo\nnone
+let name: string | null = "Ada";
+let boxed: Box<string> | null = new Box("Bo");
+show(name != null ? &name : null);
+show(boxed != null ? &*boxed : null);
+show(null);
+
+private function show(s: &string | null): void { console.log(s ?? &"none"); }

@@ -1,0 +1,12 @@
+//! stdout: file
+// A write to one element ends the view's hold on that element alone.
+let xs: i64[] = [1, 2, 3];
+unsafe {
+  const p = xs.asPtr();
+  const all = Slice<i64>.fromRaw(p, 3);
+  all[1] = 5;
+  *p.add(1) = 6;
+  all[0] = 7;
+  all[2] = 8;
+}
+console.log(xs);

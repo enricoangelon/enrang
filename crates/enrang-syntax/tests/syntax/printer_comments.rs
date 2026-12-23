@@ -118,6 +118,11 @@ const ROWS: &[Row] = &[
         "if (a) {\n  b();\n}  // after if\nelse {\n  c();\n}\n",
     ),
     (
+        "comments around a return with no braces stay where they are",
+        "if (a) /* x */ return /* y */ 1; // first\nelse return 2; // second\nif (b) return;\n// otherwise\nelse return;\n",
+        "if (a) /* x */ return /* y */ 1;  // first\nelse return 2;  // second\nif (b) return;\n// otherwise\nelse return;\n",
+    ),
+    (
         "a comment between } and else goes on its own line",
         "if (a) {\n  b();\n}\n// otherwise\nelse {\n  c();\n}\n",
         "if (a) {\n  b();\n}\n// otherwise\nelse {\n  c();\n}\n",
@@ -226,7 +231,7 @@ const ROWS: &[Row] = &[
     (
         "`;` before a trailing comment in an enum",
         "public enum E {\n  A,\n  B; // after b\n  public m(): void {}\n}\n",
-        "public enum E {\n  A,\n  B,  // after b\n  ;\n  public m(): void {}\n}\n",
+        "public enum E {\n  A,\n  B;  // after b\n  public m(): void {}\n}\n",
     ),
     (
         "an own-line comment indented with tabs",

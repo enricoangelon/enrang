@@ -13,6 +13,11 @@ error[EN0601]: `a` was moved into `b`
 4 | console.log(a); //~ EN0601 "`a` was moved into `b`"
   |             ^ used here, after the move
   |
+help: if `b` only needs to look at it, borrow it: `&a`
+help: to keep your own, take a copy: `a.clone()`
+  |
+2 | const b = a.clone();
+  |            ++++++++
   = explain: run `enrang explain EN0601`
 
 error: aborting due to 1 previous error

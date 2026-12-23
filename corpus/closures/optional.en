@@ -1,0 +1,21 @@
+//! stdout: nothing\ncalled 1\ncalled 2\n['bb', 'ccc'] ['a']
+run(null);
+run(x => { console.log("called", x); });
+const chosen: string[] = pick(["a", "bb", "ccc"], s => s.length() > 1);
+console.log(chosen, pick(["a"], null));
+
+private function run(f: ((x: i64) => void) | null): void {
+  if (f == null) {
+    console.log("nothing");
+    return;
+  }
+  f(1);
+  f(2);
+}
+
+private function pick(xs: string[], keep: ((s: &string) => bool) | null): string[] {
+  if (keep == null) {
+    return xs;
+  }
+  return xs.filter(keep);
+}

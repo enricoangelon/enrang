@@ -1,0 +1,6 @@
+import { mem } from "core";
+
+let xs = [1, 2, 3, 4];
+let a = xs.slice(0, 2);
+let b = xs.slice(2, 4);
+mem.swap(a, b); //~ EN0401 "`T` can't stand for the view `Slice<int>`"

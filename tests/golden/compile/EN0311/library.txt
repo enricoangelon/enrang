@@ -1,0 +1,37 @@
+$ enrang check tests/compile/EN0311/library.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0311]: `StringBuilder` is private to `string.en`
+ --> tests/compile/EN0311/library.fail.en:1:10
+  |
+1 | import { StringBuilder } from "alloc/string"; //~ EN0311 "`StringBuilder` is private to `string.en`"
+  |          ^^^^^^^^^^^^^ a private item
+  |
+  = explain: run `enrang explain EN0311`
+
+error[EN0311]: `PanicBuf` is private to `panic.en`
+ --> tests/compile/EN0311/library.fail.en:2:10
+  |
+2 | import { PanicBuf } from "core/panic"; //~ EN0311 "`PanicBuf` is private to `panic.en`"
+  |          ^^^^^^^^ a private item
+  |
+  = explain: run `enrang explain EN0311`
+
+error[EN0311]: `Console` is private to `fmt.en`
+ --> tests/compile/EN0311/library.fail.en:3:10
+  |
+3 | import { Console } from "core/fmt"; //~ EN0311 "`Console` is private to `fmt.en`"
+  |          ^^^^^^^ a private item
+  |
+  = explain: run `enrang explain EN0311`
+
+error[EN0311]: `__rt_start` is private to `mem.en`
+ --> tests/compile/EN0311/library.fail.en:7:5
+  |
+7 | mem.__rt_start(); //~ EN0311 "`__rt_start` is private to `mem.en`"
+  |     ^^^^^^^^^^ a private item
+  |
+  = explain: run `enrang explain EN0311`
+
+error: aborting due to 4 previous errors

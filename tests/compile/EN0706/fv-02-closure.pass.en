@@ -1,3 +1,4 @@
+//! stdout: [7]\n[8]\n[7, 8, 0]
 function run(f: () => void): void {
   f();
 }

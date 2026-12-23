@@ -1,0 +1,5 @@
+//! stdout: leaving
+//! exit: 7
+import { os } from "os";
+console.log("leaving");
+os.exit(7);

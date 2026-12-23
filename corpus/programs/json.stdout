@@ -1,0 +1,13 @@
+{"name":"Enrang","tags":["a","b\"c","A"],"n":-125,"ok":true,"none":null,"in":{"x":[[],{},[1]]}}
+depth 5
+Json.Num { value: -125 }
+true
+true
+ -> bad number "" at 0
+[1, -> bad number "" at 3
+{"a" 1} -> expected : at 5
+[1 2] -> expected ] at 3
+tru -> unknown word at 0
+"abc -> unterminated string
+1.2.3 -> bad number "1.2.3" at 0
+[] x -> trailing text at 3

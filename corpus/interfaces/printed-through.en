@@ -1,0 +1,80 @@
+//! stdout: file
+// Every value prints, so each becomes a `&Display` or goes in a `Box<Display>`, with
+// or without a `fmt` of its own.
+const word = "ab";
+const n: i64 = 5;
+const x = 1.5;
+const yes = true;
+const list = [1, 2];
+const maybe: (i64 | null)[] = [3, null];
+const pair: [i64, string] = [1, "one"];
+const good: Result<i64> = Ok(7);
+const bad: Result<void> = Err("late");
+const none: i64 | null = null;
+const some: string | null = "s";
+const colour = Colour.Red;
+const shape = Shape.Circle { radius: 2.5 };
+const plain = new Plain { id: 4 };
+const own = new Own { id: 9 };
+const nothing = void 0;
+const address = 0x10 as *u8;
+
+show(&n);
+show(&x);
+show(&yes);
+show(&list);
+show(&maybe);
+show(&pair);
+show(&good);
+show(&bad);
+show(&colour);
+show(&shape);
+show(&plain);
+show(&own);
+show(&nothing);
+show(&address);
+
+const boxes: Box<Display>[] = [
+  new Box(n),
+  new Box(word.toString()),
+  new Box(list),
+  new Box(none),
+  new Box(some),
+  new Box(pair),
+  new Box(colour),
+  new Box(shape),
+  new Box(plain),
+  new Box(own),
+  new Box(nothing),
+  new Box(address),
+  new Box(new Box(n)),
+];
+for (const b of &boxes) { console.log(b); }
+console.log(boxes);
+
+private function show(d: &Display): void {
+  const kept: &Display = d;
+  console.log(kept);
+  console.log(`${kept}|${kept.toString()}`);
+}
+
+private enum Colour {
+  Red,
+  Blue,
+}
+
+private enum Shape {
+  Circle { radius: f64 },
+  Point,
+}
+
+private class Plain {
+  public id: i64;
+  private tags: string[] = ["t"];
+}
+
+private class Own {
+  public id: i64;
+
+  public fmt(let f: &Formatter): void { writeTo(f, `own #${this.id}`); }
+}

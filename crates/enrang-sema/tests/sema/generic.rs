@@ -303,6 +303,7 @@ public function f(u: User, n: i64): void {
 5 |   const b = keep(&u);
   |                  ^^ this makes `T` the reference `&User`
   |
+help: make a copy, with `.clone()`
   = explain: run `enrang explain EN0703`
 
 error: aborting due to 1 previous error
@@ -585,7 +586,7 @@ public unsafe function wide(p: *u64, v: u64): void { p.writeVolatile(v); }
 1 | public unsafe function w<T extends Copy>(p: *T, v: T): void { p.writeVolatile(v); }
   |                                                               ^^^^^^^^^^^^^^^^^^ `T` is not a `VolatileValue`
   |
-  = note: volatile access takes `u8 u16 u32 i8 i16 i32 usize isize bool` and raw pointers, and `u64 i64` on `x86_64-*`
+  = note: volatile access takes `u8 u16 u32 i8 i16 i32 usize isize bool` and raw pointers, and `u64 i64` on a 64-bit target
   = explain: run `enrang explain EN0805`
 
 error: aborting due to 1 previous error

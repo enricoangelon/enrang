@@ -1,0 +1,22 @@
+//! vm: exit 2
+// Each turn of a loop gives a local new storage.
+fn main() -> int {
+  let _1: int temp;
+  let _2: *int temp;
+  bb0: {
+    _0 = const 0: int;
+    goto bb1;
+  }
+  bb1: {
+    storage_live(_1);
+    _1 = const 1: int;
+    _2 = addr_of _1;
+    _0 = checked_add(copy _0, copy *_2);
+    nop;
+    storage_dead(_1);
+    switch copy _0 [2: bb2, otherwise: bb1];
+  }
+  bb2: {
+    return;
+  }
+}

@@ -157,15 +157,33 @@ const ROWS: &[Row] = &[
     ),
     (
         "Bodies",
-        "enum methods follow the cases after ;",
-        "public enum Shape { Circle { r: f64 }, Dot; public area(): f64 { return 0.0; } }\n",
-        "public enum Shape {\n  Circle { r: f64 },\n  Dot,\n  ;\n  public area(): f64 { return 0.0; }\n}\n",
+        "a `;` ends the cases that methods follow",
+        "public enum Shape { Circle { r: f64 }, Dot, /* d */; public area(): f64 { return 0.0; } }\n",
+        "public enum Shape {\n  Circle { r: f64 },\n  Dot;  /* d */\n  public area(): f64 { return 0.0; }\n}\n",
     ),
     (
         "Bodies",
         "an if with an else always splits, else on the } line",
         "if (a) { b(); } else { c(); }\n",
         "if (a) {\n  b();\n} else {\n  c();\n}\n",
+    ),
+    (
+        "Bodies",
+        "a return with no braces stays on the line of its if, and one in braces keeps them",
+        "if (a)   return;\nif (b) return this . n ;\nif (c) {\n  return 1;\n}\n",
+        "if (a) return;\nif (b) return this.n;\nif (c) { return 1; }\n",
+    ),
+    (
+        "Bodies",
+        "an else after a return with no braces starts a line",
+        "if (a) return 1; else if (b) return 2; else return 3;\nif (c) return 1; else { d(); }\nif (e) { f(); } else return 2;\n",
+        "if (a) return 1;\nelse if (b) return 2;\nelse return 3;\nif (c) return 1;\nelse {\n  d();\n}\nif (e) {\n  f();\n} else return 2;\n",
+    ),
+    (
+        "Bodies",
+        "a return with no braces breaks inside its value, and follows a broken condition",
+        "if (a) return callee(anArgumentWithAVeryLongName, anotherArgumentWithAVeryLongName, aThirdArgumentToo);\nif (aConditionWithAVeryLongName(first) && anotherConditionWithAVeryLongName(second) && third) return 1;\n",
+        "if (a) return callee(\n  anArgumentWithAVeryLongName,\n  anotherArgumentWithAVeryLongName,\n  aThirdArgumentToo,\n);\nif (\n  aConditionWithAVeryLongName(first) &&\n  anotherConditionWithAVeryLongName(second) &&\n  third\n) return 1;\n",
     ),
     (
         "Bodies",

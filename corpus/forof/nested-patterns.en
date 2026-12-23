@@ -1,0 +1,26 @@
+//! stdout: Ada 3 4\n10 20\n1 Ada
+//! row: Nested: `const { name: who, pos: { x, y } } = &ada;`
+const ada = new User { name: "Ada", pos: new Pos { x: 3, y: 4 }, scores: [10, 20] };
+const { name: who, pos: { x, y } } = &ada;
+console.log(who, x, y);
+const { scores: [first, second] } = ada;
+console.log(first, second);
+const pairs: [i64, Named][] = [[1, new Named { name: "Ada" }]];
+for (const [i, { name }] of &pairs) {
+  console.log(i, name);
+}
+
+public class Pos {
+  public x: i64;
+  public y: i64;
+}
+
+public class User {
+  public name: string;
+  public pos: Pos;
+  public scores: [i64, i64];
+}
+
+public class Named {
+  public name: string;
+}

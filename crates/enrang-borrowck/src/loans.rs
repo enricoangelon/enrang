@@ -355,7 +355,7 @@ impl Loans {
                     });
                 };
                 match value {
-                    Rvalue::Ref { place, origin } => {
+                    Rvalue::Ref { place, origin, .. } => {
                         let projs = b.projs(*place);
                         if let Some((path, _, _)) = normalize(tcx, b, place.local, projs) {
                             add(path, *origin, LoanKind::Site);

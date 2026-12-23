@@ -1,0 +1,11 @@
+//! stdout: file
+const a: i32 = -16;
+console.log(a >> 2, a << 1);
+const b: u32 = 0xF0000000;
+console.log(b >> 28);
+const c: u64 = 1;
+console.log(c << 63);
+const d: i32 = 1;
+console.log(d << 31);
+const e: i8 = -1;
+console.log(e >> 7);

@@ -1,0 +1,70 @@
+$ enrang test
+[exit 1]
+[stdout]
+FAIL a.test.en
+  right
+  wrong  FAILED
+PASS b.test.en
+  also right
+
+fail[T0001]: `toBe` found different values
+ --> a.test.en:3:30
+  |
+3 | test("wrong", () => { expect(1).toBe(2); });
+  |                              ^ actual
+  |                                      - expected
+  |
+  = note: difference:
+          - 2   expected
+          + 1   actual
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test a.test.en -t "wrong"
+  = explain: run `enrang explain T0001`
+
+Tests  1 failed, 2 passed, 3 total
+Time  N ms
+[stderr]
+$ enrang test --only-failed
+[exit 1]
+[stdout]
+FAIL a.test.en
+  wrong  FAILED
+
+fail[T0001]: `toBe` found different values
+ --> a.test.en:3:30
+  |
+3 | test("wrong", () => { expect(1).toBe(2); });
+  |                              ^ actual
+  |                                      - expected
+  |
+  = note: difference:
+          - 2   expected
+          + 1   actual
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test a.test.en -t "wrong"
+  = explain: run `enrang explain T0001`
+
+Tests  1 failed, 0 passed, 1 total
+Time  N ms
+[stderr]
+$ cp fixed a.test.en
+$ enrang test --only-failed
+[exit 0]
+[stdout]
+PASS a.test.en
+  wrong
+
+Tests  1 passed, 1 total
+Time  N ms
+[stderr]
+$ enrang test --only-failed
+[exit 0]
+[stdout]
+Tests  0 passed, 0 total
+Time  N ms
+[stderr]
+note: no test failed in the last run

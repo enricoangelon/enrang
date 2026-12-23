@@ -160,8 +160,7 @@ impl FnCtxt<'_, '_> {
         let _ = site;
         let target = self.shallow(to);
         let from = self.shallow(e.ty);
-        let tcx = &*self.sema.tcx;
-        let (f, t, behind) = match (tcx.kind(from), tcx.kind(target)) {
+        let (f, t, behind) = match (self.kind(from), self.kind(target)) {
             (TyKind::Ref(f), TyKind::Ref(t)) => (self.shallow(f), self.shallow(t), Behind::Ref),
             (TyKind::Boxed(f), TyKind::Boxed(t)) => {
                 (self.shallow(f), self.shallow(t), Behind::Boxed)
@@ -174,7 +173,7 @@ impl FnCtxt<'_, '_> {
             return Some(e);
         }
         // A string literal is a `&string` wherever a reference is expected (C13).
-        if let (TyKind::Str, TyKind::Ref(want)) = (tcx.kind(from), tcx.kind(target))
+        if let (TyKind::Str, TyKind::Ref(want)) = (self.kind(from), self.kind(target))
             && matches!(e.kind, ExprKind::Const(ConstValue::Str(_)))
             && let Some(iface) = self.iface_of(self.shallow(want))
         {
@@ -188,6 +187,7 @@ impl FnCtxt<'_, '_> {
             return Some(e);
         }
         let iface = self.iface_of(t)?;
+        let f = self.known_number(f);
         if behind == Behind::Value {
             // A by-value `I` outside a parameter: its written type is EN1006. The
             // `I` a generic instantiation gives (`new Box(v)` at `Box<I>`) still
@@ -195,7 +195,7 @@ impl FnCtxt<'_, '_> {
             if !self.satisfied(f, t) {
                 return None;
             }
-            if self.sema.tcx.is_borrowing(f) {
+            if !self.sema.tcx.is_value_type(f) {
                 self.report_borrowing(&e, iface, f);
                 e.ty = self.error_ty();
             } else {
@@ -204,14 +204,14 @@ impl FnCtxt<'_, '_> {
             return Some(e);
         }
         let tcx = &*self.sema.tcx;
-        match tcx.kind(f) {
+        match self.kind(f) {
             TyKind::Str if behind == Behind::Ref => {
                 self.report_part_of_string(&e, iface);
                 e.ty = self.error_ty();
                 return Some(e);
             }
             TyKind::Adt(adt, _) if tcx.adt(adt).is_interface() => return None,
-            _ if !tcx.is_value_type(f) && !matches!(tcx.kind(f), TyKind::Param(_)) => {
+            _ if !tcx.is_value_type(f) && !matches!(self.kind(f), TyKind::Param(_)) => {
                 if !tcx.is_borrowing(f) {
                     return None;
                 }
@@ -248,7 +248,7 @@ impl FnCtxt<'_, '_> {
     pub(crate) fn self_of(&mut self, recv: &hir::Expr) -> Ty {
         let t = self.shallow(recv.ty);
         let tcx = &*self.sema.tcx;
-        let TyKind::Adt(adt, args) = tcx.kind(t) else {
+        let TyKind::Adt(adt, args) = self.kind(t) else {
             return recv.ty;
         };
         let data = tcx.adt(adt);
@@ -271,7 +271,7 @@ impl FnCtxt<'_, '_> {
     /// The interface `t` is: its ADT, when `t` is an interface type.
     fn iface_of(&self, t: Ty) -> Option<AdtId> {
         let tcx = &*self.sema.tcx;
-        match tcx.kind(t) {
+        match self.kind(t) {
             TyKind::Adt(adt, _) if tcx.is_interface_ty(t) => Some(adt),
             _ => None,
         }
@@ -281,7 +281,7 @@ impl FnCtxt<'_, '_> {
     /// interface parameter or an opaque one.
     fn own_class(&self, t: Ty) -> Option<ParamId> {
         let tcx = &*self.sema.tcx;
-        let TyKind::Param(p) = tcx.kind(t) else {
+        let TyKind::Param(p) = self.kind(t) else {
             return None;
         };
         match tcx.param(p).implicit {
@@ -298,7 +298,7 @@ impl FnCtxt<'_, '_> {
 
     /// Whether a value of `f` stands for a class known only at run time: another
     /// interface parameter, an opaque one, or a two-word interface value.
-    fn stands_for_class(&self, f: Ty) -> bool {
+    pub(super) fn stands_for_class(&self, f: Ty) -> bool {
         self.own_class(f).is_some() || self.sema.tcx.is_interface_ty(f)
     }
 
@@ -327,7 +327,7 @@ impl FnCtxt<'_, '_> {
             e.span,
             "each interface value stands for a class of its own",
         );
-        let from = match self.sema.tcx.kind(self.shallow(e.ty)) {
+        let from = match self.kind(e.ty) {
             TyKind::Ref(inner) => self.shallow(inner),
             _ => self.shallow(e.ty),
         };
@@ -348,7 +348,7 @@ impl FnCtxt<'_, '_> {
         let named = self.params.iter().find_map(|&local| {
             let decl = &self.locals[local];
             let ty = self.shallow(decl.ty);
-            let inner = match tcx.kind(ty) {
+            let inner = match self.kind(ty) {
                 TyKind::Ref(inner) => self.shallow(inner),
                 _ => ty,
             };
@@ -408,7 +408,7 @@ impl FnCtxt<'_, '_> {
                     hir::Mark::Let => "let ",
                     hir::Mark::Const => "const ",
                 };
-                let ty = match tcx.kind(param.ty) {
+                let ty = match self.kind(param.ty) {
                     _ if param.ty == pt || param.ty == qt => "T".to_owned(),
                     TyKind::Ref(inner) if inner == pt || inner == qt => "&T".to_owned(),
                     _ => tcx.ty_string(param.ty),
@@ -466,7 +466,7 @@ impl FnCtxt<'_, '_> {
     /// a method, so that it reported.
     pub(crate) fn report_object_at_iface(&mut self, span: Span, from: Ty, iface: AdtId) -> bool {
         let tcx = &*self.sema.tcx;
-        let from = match tcx.kind(self.shallow(from)) {
+        let from = match self.kind(from) {
             TyKind::Ref(inner) => self.shallow(inner),
             _ => self.shallow(from),
         };
@@ -474,7 +474,7 @@ impl FnCtxt<'_, '_> {
             .adt(iface)
             .as_interface()
             .is_some_and(|i| !i.methods.is_empty());
-        if !matches!(tcx.kind(from), TyKind::Object(_)) || !has_method {
+        if !matches!(self.kind(from), TyKind::Object(_)) || !has_method {
             return false;
         }
         let name = tcx.adt(iface).name;
@@ -491,7 +491,8 @@ impl FnCtxt<'_, '_> {
         true
     }
 
-    /// EN0701: a borrowing class never becomes an interface value (S:631, A:892).
+    /// EN0701: a reference, and what holds one, never becomes an interface value
+    /// (S:631, A:892).
     fn report_borrowing(&mut self, e: &hir::Expr, iface: AdtId, class: Ty) {
         let name = self.sema.tcx.adt(iface).name;
         let class = self.ty_str(class);
@@ -597,7 +598,7 @@ impl FnCtxt<'_, '_> {
         let mut classes: Vec<(Ty, Span)> = Vec::new();
         for (t, span) in leaves {
             let t = self.resolve(t);
-            if self.is_error(t) || self.sema.tcx.kind(t) == TyKind::Never {
+            if self.is_error(t) || self.kind(t) == TyKind::Never {
                 continue;
             }
             if !classes.iter().any(|&(c, _)| c == t) {
@@ -647,7 +648,7 @@ impl FnCtxt<'_, '_> {
             }
             ast::ExprKind::Coalesce(a, b) => {
                 let left = self.check_expr(a, Expect::None);
-                let payload = match self.sema.tcx.kind(self.shallow(left.ty)) {
+                let payload = match self.kind(left.ty) {
                     TyKind::Nullable(inner) => inner,
                     _ => left.ty,
                 };

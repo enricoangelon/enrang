@@ -1,3 +1,4 @@
+//! stdout: [3]
 let t: u8[] = [1, 2];
 const o: u8[] = [3, 4];
 let v = new View(&t, &o);

@@ -1,21 +1,23 @@
-error[EN0601]: `u` is used after it was moved
-  --> use-after-move.en:12:15
+error[EN0601]: `u` was moved into `archive`
+  --> use-after-move.en:10:15
    |
-10 |   const u = new User("Ada");
+ 8 |   const u = new User("Ada");
    |         - `u` owns this `User`, which is not Copy because it has a `string` field
-11 |   archive(u);
-   |           - moved here: `archive` takes `u: User` by value
-12 |   console.log(u.name);
+ 9 |   archive(u);
+   |           - `u` moves here, because `archive` takes `User`, not `&User`
+10 |   console.log(u.name);
    |               ^ used here, after the move
    |
    = from TypeScript: both names would share one object. In Enrang a value has one owner, so passing `u` hands it over.
-help: `archive` only reads `u`, so borrow it instead
+help: if `archive` only needs to look at it, change the parameter to `u: &User`
    |
- 5 | function archive(u: &User): void {
-   |                     +
-help: or pass a copy
+ 5 | private function archive(u: &User): void { console.log(u.name); }
+   |                             +
+ 9 |   archive(&u);
+   |           +
+help: to keep your own, pass a copy: `archive(u.clone())`
    |
-11 |   archive(u.clone());
+ 9 |   archive(u.clone());
    |            ++++++++
    = explain: run `enrang explain EN0601`
 

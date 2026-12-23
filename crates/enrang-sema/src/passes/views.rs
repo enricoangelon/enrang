@@ -20,9 +20,8 @@
 //! edges until nothing changes, which is the fixed point A:892 computes per SCC).
 //! A user declaration with no body, an abstract method or a `declare function`,
 //! lacks both; an interface member lacks `views_ok` and has `strings_ok`; a `T`
-//! bounded by a class lacks `views_ok`. Library bodies are not typed at M2, so a
-//! library declaration's facts come from its signature and fields alone (plan
-//! choice: the library's bodyless members are signature stubs, A:2014).
+//! bounded by a class lacks `views_ok`. The library's bodies count as the user's do;
+//! its intrinsics, which have none, keep `strings_ok`.
 //!
 //! Then every binding of a type parameter to a view or to `string` is checked: the
 //! uses typing recorded in [`ViewUses`] (4A) and those the finished bodies show,
@@ -45,6 +44,7 @@
 //! `Sizer.size` lets `T` stand for `string` ``, once per member and interface.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use enrang_base::Span;
 use enrang_diag::{Code, Diagnostic, Help};
@@ -57,6 +57,7 @@ use enrang_hir::{
 use crate::classes::satisfy::Satisfaction;
 use crate::cx::Sema;
 use crate::passes::positions;
+use crate::passes::stored::{StoredUse, StoredUseKind, pointee};
 
 /// The type arguments each call and class instance bound, collected while bodies are
 /// typed (4A), in typing order.
@@ -101,9 +102,6 @@ pub(crate) struct ViewUse {
 enum Why {
     /// Its declaration has no body to keep it.
     NoBody,
-    /// A library function's or method's own type parameter: its body is a
-    /// placeholder at M2, so no use of it is known (A:892, plan f.1).
-    Library,
     /// Its signature or fields use it by value.
     Signature,
     /// It has a class bound, which refuses a view itself (S:764): binding one is
@@ -255,20 +253,16 @@ impl Facts {
     }
 }
 
-/// Computes the facts, sets them in `Tcx`, and reports the uses they forbid.
-pub(crate) fn compute_and_check(sema: &mut Sema) {
+/// The facts of every declaration, by what `bodies` and the stored code do.
+fn compute(tcx: &Tcx, bodies: &[Arc<Body>], stored: &[StoredUse]) -> Facts {
     let mut facts = Facts::default();
-    declare(sema.tcx, &mut facts);
-    signatures(sema.tcx, &mut facts);
-    let mut bodies: Vec<std::sync::Arc<Body>> = Vec::new();
-    if let Some(b) = &sema.statements {
-        bodies.push(b.clone());
+    declare(tcx, &mut facts);
+    signatures(tcx, &mut facts);
+    for b in bodies {
+        scan_body(tcx, &mut facts, b);
     }
-    bodies.extend(sema.bodies.values().cloned());
-    // A class's parameters lose their facts in its field initialisers too (A:892).
-    bodies.extend(sema.field_init_bodies.values().cloned());
-    for b in &bodies {
-        scan_body(sema.tcx, &mut facts, b);
+    for u in stored {
+        stored_use(tcx, &mut facts, u);
     }
     // The greatest fixed point along the passed-on edges.
     loop {
@@ -295,28 +289,32 @@ pub(crate) fn compute_and_check(sema: &mut Sema) {
             }
         }
         if !changed {
-            break;
+            return facts;
         }
     }
+}
+
+/// Computes the facts, `stored` being what the code read from interface files does,
+/// sets them in `Tcx`, and reports the uses they forbid.
+pub(crate) fn compute_and_check(sema: &mut Sema, stored: &[StoredUse]) {
+    let mut bodies: Vec<Arc<Body>> = Vec::new();
+    if let Some(b) = &sema.statements {
+        bodies.push(b.clone());
+    }
+    bodies.extend(sema.bodies.values().cloned());
+    // A class's parameters lose their facts in its field initialisers too (A:892).
+    bodies.extend(sema.field_inits.values().map(|i| i.body.clone()));
+    let facts = compute(sema.tcx, &bodies, stored);
     for (def, params) in &facts.owners {
-        let views_ok = params.iter().map(|p| facts.views[p]).collect();
-        let strings_ok = params.iter().map(|p| facts.strings[p]).collect();
-        sema.tcx.set_facts(
-            *def,
-            TyParamFacts {
-                views_ok,
-                strings_ok,
-            },
-        );
+        let of = TyParamFacts {
+            views_ok: params.iter().map(|p| facts.views[p]).collect(),
+            strings_ok: params.iter().map(|p| facts.strings[p]).collect(),
+        };
+        sema.tcx.set_facts(*def, of);
     }
     check_uses(sema, &facts);
     crate::classes::satisfy::check_recorded(sema, &facts);
 }
-
-/// The library functions and methods whose own type parameters are used only
-/// behind `&` and may stand for a view: none at M2 (`mem.swap<T>(&T, &T)` moves
-/// its `T`s by value).
-const LIBRARY_VIEWS: &[&str] = &[];
 
 /// Every declaration with type parameters of its own, with the facts it starts
 /// with.
@@ -345,18 +343,11 @@ fn declare(tcx: &Tcx, facts: &mut Facts) {
                 .is_some_and(|a| tcx.adt(a).is_interface());
             if iface_member {
                 (false, true)
-            } else if library {
-                // Bodies arrive at M4: a library function stands for a value type
-                // unless this table says otherwise (A:892), keeping the strings
-                // fact of its signature.
-                (
-                    LIBRARY_VIEWS.contains(&data.name().map_or("", |n| n.as_str())),
-                    true,
-                )
             } else if data.flags.has_body {
                 (true, true)
             } else {
-                (false, false)
+                // An intrinsic takes whole values, a `string` among them.
+                (false, library)
             }
         } else {
             (true, true)
@@ -366,11 +357,7 @@ fn declare(tcx: &Tcx, facts: &mut Facts) {
             facts.strings.insert(p, true);
             let span = data.name_span;
             if !views {
-                let why = match library && data.kind.has_sig() {
-                    true => Why::Library,
-                    false => Why::NoBody,
-                };
-                facts.lose_views(p, span, why);
+                facts.lose_views(p, span, Why::NoBody);
             }
             if !strings {
                 facts.lose_strings(p, span, Why::NoBody);
@@ -463,27 +450,48 @@ fn expr_uses(tcx: &Tcx, facts: &mut Facts, caller: BodyOwner, e: &Expr, stmt: Op
         .any(|a| matches!(a, Adjust::RefToInterface | Adjust::BoxToInterface));
     if converts {
         let at = stmt.unwrap_or(e.span);
-        let param = match tcx.kind(e.ty) {
-            TyKind::Param(p) => Some(p),
-            TyKind::Ref(inner) | TyKind::Boxed(inner) => match tcx.kind(inner) {
-                TyKind::Param(p) => Some(p),
-                _ => None,
-            },
-            TyKind::Nullable(inner) => match tcx.kind(inner) {
-                TyKind::Ref(r) => match tcx.kind(r) {
-                    TyKind::Param(p) => Some(p),
-                    _ => None,
-                },
-                _ => None,
-            },
-            _ => None,
-        };
-        if let Some(p) = param {
-            facts.lose_views(p, at, Why::Convert);
-            if e.adjust.contains(&Adjust::RefToInterface) {
-                facts.lose_strings(p, at, Why::Convert);
+        convert(
+            tcx,
+            facts,
+            e.ty,
+            e.adjust.contains(&Adjust::RefToInterface),
+            at,
+        );
+    }
+}
+
+/// A value of the type `from` becomes an interface's, behind `&` with `by_ref`.
+fn convert(tcx: &Tcx, facts: &mut Facts, from: Ty, by_ref: bool, at: Span) {
+    if let TyKind::Param(p) = tcx.kind(pointee(tcx, from)) {
+        facts.lose_views(p, at, Why::Convert);
+        if by_ref {
+            facts.lose_strings(p, at, Why::Convert);
+        }
+    }
+}
+
+/// One use of the code of a module read from its interface file.
+fn stored_use(tcx: &Tcx, facts: &mut Facts, u: &StoredUse) {
+    match u.kind {
+        StoredUseKind::Holds(t) => facts.scan(tcx, t, u.span, Why::Local),
+        StoredUseKind::Needs(t) => lose_all_views(tcx, facts, t, u.span),
+        StoredUseKind::Names(f) => {
+            // A constructor binds its class's parameters, as a `new` does.
+            if let Some(sig) = tcx.sig_opt(f.def) {
+                let params = tcx.all_params(sig.generics);
+                let own = match tcx.def(f.def).kind {
+                    DefKind::Ctor => params.clone(),
+                    _ => tcx.generics(sig.generics).params.clone(),
+                };
+                let (caller, args) = (BodyOwner::Fn(u.owner), tcx.list(f.args));
+                facts.bind(tcx, caller, f.def, &params, &own, &args, u.span);
             }
         }
+        StoredUseKind::Converts { from, to } => {
+            let by_ref = !matches!(tcx.kind(to), TyKind::Boxed(_));
+            convert(tcx, facts, from, by_ref, u.span);
+        }
+        StoredUseKind::Calls { .. } | StoredUseKind::Forgets => {}
     }
 }
 
@@ -642,6 +650,7 @@ fn report_view(sema: &mut Sema, facts: &Facts, span: Span, param: ParamId, arg: 
     let name = tcx.param(param).name;
     let owner = tcx.param(param).owner;
     let view = tcx.ty_string(arg);
+    let library = tcx.module(tcx.def(owner).module).library;
     let mut diag = Diagnostic::new(
         Code::EN0401,
         format!("`{name}` can't stand for the view `{view}`"),
@@ -661,11 +670,10 @@ fn report_view(sema: &mut Sema, facts: &Facts, span: Span, param: ParamId, arg: 
                 qualified(tcx, owner)
             ));
         }
-        Some(Loss {
-            why: Why::Library, ..
-        }) => {
+        // A place in the library's text tells the user nothing.
+        Some(_) if library => {
             diag = diag.note(format!(
-                "`{}` is the library's, whose body may use `{name}` by value",
+                "`{}` is the library's, whose body uses `{name}` by value",
                 qualified(tcx, owner)
             ));
         }
@@ -679,7 +687,7 @@ fn report_view(sema: &mut Sema, facts: &Facts, span: Span, param: ParamId, arg: 
                     format!("this converts `{name}` to an interface, which needs a value type")
                 }
                 Why::Signature => format!("`{}` uses `{name}` by value", qualified(tcx, owner)),
-                Why::Local | Why::Value | Why::NoBody | Why::ClassBound | Why::Library => {
+                Why::Local | Why::Value | Why::NoBody | Why::ClassBound => {
                     format!("this needs `{name}` to be a value type")
                 }
             };
@@ -688,7 +696,6 @@ fn report_view(sema: &mut Sema, facts: &Facts, span: Span, param: ParamId, arg: 
         None => {}
     }
     // No overload can be added to the library.
-    let library = tcx.module(tcx.def(owner).module).library;
     if !library && let Some(help) = overload_help(tcx, owner, param, false) {
         diag = diag.with_help(Help::text(help));
     }
@@ -950,8 +957,10 @@ fn walk_stmt(s: &Stmt, f: &mut dyn FnMut(&Expr, Option<Span>)) {
             walk_expr(&x.actual, at, f);
             for arg in &x.args {
                 match arg {
-                    ExpectArg::Expr(e) | ExpectArg::Arm(ArmValue::Cond(e)) => walk_expr(e, at, f),
-                    ExpectArg::Arm(_) => {}
+                    ExpectArg::Expr(e) | ExpectArg::Arm(ArmValue::Cond(e), _) => {
+                        walk_expr(e, at, f)
+                    }
+                    ExpectArg::Arm(..) => {}
                 }
             }
         }

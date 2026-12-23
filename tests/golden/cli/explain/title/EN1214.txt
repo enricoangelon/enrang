@@ -1,0 +1,7 @@
+$ enrang explain EN1214
+[exit 0]
+[stdout]
+EN1214: reload refused: raw pointer into a rewritten allocation
+
+No explain page yet: it arrives with milestone M6, and this is milestone M4.
+[stderr]

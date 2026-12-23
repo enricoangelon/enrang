@@ -1,0 +1,73 @@
+$ enrang check stock.test.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN1109]: two tests are named `stock > counts`
+ --> stock.test.en:4:8
+  |
+2 |   test("counts", () => { expect(1 + 1).toBe(2); });
+  |        -------- the first is here
+3 |   describe("empty", () => { test("counts", () => { expect(0).toBe(0); }); });
+4 |   test("counts", () => { expect(2 + 2).toBe(4); });
+  |        ^^^^^^^^ the name is taken
+  |
+  = note: a test's name, after those of its `describe`s, is how `-t`, snapshots and reports find it
+  = explain: run `enrang explain EN1109`
+
+error[EN1109]: two tests are named `stock > empty > counts`
+ --> stock.test.en:7:6
+  |
+3 |   describe("empty", () => { test("counts", () => { expect(0).toBe(0); }); });
+  |                                  -------- the first is here
+...
+7 | test("stock > empty > counts", () => {});
+  |      ^^^^^^^^^^^^^^^^^^^^^^^^ the name is taken
+  |
+  = note: a test's name, after those of its `describe`s, is how `-t`, snapshots and reports find it
+  = explain: run `enrang explain EN1109`
+
+error: aborting due to 2 previous errors
+$ enrang test --ci stock.test.en
+[exit 1]
+[stdout]
+FAIL stock.test.en  NOT RUN
+
+Tests  1 failed, 0 passed, 1 total
+[stderr]
+error[EN1109]: two tests are named `stock > counts`
+ --> stock.test.en:4:8
+  |
+2 |   test("counts", () => { expect(1 + 1).toBe(2); });
+  |        -------- the first is here
+3 |   describe("empty", () => { test("counts", () => { expect(0).toBe(0); }); });
+4 |   test("counts", () => { expect(2 + 2).toBe(4); });
+  |        ^^^^^^^^ the name is taken
+  |
+  = note: a test's name, after those of its `describe`s, is how `-t`, snapshots and reports find it
+  = explain: run `enrang explain EN1109`
+
+error[EN1109]: two tests are named `stock > empty > counts`
+ --> stock.test.en:7:6
+  |
+3 |   describe("empty", () => { test("counts", () => { expect(0).toBe(0); }); });
+  |                                  -------- the first is here
+...
+7 | test("stock > empty > counts", () => {});
+  |      ^^^^^^^^^^^^^^^^^^^^^^^^ the name is taken
+  |
+  = note: a test's name, after those of its `describe`s, is how `-t`, snapshots and reports find it
+  = explain: run `enrang explain EN1109`
+
+error: aborting due to 2 previous errors
+$ cp other.test.en stock.test.en
+$ enrang test --ci stock.test.en
+[exit 0]
+[stdout]
+PASS stock.test.en
+  stock > counts
+  stock > empty > counts
+  shelf > counts
+  counts
+
+Tests  4 passed, 4 total
+[stderr]

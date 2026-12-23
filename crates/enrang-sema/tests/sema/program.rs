@@ -4,21 +4,25 @@
 //! field initialisers; and the nullable's present case on narrowed payloads.
 
 use enrang_diag::Milestone;
-use enrang_hir::{ExprKind, LangItem, StmtKind, TopVar, VariantIdx};
+use enrang_hir::{ExprKind, LangItem, SatisfactionRecord, StmtKind, TopVar, VariantIdx};
 use enrang_testkit::Harness;
 
 use crate::paths::main_lib;
-use crate::support::Run;
+use crate::support::{Run, rejected};
 
 fn program(r: &Run) -> &enrang_hir::CheckedProgram {
     r.program.as_ref().expect("checked")
 }
 
-/// The recorded satisfactions as `found <- member`, in order.
+/// The recorded satisfactions of the program's own types; the library has some too.
+fn own(r: &Run) -> impl Iterator<Item = &SatisfactionRecord> {
+    let library = |s: &SatisfactionRecord| r.tcx.module(r.tcx.def(s.found).module).library;
+    (program(r).satisfactions.iter()).filter(move |s| !library(s))
+}
+
+/// Those as `found <- member`, in order.
 fn satisfactions(r: &Run) -> Vec<String> {
-    program(r)
-        .satisfactions
-        .iter()
+    own(r)
         .map(|s| {
             format!(
                 "{} <- {}",
@@ -30,6 +34,37 @@ fn satisfactions(r: &Run) -> Vec<String> {
 }
 
 pub fn register(h: &mut Harness) {
+    h.case(
+        "program/what typing rejects is found with its errors unread",
+        || {
+            let e = "const e = E.B;\n";
+            let decls = "\nprivate enum E { A, B }\nprivate class K { public x: i64 = VALUE; }\n";
+            for (stmt, value, found) in [
+                ("match (e) { E.A => 1, E.B => 2 };", "1", None),
+                (
+                    "match (e) { E.A => 1, Nope.B => 2 };",
+                    "1",
+                    Some("match (e) { E.A => 1, Nope.B => 2 }"),
+                ),
+                (
+                    "match (e) { E.A => 1, default => nope };",
+                    "1",
+                    Some("nope"),
+                ),
+                (
+                    "const f = () => { return e + 1; };",
+                    "1",
+                    Some("() => { return e + 1; }"),
+                ),
+                ("nope(e);", "1", Some("nope(e)")),
+                ("", "nope", Some("nope")),
+                ("", "this.x", None),
+            ] {
+                let src = format!("{e}{stmt}{}", decls.replace("VALUE", value));
+                assert_eq!(rejected(&src).as_deref(), found, "{src}");
+            }
+        },
+    );
     h.case(
         "program/each lang item of M3 is declared once in the library, in its layer (K9)",
         || {
@@ -63,8 +98,7 @@ pub fn register(h: &mut Harness) {
             let push = r.tcx.lang(LangItem::ArrayPush);
             assert_eq!(r.tcx.def(push).path.to_string(), "alloc/array::Array::push");
             let start = r.tcx.lang(LangItem::Start);
-            let never = r.tcx.common().never;
-            assert_eq!(r.tcx.sig(start).ret, never);
+            assert_eq!(r.tcx.ty_string(r.tcx.sig(start).ret), "int");
         },
     );
     h.case(
@@ -88,7 +122,7 @@ pub fn register(h: &mut Harness) {
             );
             // The first by site: the first call, on line 2, before the `implements`
             // clause on line 5 and the second call.
-            for s in &program(&r).satisfactions {
+            for s in own(&r) {
                 assert_eq!(r.map.loc(s.site.lo).line, 2, "{s:?}");
                 assert_eq!(r.tcx.ty_string(s.ty), "C");
                 assert_eq!(r.tcx.ty_string(s.iface), "Named");
@@ -100,7 +134,7 @@ pub fn register(h: &mut Harness) {
         || {
             let r = main_lib("public class C { public f(): i64 { return 1; } }\n");
             r.clean();
-            assert!(program(&r).satisfactions.is_empty());
+            assert_eq!(satisfactions(&r), [""; 0]);
         },
     );
     h.case(

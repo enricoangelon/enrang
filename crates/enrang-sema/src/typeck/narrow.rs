@@ -516,17 +516,13 @@ impl FnCtxt<'_, '_> {
 
     /// The path of the place `e` is, its own adjusts aside.
     pub(crate) fn place_path(&self, e: &hir::Expr) -> Option<FactPath> {
-        let tcx = &*self.sema.tcx;
         let mut path = match &e.kind {
             ExprKind::Local(l) => FactPath {
                 root: *l,
                 steps: Vec::new(),
             },
             ExprKind::Field(base, field) => {
-                if matches!(
-                    tcx.kind(self.shallow(self.adjusted_ty(base))),
-                    TyKind::Tuple(_)
-                ) {
+                if matches!(self.kind(self.adjusted_ty(base)), TyKind::Tuple(_)) {
                     // A tuple part is reached by an index (S:739).
                     return None;
                 }
@@ -535,7 +531,7 @@ impl FnCtxt<'_, '_> {
                 path
             }
             ExprKind::Deref(base) => {
-                match tcx.kind(self.shallow(self.adjusted_ty(base))) {
+                match self.kind(self.adjusted_ty(base)) {
                     TyKind::Ref(_) | TyKind::Boxed(_) => {}
                     _ => return None,
                 }
@@ -545,19 +541,13 @@ impl FnCtxt<'_, '_> {
             }
             ExprKind::NarrowedPayload(base, _, _) => {
                 let mut path = self.adjusted_path(base)?;
-                if matches!(
-                    tcx.kind(self.shallow(self.adjusted_ty(base))),
-                    TyKind::Nullable(_)
-                ) {
+                if matches!(self.kind(self.adjusted_ty(base)), TyKind::Nullable(_)) {
                     path.steps.push(PathStep::Payload);
                 }
                 path
             }
             ExprKind::NonNull(base) => {
-                if !matches!(
-                    tcx.kind(self.shallow(self.adjusted_ty(base))),
-                    TyKind::Nullable(_)
-                ) {
+                if !matches!(self.kind(self.adjusted_ty(base)), TyKind::Nullable(_)) {
                     return None;
                 }
                 let mut path = self.adjusted_path(base)?;
@@ -590,7 +580,7 @@ impl FnCtxt<'_, '_> {
             if *adjust != Adjust::BoxDeref {
                 break;
             }
-            if let TyKind::Boxed(inner) = self.sema.tcx.kind(self.shallow(t)) {
+            if let TyKind::Boxed(inner) = self.kind(t) {
                 t = inner;
             }
         }
@@ -605,7 +595,7 @@ impl FnCtxt<'_, '_> {
         // Every round strips one reference or `Box`; a type is finite, so this
         // ends without a depth cap (a cap would put the fact on a shallower place).
         loop {
-            match self.sema.tcx.kind(t) {
+            match self.kind(t) {
                 TyKind::Ref(inner) | TyKind::Boxed(inner) => {
                     path.steps.push(PathStep::Deref);
                     t = self.shallow(inner);
@@ -619,14 +609,14 @@ impl FnCtxt<'_, '_> {
     /// Whether `t` is an enum, `Result` included.
     fn is_enum(&self, t: Ty) -> bool {
         let tcx = &*self.sema.tcx;
-        match tcx.kind(t) {
+        match self.kind(t) {
             TyKind::Adt(adt, _) => tcx.adt(adt).as_enum().is_some(),
             _ => false,
         }
     }
 
     fn is_nullable(&self, t: Ty) -> bool {
-        matches!(self.sema.tcx.kind(self.shallow(t)), TyKind::Nullable(_))
+        matches!(self.kind(t), TyKind::Nullable(_))
     }
 
     // -----------------------------------------------------------------------------
@@ -751,7 +741,7 @@ impl FnCtxt<'_, '_> {
             _ => e,
         };
         let (path, t) = self.value_place(place)?;
-        matches!(self.sema.tcx.kind(t), TyKind::Nullable(_)).then_some(path)
+        matches!(self.kind(t), TyKind::Nullable(_)).then_some(path)
     }
 
     // -----------------------------------------------------------------------------
@@ -840,13 +830,13 @@ impl FnCtxt<'_, '_> {
             return saved;
         };
         let mut state = std::mem::take(&mut self.flow);
-        match (fact, self.sema.tcx.kind(t)) {
+        match (fact, self.kind(t)) {
             (Fact::Case(case), TyKind::Nullable(inner)) => {
                 self.add_fact(&mut state, path.clone(), Fact::NonNull, subject.span);
                 let mut inner_path = path;
                 inner_path.steps.push(PathStep::Payload);
                 let mut inner = self.shallow(inner);
-                while let TyKind::Ref(i) | TyKind::Boxed(i) = self.sema.tcx.kind(inner) {
+                while let TyKind::Ref(i) | TyKind::Boxed(i) = self.kind(inner) {
                     inner_path.steps.push(PathStep::Deref);
                     inner = self.shallow(i);
                 }
@@ -939,7 +929,7 @@ impl FnCtxt<'_, '_> {
                 return e;
             };
             let t = self.shallow(self.adjusted_ty(&e));
-            match self.sema.tcx.kind(t) {
+            match self.kind(t) {
                 TyKind::Nullable(inner) => match self.fact_at(&path, true) {
                     Some((_, id)) => {
                         let span = e.span;
@@ -957,7 +947,7 @@ impl FnCtxt<'_, '_> {
                     let mut deeper = path;
                     deeper.steps.push(PathStep::Deref);
                     let inner = self.shallow(inner);
-                    let applies = match self.sema.tcx.kind(inner) {
+                    let applies = match self.kind(inner) {
                         TyKind::Nullable(_) => self.fact_at(&deeper, true).is_some(),
                         _ if self.is_enum(inner) => self.fact_at(&deeper, false).is_some(),
                         _ => false,
@@ -990,16 +980,16 @@ impl FnCtxt<'_, '_> {
         let Some(mut path) = self.adjusted_path(&e) else {
             return e;
         };
-        let TyKind::Ref(inner) = self.sema.tcx.kind(self.shallow(self.adjusted_ty(&e))) else {
+        let TyKind::Ref(inner) = self.kind(self.adjusted_ty(&e)) else {
             return e;
         };
         let inner = self.shallow(inner);
-        let TyKind::Nullable(payload) = self.sema.tcx.kind(inner) else {
+        let TyKind::Nullable(payload) = self.kind(inner) else {
             return e;
         };
         let payload = self.shallow(payload);
         let tcx = &*self.sema.tcx;
-        if !(tcx.kind(payload) == TyKind::Str || tcx.is_copy(payload, &self.env)) {
+        if !(self.kind(payload) == TyKind::Str || tcx.is_copy(payload, &self.env)) {
             return e;
         }
         path.steps.push(PathStep::Deref);
@@ -1022,7 +1012,6 @@ impl FnCtxt<'_, '_> {
     /// reaches that place at its nullable type; `None` when `e` is a value, copied
     /// or moved.
     fn referenced(&self, e: &hir::Expr, kind: RecordKind) -> Option<(FactPath, bool)> {
-        let tcx = &*self.sema.tcx;
         if e.adjust
             .iter()
             .any(|a| matches!(a, Adjust::ReadThrough | Adjust::ReadThroughNullable))
@@ -1041,21 +1030,21 @@ impl FnCtxt<'_, '_> {
                     return None;
                 }
                 path.steps.push(PathStep::Deref);
-                if let TyKind::Boxed(inner) = tcx.kind(t) {
+                if let TyKind::Boxed(inner) = self.kind(t) {
                     t = self.shallow(inner);
                 }
             }
             return Some((path, self.is_nullable(t)));
         }
         let t = self.shallow(self.adjusted_ty(e));
-        match tcx.kind(t) {
+        match self.kind(t) {
             TyKind::Ref(inner) => {
                 let mut path = self.adjusted_path(e)?;
                 path.steps.push(PathStep::Deref);
                 Some((path, self.is_nullable(inner)))
             }
-            TyKind::Nullable(inner) if matches!(tcx.kind(self.shallow(inner)), TyKind::Ref(_)) => {
-                let TyKind::Ref(pointee) = tcx.kind(self.shallow(inner)) else {
+            TyKind::Nullable(inner) if matches!(self.kind(inner), TyKind::Ref(_)) => {
+                let TyKind::Ref(pointee) = self.kind(inner) else {
                     return None;
                 };
                 let mut path = self.adjusted_path(e)?;
@@ -1204,7 +1193,7 @@ impl FnCtxt<'_, '_> {
                 // or `| null`, so this ends without a depth cap.
                 loop {
                     let t = self.shallow(ty);
-                    match tcx.kind(t) {
+                    match self.kind(t) {
                         TyKind::Ref(inner) | TyKind::Boxed(inner) => {
                             path.steps.push(PathStep::Deref);
                             ty = inner;
@@ -1232,11 +1221,11 @@ impl FnCtxt<'_, '_> {
             ast::ExprKind::Deref(inner) => {
                 let (mut path, ty) = self.ast_path(inner, declared)?;
                 let mut t = self.shallow(ty);
-                if let TyKind::Nullable(payload) = tcx.kind(t) {
+                if let TyKind::Nullable(payload) = self.kind(t) {
                     path.steps.push(PathStep::Payload);
                     t = self.shallow(payload);
                 }
-                match tcx.kind(t) {
+                match self.kind(t) {
                     TyKind::Ref(pointee) | TyKind::Boxed(pointee) => {
                         path.steps.push(PathStep::Deref);
                         Some((path, pointee))
@@ -1246,7 +1235,7 @@ impl FnCtxt<'_, '_> {
             }
             ast::ExprKind::NonNull(inner) => {
                 let (mut path, ty) = self.ast_path(inner, declared)?;
-                match tcx.kind(self.shallow(ty)) {
+                match self.kind(ty) {
                     TyKind::Nullable(payload) => {
                         path.steps.push(PathStep::Payload);
                         Some((path, payload))
@@ -1301,7 +1290,7 @@ impl FnCtxt<'_, '_> {
         let Some((path, t)) = self.value_place(subject) else {
             return;
         };
-        if matches!(self.sema.tcx.kind(t), TyKind::Nullable(_)) {
+        if matches!(self.kind(t), TyKind::Nullable(_)) {
             let mut state = std::mem::take(&mut self.flow);
             self.add_fact(&mut state, path, Fact::NonNull, subject.span);
             self.flow = state;
@@ -1412,7 +1401,7 @@ impl FnCtxt<'_, '_> {
             Fact::NonNull => self.ty_str(narrowed.ty),
             Fact::Case(_) => {
                 let tcx = &*self.sema.tcx;
-                let case = match tcx.kind(self.shallow(narrowed.ty)) {
+                let case = match self.kind(narrowed.ty) {
                     TyKind::Adt(adt, _) => tcx
                         .adt(adt)
                         .as_enum()

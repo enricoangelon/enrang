@@ -1,3 +1,4 @@
+//! stdout: bye nobody\nbye Ada\nend
 {
   const d = new Dog(new Person("Ada"));
 }

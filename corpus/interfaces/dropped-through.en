@@ -1,0 +1,38 @@
+//! stdout: file
+// A box of an interface frees what it holds, whatever its class.
+{
+  const xs: Box<Named>[] = [new Box(new Small { n: 1 }), new Box(new Large { text: "t", all: [1, 2] })];
+  console.log(xs.map(x => x.label()));
+}
+let one: Box<Named> = new Box(new Small { n: 2 });
+one = new Box(new Small { n: 3 });
+console.log("end");
+
+public interface Named {
+  label(): string;
+}
+
+public final class Small implements Named {
+  public n: i64;
+
+  public label(): string {
+    return `small ${this.n}`;
+  }
+
+  public destructor() {
+    console.log(`drop small ${this.n}`);
+  }
+}
+
+public final class Large implements Named {
+  public text: string;
+  public all: i64[];
+
+  public label(): string {
+    return "large";
+  }
+
+  public destructor() {
+    console.log(`drop large ${this.text}`);
+  }
+}

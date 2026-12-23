@@ -1,0 +1,31 @@
+// However a function is kept, it keeps what its type says it may write.
+let total: i64 = 1;
+const add: fn(let n: &i64) => void = (let n: &i64) => { *n += 1; };
+if (args.length() > 5) { reads(add, &total); } //~ EN0615 "`add` may hold a function that writes `n`, so it can't become a `(n: &i64) => void`"
+maybe(n => { *n += 1; }, &total);
+pick(n => { *n += 1; }, n => { *n += 2; }, &total);
+const kept: (fn(n: &i64) => void)[] = [add]; //~ EN0615 "`add` may hold a function that writes its parameter 1, so it can't become a `fn(&i64) => void`"
+let first: fn(n: &i64) => void = show;
+unsafe {
+  const at = &first as *(fn(n: &i64) => void);
+  at.write(add); //~ EN0615
+  const other: fn(n: &i64) => void = (&add as *(fn(let n: &i64) => void)).read(); //~ EN0615
+}
+
+private function maybe(f: ((let n: &i64) => void) | null, n: &i64): void {
+  if (f != null) {
+    reads(f, n); //~ EN0615 "`f` may hold a function that writes `n`, so it can't become a `(n: &i64) => void`"
+  }
+}
+
+private function pick(f: (let n: &i64) => void, g: (let n: &i64) => void, n: &i64): void {
+  reads(*n > 5 ? f : (g), n); //~ EN0615 "`f` may hold a function that writes its parameter 1"
+}
+
+private function reads(f: (n: &i64) => void, n: &i64): void {
+  f(n);
+}
+
+private function show(n: &i64): void {
+  console.log(n);
+}

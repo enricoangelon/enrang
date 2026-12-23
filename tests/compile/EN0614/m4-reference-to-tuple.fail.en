@@ -1,0 +1,15 @@
+const xs: i64[] = [1, 2];
+let t: [&i64[], i64] = [&xs, 1];
+const r = &t;
+r[0].push(3); //~ EN0614 "`xs` is `const`, so `push` cannot change it"
+let u: [[&i64[], i64], i64] = [[&xs, 1], 2];
+const s = &u[0];
+s[0].push(4); //~ EN0614 "`xs` is `const`, so `push` cannot change it"
+const v = &u;
+const w = &v[0];
+w[0].push(5); //~ EN0614 "`xs` is `const`, so `push` cannot change it"
+let more: [&i64[], i64] = [&xs, 1];
+let outer: [&[&i64[], i64], i64] = [&more, 1];
+const o = &outer;
+o[0][0].push(6); //~ EN0614 "`xs` is `const`, so `push` cannot change it"
+console.log(xs);

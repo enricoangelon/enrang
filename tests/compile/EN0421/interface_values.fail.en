@@ -1,0 +1,18 @@
+const a = new K { n: 1 };
+const p: &Shape = &a;
+const q: &Shape | null = &a;
+console.log(p == p); //~ EN0421 "`==` can't compare two `Shape` values"
+console.log(q == q); //~ EN0421
+console.log(one(&a), two(&a, &a));
+
+private function one(a: &Shape): bool { return a == a; } //~ EN0421
+
+private function two(a: &Shape, b: &Shape): bool { return a != b; } //~ EN0421
+
+private interface Shape { equals(other: &Self): bool; }
+
+private class K {
+  public n: i64;
+
+  public equals(other: &K): bool { return other.n == this.n; }
+}

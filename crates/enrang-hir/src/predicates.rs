@@ -12,8 +12,8 @@
 //! An inference variable and `Error` count as `V`, so that one error is not reported
 //! twice; neither leaves phase 2.
 
-use crate::adt::AdtKind;
-use crate::ids::{AdtId, DefId, ParamId, TyList};
+use crate::adt::{AdtKind, ClassModifier};
+use crate::ids::{AdtId, BoundId, DefId, ParamId, TyList};
 use crate::lang::LangItem;
 use crate::sig::{Bound, ParamEnv};
 use crate::tcx::Tcx;
@@ -165,10 +165,39 @@ impl Tcx {
             .any(|b| matches!(self.bound(b), Bound::Iface { adt, .. } if *adt == target))
     }
 
+    /// Whether bound `b` is a sealed interface, whose implementers are numbers,
+    /// `bool` and raw pointers (SPEC 4.4).
+    fn is_sealed_bound(&self, b: BoundId) -> bool {
+        matches!(self.bound(b), Bound::Iface { adt, .. }
+            if self.adt(*adt).as_interface().is_some_and(|i| i.sealed.is_some()))
+    }
+
+    /// Whether every type that parameter `p` stands for is Copy: `Copy` or a sealed
+    /// interface bounds it.
+    fn param_copies(&self, p: ParamId, env: &ParamEnv) -> bool {
+        let bounds = self.param(p).bounds.iter().copied();
+        self.param_bounded_by(p, env, LangItem::Copy)
+            || bounds
+                .chain(env.bounds_of(p))
+                .any(|b| self.is_sealed_bound(b))
+    }
+
+    /// Whether an object of type `t` may be of a subclass (A:943): a class that can be
+    /// extended, or a type parameter that may stand for one.
+    pub fn may_be_subclass(&self, t: Ty) -> bool {
+        match self.kind(t) {
+            TyKind::Param(p) => !(self.param(p).bounds.iter()).any(|&b| self.is_sealed_bound(b)),
+            TyKind::Adt(adt, _) => {
+                (self.adt(adt).as_class()).is_some_and(|c| c.modifier != ClassModifier::Final)
+            }
+            _ => false,
+        }
+    }
+
     /// SPEC O4: numerics, `bool`, `void`, `never`, `&T`, raw pointers, `fn` pointers,
     /// payload-free enums, `T[N]` and `T | null` of Copy, objects and tuples of Copy
     /// parts, a class declaring `implements Copy` (never inherited), `Result` when
-    /// both arguments are Copy, and a parameter bounded by `Copy`.
+    /// both arguments are Copy, and a parameter bounded by `Copy` or a sealed interface.
     pub fn is_copy(&self, t: Ty, env: &ParamEnv) -> bool {
         match self.kind(t) {
             TyKind::Bool
@@ -193,7 +222,7 @@ impl Tcx {
                 .fields
                 .iter()
                 .all(|&(_, f)| self.is_copy(f, env)),
-            TyKind::Param(p) => self.param_bounded_by(p, env, LangItem::Copy),
+            TyKind::Param(p) => self.param_copies(p, env),
             TyKind::Adt(adt, args) => match &self.adt(adt).kind {
                 AdtKind::Class(class) => class.copy,
                 AdtKind::Enum(e) => {
@@ -293,6 +322,39 @@ impl Tcx {
         }
     }
 
+    /// Whether a field of type `t` starts at its type's default when nothing sets it
+    /// (S:582, O3): numbers, `bool`, `string`, arrays, `T | null` and raw pointers;
+    /// plan choice where SPEC lists nothing: a fixed array, a tuple or an object type
+    /// when every part has one, and `void`. Classes, enums, `Box`, `Result`,
+    /// references, type parameters and functions have none.
+    pub fn has_type_default(&self, t: Ty) -> bool {
+        match self.kind(t) {
+            TyKind::Bool
+            | TyKind::Int(_)
+            | TyKind::Float(_)
+            | TyKind::Str
+            | TyKind::Array(_)
+            | TyKind::Nullable(_)
+            | TyKind::Raw(_)
+            | TyKind::Void
+            | TyKind::Error => true,
+            TyKind::Fixed(e, _) => self.has_type_default(e),
+            TyKind::Tuple(parts) => self.list(parts).iter().all(|&p| self.has_type_default(p)),
+            TyKind::Object(shape) => {
+                let fields = &self.shape(shape).fields;
+                fields.iter().all(|&(_, f)| self.has_type_default(f))
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether `adt` is a class that declares a constructor of its own.
+    pub fn declares_ctor(&self, adt: AdtId) -> bool {
+        self.adt(adt)
+            .as_class()
+            .is_some_and(|c| !c.ctors.is_empty())
+    }
+
     /// Every field type of a class (flattened) or of every enum case, at `args`.
     pub fn adt_field_tys(&self, adt: AdtId, args: TyList) -> Vec<Ty> {
         let def = self.adt(adt);
@@ -350,8 +412,7 @@ impl Tcx {
                 .iter()
                 .all(|&(_, f)| self.clone_rec(f, env, assumed)),
             TyKind::Param(p) => {
-                self.param_bounded_by(p, env, LangItem::Clone)
-                    || self.param_bounded_by(p, env, LangItem::Copy)
+                self.param_bounded_by(p, env, LangItem::Clone) || self.param_copies(p, env)
             }
             TyKind::Adt(adt, args) => {
                 if self.is_lang_adt(adt, LangItem::Result) {

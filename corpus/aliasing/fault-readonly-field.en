@@ -1,0 +1,18 @@
+//! fault: aliasing
+// A `readonly &` field holds a read-only borrow, even of what its constructor could write.
+let n: i64 = 1;
+const held = new Held(&n);
+unsafe {
+  const p = held.shown() as *i64;
+  *p = 2;
+}
+console.log(held.shown());
+private class Held {
+  private at: readonly &i64;
+  public constructor(at: &i64) { this.at = set(at); }
+  public shown(): readonly &i64 { return this.at; }
+}
+private function set(x: &i64): &i64 {
+  *x = 5;
+  return x;
+}

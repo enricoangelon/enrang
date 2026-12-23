@@ -1,3 +1,4 @@
+//! stdout: [5, 3, 9, 1]\n[P { n: 3 }, P { n: 1 }, P { n: 2 }]
 let v: i64[] = [5, 3, 9, 1];
 v.sortBy((a, b) => 1);
 console.log(v);

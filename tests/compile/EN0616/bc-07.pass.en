@@ -1,3 +1,4 @@
+//! stdout: xy
 const a = "ab";
 const b = "xy";
 let lx = new Lexer(&a);

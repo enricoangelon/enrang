@@ -1,0 +1,14 @@
+private class DiskError implements Error {
+  public free: i64;
+
+  public fmt(f: &Formatter): void { f.write(&`the disk is full, ${this.free} bytes free`); }
+}
+
+private function save(): Result<void, DiskError> { return Err(new DiskError { free: 12 }); }
+
+test("a text", (): Result<void> => { return Err("disk, full"); });
+
+test("an error that prints itself", (): Result<void, DiskError> => {
+  save()?;
+  return Ok();
+});

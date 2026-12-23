@@ -15,6 +15,8 @@
 #![forbid(unsafe_code)]
 
 pub mod ast;
+mod decls;
+mod expect;
 mod lexer;
 mod parser;
 mod printer;
@@ -25,18 +27,22 @@ use enrang_base::SourceFile;
 use enrang_diag::{Code, DiagCtx, Diagnostic};
 
 pub use ast::{NodeId, NodeIdGen};
+pub use decls::{FieldDefaults, print_declarations};
+pub use expect::expect_calls;
 pub use token::{Contextual, Keyword, Punct, Reserved, Token, TokenKind};
 pub use walk::{MutVisitor, Walk, erase};
 
-/// Which parts of a module a command loads (ARCHITECTURE 3). The loader decides
-/// which files to parse; a file parses the same way in either mode, and a test item
-/// outside a `.test.en` file is EN1112 in both.
-#[derive(Copy, Clone, Eq, PartialEq, Hash, Debug)]
+/// Which `.test.en` parts a command loads (ARCHITECTURE 3). The loader decides
+/// which files to parse; a file parses the same way in every mode, and a test item
+/// outside a `.test.en` file is EN1112 in all.
+#[derive(Copy, Clone, Default, Eq, PartialEq, Hash, Debug)]
 pub enum ParseMode {
-    /// Loads no `.test.en` part, so a module builds byte-identical with or without
-    /// its tests.
+    /// None, so a module builds byte-identical with or without its tests.
     Build,
-    /// Used by `check` and `test`: loads `.test.en` parts.
+    /// Every module's, so `check` checks them all.
+    #[default]
+    Check,
+    /// The entry's alone: `test` runs the tests of one file, whatever it imports.
     Test,
 }
 
@@ -79,6 +85,11 @@ pub fn parse_input(
 /// `source`, the text it was parsed from.
 pub fn print_file(source: &SourceFile, file: &ast::File) -> String {
     printer::print_file(source, file)
+}
+
+/// Whether `file` is a `*.test.en` file, the only kind that has tests (SPEC 12.1).
+pub fn is_test_file(file: &SourceFile) -> bool {
+    file.path.to_string_lossy().ends_with(".test.en")
 }
 
 /// Source bytes as text. Each maximal invalid UTF-8 sequence becomes one U+FFFD, and

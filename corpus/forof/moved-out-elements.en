@@ -1,0 +1,11 @@
+//! stdout: drop 2\nkept 2\ndrop 3\ndrop 1
+let kept: D[] = [];
+for (const d of [new D(1), new D(2), new D(3)]) {
+  if (d.id != 2) { kept.push(d); }
+}
+console.log("kept", kept.length());
+
+private class D {
+  public constructor(public id: i64) {}
+  public destructor() { console.log("drop", this.id); }
+}

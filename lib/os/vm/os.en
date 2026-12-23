@@ -1,10 +1,59 @@
-// SPEC 8.4, `os`: `os/vm/os`. Signatures with explicit marks; bodies arrive at M4 (ARCHITECTURE 10).
-public function args(): string[] { unreachable(); }
+// SPEC 8.4, `os`: `os/vm/os`.
+@hostCall("args.count") private declare function hostArgsCount(): usize;
 
-public function env(const name: &string): string | null { unreachable(); }
+@hostCall("args.len") private declare function hostArgLength(i: usize): usize;
 
-public function exit(code: i32): never { unreachable(); }
+@hostCall("args.copy") private declare function hostArgCopy(i: usize, p: *u8, n: usize): usize;
 
-public function now(): i64 { unreachable(); }
+@hostCall("env.len") private declare function hostEnvLength(name: *u8, n: usize): isize;
 
-public function sleep(ms: i64): void { unreachable(); }
+@hostCall("env.copy") private declare function hostEnvCopy(
+  name: *u8,
+  n: usize,
+  p: *u8,
+  room: usize,
+): isize;
+
+@hostCall("exit") private declare function hostExit(code: i32): never;
+
+@hostCall("clock.now") private declare function hostNow(): i64;
+
+@hostCall("sleep") private declare function hostSleep(ms: i64): void;
+
+@lang("os_args") public function args(): string[] {
+  let list: string[] = [];
+  unsafe {
+    for (let i: usize = 0; i < hostArgsCount(); i++) {
+      let bytes: u8[] = [];
+      const n = hostArgLength(i);
+      bytes.reserve(n as isize);
+      bytes.len = hostArgCopy(i, bytes.ptr, n);
+      list.push(string.__lossy(&bytes));
+    }
+  }
+  return list;
+}
+
+/// The environment variable `name`, or `null` when there is none.
+public function env(const name: &string): string | null {
+  unsafe {
+    const n = hostEnvLength(name.ptr, name.len);
+    if (n < 0) { return null; }
+    let bytes: u8[] = [];
+    bytes.reserve(n);
+    bytes.len = hostEnvCopy(name.ptr, name.len, bytes.ptr, n as usize) as usize;
+    return string.__lossy(&bytes);
+  }
+}
+
+@lang("os_exit") public function exit(code: i32): never {
+  unsafe { hostExit(code); }
+}
+
+public function now(): i64 {
+  unsafe { return hostNow(); }
+}
+
+public function sleep(ms: i64): void {
+  unsafe { hostSleep(ms); }
+}

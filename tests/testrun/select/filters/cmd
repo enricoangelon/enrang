@@ -1,0 +1,9 @@
+enrang test --ci => 0
+enrang test --ci queue.test.en => 0
+enrang test --ci queue.en => 0
+enrang test --ci -t grows => 0
+enrang test --ci -t 'Queue > sizes > after many[1]' => 0
+enrang test --ci -t 'Queue*many' => 0
+enrang test --ci -t nothing => 2
+enrang test --ci --shuffle=7 => 0
+enrang test --ci missing.test.en => 2

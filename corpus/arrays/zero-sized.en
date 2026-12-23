@@ -1,0 +1,10 @@
+//! stdout: 1000 false\n[Unit, Unit, Unit] true
+let xs: Unit[] = [];
+for (let i = 0; i < 1000; i++) {
+  xs.push(new Unit {});
+}
+console.log(xs.length(), xs.pop() == null);
+xs.truncate(3);
+console.log(xs, xs.capacity() == isize.MAX);
+
+public final class Unit {}

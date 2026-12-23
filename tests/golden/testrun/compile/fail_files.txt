@@ -1,0 +1,29 @@
+$ enrang test --ci
+[exit 1]
+[stdout]
+FAIL right.fail.en
+  right  FAILED
+PASS wrong.fail.en
+  wrong
+
+fail[EN1107]: this file and its anchors do not agree
+ --> right.fail.en:3:23
+  |
+3 | const n: i32 = one(); //~ EN0401
+  |                       ^^^^^^^^^^ EN0401 is not reported here
+  |
+help: rerun this test
+  |
+  | enrang test right.fail.en -t "right"
+  = explain: run `enrang explain EN1107`
+
+Tests  1 failed, 1 passed, 2 total
+[stderr]
+$ enrang test --ci wrong.fail.en
+[exit 0]
+[stdout]
+PASS wrong.fail.en
+  wrong
+
+Tests  1 passed, 1 total
+[stderr]

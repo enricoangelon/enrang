@@ -1,0 +1,22 @@
+let n: i64 = 5;
+let s = "a".toString();
+let c = new Cursor(&n, &s);
+c.move();
+const t: [&i64, i64] = [&n, 2];
+*t[0] += 1;
+(*t[0])++;
+console.log(n, s);
+
+private class Cursor {
+  private at: &i64;
+  private text: &string;
+  public constructor(at: &i64, text: &string) {
+    this.at = at;
+    this.text = text;
+  }
+  public move(): void {
+    *this.at += 2;
+    (*this.at)--;
+    *this.text += "b";
+  }
+}

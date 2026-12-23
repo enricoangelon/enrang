@@ -1,0 +1,36 @@
+$ enrang test --ci T0005.test.en
+[exit 1]
+[stdout]
+FAIL T0005.test.en
+  no panic  FAILED
+  another message  FAILED
+
+fail[T0005]: the test did not panic
+ --> T0005.test.en:1:13
+  |
+1 | test.panics("no panic", "out of bounds", () => { const xs = [1]; });
+  |             ^^^^^^^^^^
+  |
+  = note: expected a message that contains 'out of bounds'
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test T0005.test.en -t "no panic"
+  = explain: run `enrang explain T0005`
+
+fail[T0005]: the test panicked with another message
+ --> T0005.test.en:3:57
+  |
+3 | test.panics("another message", "out of bounds", () => { panic("no room"); });
+  |                                                         ^^^^^^^^^^^^^^^^ panicked here
+  |
+  = note: expected a message that contains 'out of bounds'
+  = note: actual message: 'no room'
+  = note: ran on vm64, used N of 200000000 fuel
+help: rerun this test
+  |
+  | enrang test T0005.test.en -t "another message"
+  = explain: run `enrang explain T0005`
+
+Tests  2 failed, 0 passed, 2 total
+[stderr]

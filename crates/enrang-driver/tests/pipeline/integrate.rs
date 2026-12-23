@@ -93,7 +93,7 @@ pub fn register(h: &mut Harness) {
             let source = "f()?;\n\nprivate function f(): Result<i64> { return 1; }\n";
             let text = build(source).text();
             assert!(
-                text.contains("form error(const \"error: \": &string, move "),
+                text.contains("form error[2](const \"error: \": &string, move "),
                 "{text}"
             );
             assert!(text.contains("_0 = const 1: int;"), "{text}");

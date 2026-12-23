@@ -1,0 +1,41 @@
+$ enrang check tests/compile/EN0421/arrays_and_parts.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0421]: `==` needs `int[]` to implement `Eq`
+ --> tests/compile/EN0421/arrays_and_parts.fail.en:3:13
+  |
+3 | console.log(xs == [1, 2]); //~ EN0421
+  |             ^^^^^^^^^^^^ `int[]` has no `equals`
+  |
+help: compare the two lengths, then the elements in a loop
+  = explain: run `enrang explain EN0421`
+
+error[EN0421]: `==` needs `[int, string]` to implement `Eq`
+ --> tests/compile/EN0421/arrays_and_parts.fail.en:4:13
+  |
+4 | console.log(t == [1, "a"]); //~ EN0421
+  |             ^^^^^^^^^^^^^ `[int, string]` has no `equals`
+  |
+help: compare the parts, as in `a[0] == b[0]`
+  = explain: run `enrang explain EN0421`
+
+error[EN0421]: `==` needs `{ a: int }` to implement `Eq`
+ --> tests/compile/EN0421/arrays_and_parts.fail.en:5:13
+  |
+5 | console.log({ a: 1 } == { a: 1 }); //~ EN0421
+  |             ^^^^^^^^^^^^^^^^^^^^ `{ a: int }` has no `equals`
+  |
+help: compare the fields, as in `a.x == b.x`
+  = explain: run `enrang explain EN0421`
+
+error[EN0421]: `==` needs `T` to implement `Eq`
+ --> tests/compile/EN0421/arrays_and_parts.fail.en:8:53
+  |
+8 | private function same<T>(a: T, b: T): bool { return a == b; } //~ EN0421
+  |                                                     ^^^^^^ `T` has no `equals`
+  |
+help: declare `T extends Eq`
+  = explain: run `enrang explain EN0421`
+
+error: aborting due to 4 previous errors

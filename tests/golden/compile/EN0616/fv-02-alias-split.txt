@@ -15,7 +15,7 @@ error[EN0709]: cannot move `w` while it is borrowed
   --> tests/compile/EN0616/fv-02-alias-split.fail.en:24:12
    |
 23 |     w.src = w.dst; //~ EN0616
-   |     ------------- shared borrow of `w` starts here
+   |             ----- shared borrow of `w` starts here
 24 |     return w; //~ EN0709
    |            ^ `w` moves here
    |

@@ -1,0 +1,16 @@
+$ enrang check tests/compile/EN0707/two_elements_of_one_array.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0707]: cannot borrow `xs[1]` as exclusive twice at the same time
+ --> tests/compile/EN0707/two_elements_of_one_array.fail.en:2:18
+  |
+2 | mem.swap(&xs[0], &xs[1]); //~ EN0707 "cannot borrow `xs[1]` as exclusive twice at the same time"
+  |                  ^^^^^^ second exclusive borrow
+  |          ------ first exclusive borrow, still live until the call returns
+  |
+  = rule: a value has many shared borrows or one exclusive borrow, never both.
+help: to exchange two elements of one array, use `xs.swap(i, j)`
+  = explain: run `enrang explain EN0707`
+
+error: aborting due to 1 previous error

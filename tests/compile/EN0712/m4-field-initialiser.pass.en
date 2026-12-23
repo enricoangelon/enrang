@@ -1,0 +1,20 @@
+// SPEC 4.3: a field's initialiser is checked as an assignment in a constructor is, also where the class declares none
+const a = new Plain();
+const b = new Written();
+const c = new Empty<i64>();
+console.log(a.get(), b.get(), c.get());
+
+private function made(): string { return "made"; }
+private class Plain {
+  private t: string = made();
+  public get(): &string { return &this.t; }
+}
+private class Written {
+  private t: string = made();
+  public constructor() {}
+  public get(): &string { return &this.t; }
+}
+private class Empty<T> {
+  private t: T[] = [];
+  public get(): isize { return this.t.length(); }
+}

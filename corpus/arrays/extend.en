@@ -1,0 +1,8 @@
+//! stdout: ['a', 'b', 'c', 'b', 'c', 'a'] 6
+let xs = ["a"];
+const more = ["b", "c"];
+xs.extendCloned(&more);
+xs.extend(more);
+xs.extend([]);
+xs.extendCloned(xs.clone().slice(0, 1));
+console.log(xs, xs.length());

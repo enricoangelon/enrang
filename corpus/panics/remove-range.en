@@ -1,0 +1,7 @@
+//! stdout: 1\n[2, 3, 9]
+//! panic: "index 3 is out of bounds for length 3" at 7:1
+let xs = [1, 2, 3];
+console.log(xs.remove(0));
+xs.insert(2, 9);
+console.log(xs);
+xs.remove(3);

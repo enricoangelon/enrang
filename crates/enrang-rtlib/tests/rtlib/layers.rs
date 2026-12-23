@@ -46,17 +46,18 @@ fn target_of(key: &str, path: &str) -> String {
     parts.join("/")
 }
 
-/// The path of each import of `source`.
+/// The path of each import of `source`, which a long list of names puts on a later line.
 fn imports(source: &str) -> Vec<String> {
-    source
-        .lines()
-        .filter(|l| l.starts_with("import ") || l.starts_with("public import "))
-        .map(|l| {
-            let open = l.find('"').expect("an import path");
-            let close = l[open + 1..].find('"').expect("its end") + open + 1;
-            l[open + 1..close].to_owned()
-        })
-        .collect()
+    let mut paths = Vec::new();
+    let mut at = 0;
+    for line in source.split_inclusive('\n') {
+        if line.starts_with("import ") || line.starts_with("public import ") {
+            let mut quoted = source[at..].split('"');
+            paths.push(quoted.nth(1).expect("an import path").to_owned());
+        }
+        at += line.len();
+    }
+    paths
 }
 
 /// Each `@lang("name")` of `source`.
@@ -147,15 +148,25 @@ pub fn register(h: &mut Harness) {
                 assert!(seen.insert(name), "{layer}: `{name}` again in {key}");
             }
         }
-        let core: BTreeSet<&String> = by_layer["core"].iter().map(|(n, _)| n).collect();
-        let alloc: BTreeSet<&String> = by_layer["alloc"].iter().map(|(n, _)| n).collect();
+        // `core/sys` names what the OS layer defines, so its names are the layer's too.
+        let asked: BTreeSet<String> = langs(lookup("core/sys").expect("core/sys"))
+            .into_iter()
+            .collect();
+        let of = |layer: &str| -> BTreeSet<String> {
+            let items = by_layer.get(layer).map_or(&[][..], Vec::as_slice);
+            items.iter().map(|(name, _)| name.clone()).collect()
+        };
+        let (core, alloc) = (&of("core") - &asked, of("alloc"));
         assert!(core.is_disjoint(&alloc), "{core:?} {alloc:?}");
         for (_, folder) in OS_LAYERS {
-            let os: BTreeSet<&String> = by_layer
-                .get(&format!("os/{folder}"))
-                .map(|items| items.iter().map(|(n, _)| n).collect())
-                .unwrap_or_default();
+            let os = of(&format!("os/{folder}"));
             assert!(os.is_disjoint(&core) && os.is_disjoint(&alloc), "{folder}");
+            let hosted = !["none", "uefi"].contains(&folder);
+            assert_eq!(
+                asked.is_subset(&os),
+                hosted,
+                "{folder}: {asked:?} in {os:?}"
+            );
         }
     });
     h.case(
@@ -199,8 +210,12 @@ pub fn register(h: &mut Harness) {
                 modules_under(root).flat_map(|(_, s)| langs(s)).collect()
             };
             assert_eq!(lang_set("os/none"), lang_set("os/uefi"));
+            // The VM's layer also has the interrupt types of a freestanding one, for the
+            // tests of a kernel's modules (SPEC 8.1).
             for root in hosted {
-                assert!(lang_set(root).is_empty(), "{root}");
+                let mut items = lang_set(root);
+                items.retain(|name| !name.starts_with("interrupt_"));
+                assert_eq!(items, lang_set(hosted[0]), "{root}");
             }
         },
     );

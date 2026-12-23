@@ -1,0 +1,41 @@
+$ enrang check tests/compile/EN0616/m4-captured-read-only.fail.en
+[exit 1]
+[stdout]
+[stderr]
+error[EN0616]: cannot change a string literal
+ --> tests/compile/EN0616/m4-captured-read-only.fail.en:2:1
+  |
+2 | add(); //~ EN0616 "cannot change a string literal"
+  | ^^^^^ `add` writes through it
+  |
+help: copy it first: `.toString()`
+  = explain: run `enrang explain EN0616`
+
+error[EN0616]: a part of a string can't grow; copy it with `.toString()`
+ --> tests/compile/EN0616/m4-captured-read-only.fail.en:5:17
+  |
+5 | let f = () => { *v += "x"; }; //~ EN0616 "a part of a string can't grow; copy it with `.toString()`"
+  |                 ^^^^^^^^^ written here
+  |
+  = note: `slice` returns a read-only reference
+  = explain: run `enrang explain EN0616`
+
+error[EN0616]: a part of a string can't grow; copy it with `.toString()`
+ --> tests/compile/EN0616/m4-captured-read-only.fail.en:9:1
+  |
+9 | *r[0] += "x"; //~ EN0616 "a part of a string can't grow; copy it with `.toString()`"
+  | ^^^^^^^^^^^^ written here
+  |
+  = note: `slice` returns a read-only reference
+  = explain: run `enrang explain EN0616`
+
+error[EN0616]: cannot change the object returned by `get`
+  --> tests/compile/EN0616/m4-captured-read-only.fail.en:12:17
+   |
+12 | let g = () => { *w += "x"; }; //~ EN0616 "cannot change the object returned by `get`"
+   |                 ^^^^^^^^^ `get` returns a `readonly` reference
+   |
+help: to allow this, remove `readonly` from the return type of `get`
+   = explain: run `enrang explain EN0616`
+
+error: aborting due to 4 previous errors

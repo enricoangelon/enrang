@@ -1,0 +1,4 @@
+Color.Blue Shape.Line { n: 3 } Color.Green Shape.Line { n: 4 } [Color.Red, Color.Blue, Color.Green] null Color.Green
+Color.Red
+Color.Blue
+Color.Green

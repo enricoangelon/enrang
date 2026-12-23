@@ -26,6 +26,7 @@ dependencies = [
  "enrang-syntax",
  "enrang-target",
  "enrang-testkit",
+ "enrang-testrun",
 ]
 
 [[package]]
@@ -47,11 +48,13 @@ dependencies = [
  "enrang-layout",
  "enrang-mir",
  "enrang-mirbuild",
+ "enrang-mono",
  "enrang-rtlib",
  "enrang-sema",
  "enrang-syntax",
  "enrang-target",
  "enrang-testkit",
+ "enrang-vm",
 ]
 
 [[package]]
@@ -96,6 +99,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "enrang-mono"
+version = "0.1.0"
+dependencies = [
+ "enrang-base",
+ "enrang-diag",
+ "enrang-hir",
+ "enrang-layout",
+ "enrang-mir",
+ "enrang-target",
+ "enrang-testkit",
+]
+
+[[package]]
 name = "enrang-rtlib"
 version = "0.1.0"
 dependencies = [
@@ -122,8 +138,14 @@ version = "0.1.0"
 dependencies = [
  "enrang-cli",
  "enrang-diag",
+ "enrang-driver",
+ "enrang-hir",
+ "enrang-mir",
+ "enrang-mono",
  "enrang-target",
  "enrang-testkit",
+ "enrang-testrun",
+ "enrang-vm",
 ]
 
 [[package]]
@@ -149,4 +171,31 @@ name = "enrang-testkit"
 version = "0.1.0"
 dependencies = [
  "enrang-base",
+]
+
+[[package]]
+name = "enrang-testrun"
+version = "0.1.0"
+dependencies = [
+ "enrang-base",
+ "enrang-diag",
+ "enrang-driver",
+ "enrang-mono",
+ "enrang-target",
+ "enrang-testkit",
+ "enrang-vm",
+]
+
+[[package]]
+name = "enrang-vm"
+version = "0.1.0"
+dependencies = [
+ "enrang-base",
+ "enrang-diag",
+ "enrang-hir",
+ "enrang-layout",
+ "enrang-mir",
+ "enrang-mono",
+ "enrang-target",
+ "enrang-testkit",
 ]

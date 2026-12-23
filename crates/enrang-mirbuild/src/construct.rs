@@ -1,12 +1,10 @@
 //! Construction (A:939, SPEC 4.3; M3 plan c.10): `new` into its destination
 //! (`SetTable`, the values, `&dest [auto-borrow]` last, the constructor), named
 //! forms (`NamedFill`, D20), and a body's prologue: `MoveThis` (A:943), a
-//! constructor's field initialisers and type defaults, behind `overridden(f)` in a
-//! class that can be extended, then parameter defaults (A:937).
+//! constructor's field initialisers and type defaults, behind `overridden(f)`, then
+//! parameter defaults (A:937).
 
-use enrang_hir::{
-    self as hir, ClassModifier, ConstValue, DefKind, ExprKind as K, Receiver, TyKind,
-};
+use enrang_hir::{self as hir, ConstValue, DefKind, ExprKind as K, Receiver, TyKind};
 use enrang_mir::{
     BorrowOrigin, Callee, ClassHolder, ClassOp, ConvKind, Local, Operand, Place, Proj, Rvalue,
     StatementKind, TerminatorKind,
@@ -14,12 +12,38 @@ use enrang_mir::{
 
 use crate::builder::Builder;
 
-impl Builder<'_> {
+impl<'a> Builder<'a> {
     /// Lowers a `new` or named form into `dest`; false when `e` is neither.
     pub(crate) fn lower_new(&mut self, e: &hir::Expr, dest: Place) -> bool {
         let tcx = self.cx.tcx;
         let span = e.span;
         let class = e.ty;
+        // `new Box<I>(v)` boxes `v` as what it is, then converts (C22).
+        if let (K::New { ctor, values, .. }, TyKind::Boxed(held)) = (&e.kind, tcx.kind(class))
+            && let [v] = values.as_slice()
+            && tcx.is_interface_ty(held)
+        {
+            let (value, own) = self.adjusted_through(v, None);
+            let op = self.use_val(value, own, v.span);
+            let boxed: Place = self.new_temp(tcx.mk_box(own), span).into();
+            let this = self.new_temp(tcx.mk_ref(self.place_ty(boxed)), span);
+            let borrow = Rvalue::Ref {
+                place: boxed,
+                origin: BorrowOrigin::AutoBorrow,
+                excl: false,
+            };
+            self.assign(this.into(), borrow, span);
+            let callee = Callee::Fn(hir::FnRef {
+                def: *ctor,
+                args: tcx.intern_list(&[own]),
+            });
+            let d = self.new_temp(tcx.common().void, span);
+            let ops = vec![Operand::Move(this.into()), op];
+            self.call(callee, ops, d.into(), span);
+            let made = Rvalue::Convert(ConvKind::BoxToInterface, Operand::Move(boxed));
+            self.assign(dest, made, span);
+            return true;
+        }
         let fresh = dest.is_local()
             && self.place_ty(dest) == class
             && self.body.locals[dest.local].kind != enrang_mir::LocalKind::Arg;
@@ -61,14 +85,15 @@ impl Builder<'_> {
                             _ => true,
                         };
                         // An inherited constructor: the subclass's synthesised one
-                        // inlined, its initialisers first (A:939).
-                        if let (false, Some(base)) = (own, base) {
-                            self.inherited_defaults(target, class, base, &[], false, span);
+                        // first (A:939).
+                        if !own {
+                            self.synthesised_ctor(target, class, span);
                         }
                         let r = self.new_temp(tcx.mk_ref(class), span);
                         let rv = Rvalue::Ref {
                             place: target,
                             origin: BorrowOrigin::AutoBorrow,
+                            excl: false,
                         };
                         self.assign(r.into(), rv, span);
                         let want = self.this_ty(f);
@@ -169,7 +194,7 @@ impl Builder<'_> {
             && let Some(name) = data.name()
         {
             let obj = self.body.project(this, Proj::Deref);
-            if self.extensible(self.place_ty(obj)) {
+            if self.cx.tcx.may_be_subclass(self.place_ty(obj)) {
                 let st = StatementKind::CheckClass {
                     place: obj,
                     op: ClassOp::MoveThis(name),
@@ -180,128 +205,83 @@ impl Builder<'_> {
         }
         if data.kind == DefKind::Ctor
             && let Some(adt) = class
-            && let Some(c) = tcx.adt(adt).as_class()
         {
-            let open = c.modifier != ClassModifier::Final;
             let obj = self.body.project(this, Proj::Deref);
-            let args = tcx.identity_args(tcx.adt(adt).generics);
-            for f in self.field_defaults(adt) {
-                self.store_default(obj, adt, args, f, open, span);
-            }
+            self.own_defaults(obj, adt, span);
         }
         self.param_defaults();
     }
 
-    /// The fields class `adt`'s constructor stores before its parameters'
-    /// defaults (A:939): its own fields and those it overrides, in declaration
-    /// order, each with an initialiser or a type default.
-    fn field_defaults(&self, adt: hir::AdtId) -> Vec<hir::FieldIdx> {
+    /// Stores the defaults that class `adt` declares (A:939), which its constructor
+    /// does before its parameters' defaults: those of its own fields and of the ones
+    /// it overrides, in declaration order, an initialiser or a type default each.
+    pub(crate) fn own_defaults(&mut self, obj: Place, adt: hir::AdtId, span: enrang_base::Span) {
         let tcx = self.cx.tcx;
         let Some(c) = tcx.adt(adt).as_class() else {
-            return Vec::new();
+            return;
         };
-        let inits = self.cx.program.field_inits.get(&adt);
+        let program: &'a hir::CheckedProgram = self.cx.program;
+        let inits = program.field_inits.get(&adt);
         let mut fields: Vec<hir::FieldIdx> = c.own_fields().map(|(f, _)| f).collect();
         fields.extend(c.overrides.iter().copied());
         fields.sort();
         let args = tcx.identity_args(tcx.adt(adt).generics);
-        fields.retain(|&f| {
-            inits.is_some_and(|i| i.inits.iter().any(|(g, _)| *g == f))
-                || self.has_default(tcx.field_ty(adt, None, f, args))
-        });
-        fields
+        let body = inits.map(|i| self.enter_inits(&i.body));
+        for f in fields {
+            let init = inits.and_then(|i| i.values().find(|(g, _)| *g == f));
+            let ty = tcx.field_ty(adt, None, f, args);
+            if init.is_some() || tcx.has_type_default(ty) {
+                self.store_default(obj, f, ty, init.map(|(_, e)| e), span);
+            }
+        }
+        if let Some(body) = body {
+            self.leave_inits(body);
+        }
     }
 
-    /// Field `f` of `obj` set to class `adt`'s initialiser or type default for it
-    /// (A:939): in a class that can be extended, a `FieldInit` entered through a
-    /// switch on `Overridden(f)`; else a plain store.
+    /// Field `f` of `obj`, of type `ty`, set to `init` or its type default (A:939): a
+    /// `FieldInit` entered through a switch on `Overridden(f)`.
     fn store_default(
         &mut self,
         obj: Place,
-        adt: hir::AdtId,
-        args: hir::TyList,
         f: hir::FieldIdx,
-        open: bool,
+        ty: hir::Ty,
+        init: Option<&hir::Expr>,
         span: enrang_base::Span,
     ) {
-        let tcx = self.cx.tcx;
-        let inits = self.cx.program.field_inits.get(&adt);
-        let init = inits.and_then(|i| i.inits.iter().find(|(g, _)| *g == f));
-        let ty = tcx.field_ty(adt, None, f, args);
         let field = self.body.project(obj, Proj::Field(f));
-        let join = open.then(|| self.new_block());
-        if let Some(join) = join {
-            let init_bb = self.new_block();
-            let bool_ty = tcx.common().bool;
-            let test = Operand::constant(ConstValue::Overridden(f), bool_ty);
-            self.terminate(
-                TerminatorKind::Switch {
-                    value: test,
-                    arms: vec![(0, init_bb)],
-                    otherwise: Some(join),
-                },
-                span,
-            );
-            self.switch_to(init_bb);
-        }
-        self.in_temps(span, |b| {
+        let (join, init_bb) = (self.new_block(), self.new_block());
+        let test = Operand::constant(ConstValue::Overridden(f), self.cx.tcx.common().bool);
+        self.terminate(
+            TerminatorKind::Switch {
+                value: test,
+                arms: vec![(0, init_bb)],
+                otherwise: Some(join),
+            },
+            span,
+        );
+        self.switch_to(init_bb);
+        let written = init.map_or(span, |e| e.span);
+        self.in_temps(written, |b| {
             let op = match init {
-                Some((_, e)) => b.operand_at(e, Some(ty)),
+                Some(e) => b.operand_at(e, Some(ty)),
                 None => b.default_op(ty, span).expect("a type default"),
             };
-            let st = match open {
-                true => StatementKind::FieldInit { field, value: op },
-                false => StatementKind::Assign {
-                    dest: field,
-                    value: Rvalue::Use(op),
-                },
-            };
-            b.push(st, span);
+            b.push(StatementKind::FieldInit { field, value: op }, written);
         });
-        if let Some(join) = join {
-            self.goto(join, span);
-            self.switch_to(join);
-        }
-        // An initialiser's expressions name no record of this body (c.20).
-        self.expr_points.clear();
+        self.goto(join, span);
+        self.switch_to(join);
     }
 
-    /// A subclass with no constructor over a base that has one (A:939): the
-    /// synthesised constructor of each class from `class` up to, but not with,
-    /// `base`, the class whose constructor runs, inlined before that call. Each
-    /// stores its initialisers and type defaults into `obj`, most derived first,
-    /// a field a class below already stored or `skip` holds skipped; behind
-    /// `Overridden(f)` when `open` (a `super(...)` in a class that can be extended),
-    /// plainly at a `new`, whose override set is empty.
-    pub(crate) fn inherited_defaults(
-        &mut self,
-        obj: Place,
-        class: hir::Ty,
-        base: hir::AdtId,
-        skip: &[hir::FieldIdx],
-        open: bool,
-        span: enrang_base::Span,
-    ) {
+    /// Runs the synthesised constructor of `class`, which declares none, on `obj`: a
+    /// call, so that a class's initialisers stay in the module that declares it.
+    pub(crate) fn synthesised_ctor(&mut self, obj: Place, class: hir::Ty, span: enrang_base::Span) {
         let tcx = self.cx.tcx;
-        let TyKind::Adt(mut adt, mut args) = tcx.kind(class) else {
-            return;
-        };
-        // The points this body recorded so far outlive the initialisers' own.
-        let points = std::mem::take(&mut self.expr_points);
-        let mut done: Vec<hir::FieldIdx> = skip.to_vec();
-        while adt != base {
-            for f in self.field_defaults(adt) {
-                if !done.contains(&f) {
-                    self.store_default(obj, adt, args, f, open, span);
-                    done.push(f);
-                }
-            }
-            match tcx.base_of(adt, args) {
-                Some((a, l)) => (adt, args) = (a, l),
-                None => break,
-            }
-        }
-        self.expr_points = points;
+        let ptr = self.new_temp(tcx.mk_raw(self.place_ty(obj)), span);
+        self.assign(ptr.into(), Rvalue::AddrOf(obj), span);
+        let done = self.new_temp(tcx.common().void, span);
+        let callee = Callee::ImplicitCtor { class };
+        self.call(callee, vec![Operand::Move(ptr.into())], done.into(), span);
     }
 
     /// Parameter defaults in parameter order (A:937): `p = d` when the call
@@ -333,25 +313,6 @@ impl Builder<'_> {
             self.in_temps(d.span, |b| b.lower_into(d, l.into()));
             self.goto(join, d.span);
             self.switch_to(join);
-        }
-    }
-
-    /// Whether a type has a default (S:871).
-    fn has_default(&self, ty: hir::Ty) -> bool {
-        let tcx = self.cx.tcx;
-        match tcx.kind(ty) {
-            TyKind::Bool
-            | TyKind::Int(_)
-            | TyKind::Float(_)
-            | TyKind::Str
-            | TyKind::Array(_)
-            | TyKind::Nullable(_)
-            | TyKind::Raw(_)
-            | TyKind::Void => true,
-            TyKind::Fixed(e, _) => self.has_default(e),
-            TyKind::Tuple(l) => tcx.list(l).iter().all(|&p| self.has_default(p)),
-            TyKind::Object(s) => tcx.shape(s).fields.iter().all(|f| self.has_default(f.1)),
-            _ => false,
         }
     }
 }

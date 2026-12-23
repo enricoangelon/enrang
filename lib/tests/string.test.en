@@ -1,0 +1,243 @@
+// `string` (SPEC 8.2 and 8.3). A `città` has six bytes and five characters.
+
+private const CITTA: &string = "città";
+
+describe("reading", () => {
+  test("bytes and characters", () => {
+    expect(CITTA.length()).toBe(6);
+    expect(CITTA.charCount()).toBe(5);
+    expect("".charCount()).toBe(0);
+    expect("".isEmpty()).toBeTrue();
+    expect("a".isEmpty()).toBeFalse();
+    expect("Az".byteAt(1)).toBe(122);
+    expect(CITTA.codePointAt(4)).toBe(0xE0);
+    expect("€".codePointAt(0)).toBe(0x20AC);
+    expect("a😀".codePointAt(1)).toBe(0x1F600);
+  });
+  test.panics("a byte past the end", "index 3 is out of bounds for length 3", () => {
+    void "abc".byteAt(3);
+  });
+  test.panics("the middle of a character", "byte index 5 is not a char boundary", () => {
+    void CITTA.codePointAt(5);
+  });
+  test.each(
+    "bytes that spell no character",
+    () => [
+      [0xC3],
+      [0xC0, 0x80],
+      [0xE0, 0x80, 0x80],
+      [0xED, 0xA0, 0x80],
+      [0xE2, 0x82, 0x41],
+      [0xF4, 0x90, 0x80, 0x80],
+      [0xF7, 0xBF, 0xBF, 0xBF],
+      [0xFF, 0x80, 0x80, 0x80],
+    ],
+    (bytes: &u8[]) => {
+      let s = "";
+      unsafe {
+        for (const b of bytes) { s.pushByteUnchecked(*b); }
+      }
+      expect(s.codePointAt(0)).toBe(0xFFFD);
+    },
+  );
+  test.each(
+    "slice",
+    () => [
+      new Cut { a: 1, b: 3, want: "it" },
+      new Cut { a: -2, b: 6, want: "à" },
+      new Cut { a: 0, b: 5, want: "citt" },
+      new Cut { a: 0, b: -2, want: "citt" },
+      new Cut { a: 4, b: 2, want: "" },
+      new Cut { a: 9, b: 12, want: "" },
+      new Cut { a: 0, b: 99, want: "città" },
+    ],
+    (c: &Cut) => { expect(CITTA.slice(c.a, c.b)).toBe(c.want); },
+  );
+  test("the rest from a place", () => {
+    expect(CITTA.slice(3)).toBe("tà");
+    const [a, b] = CITTA.splitAt(2);
+    expect(a).toBe("ci");
+    expect(b).toBe("ttà");
+  });
+  test("searching", () => {
+    const s = "banana";
+    expect(s.indexOf("an")).toBe(1);
+    expect(s.indexOf("nab")).toBe(-1);
+    expect(s.indexOf("")).toBe(0);
+    expect(s.indexOf("bananas")).toBe(-1);
+    expect(s.includes("nan")).toBeTrue();
+    expect(s.includes("nn")).toBeFalse();
+    expect(s.startsWith("ban")).toBeTrue();
+    expect(s.startsWith("an")).toBeFalse();
+    expect(s.endsWith("ana")).toBeTrue();
+    expect(s.endsWith("anas")).toBeFalse();
+    expect(s.endsWith("abanana")).toBeFalse();
+  });
+  test("order and equality", () => {
+    expect("a".compare("b")).toBeLessThan(0);
+    expect("b".compare("a")).toBeGreaterThan(0);
+    expect("a".compare("ab")).toBeLessThan(0);
+    expect("ab".compare("a")).toBeGreaterThan(0);
+    expect("ab".compare("ab")).toBe(0);
+    // Bytes above 127 are above the letters.
+    expect("z".compare("à")).toBeLessThan(0);
+    expect("ab".equals("ab")).toBeTrue();
+    expect("ab".equals("ac")).toBeFalse();
+    expect("ab".equals("abc")).toBeFalse();
+  });
+});
+
+describe("numbers in text", () => {
+  test("integers", () => {
+    expect("0".parseInt()).toBe(0);
+    expect("-42".parseInt()).toBe(-42);
+    expect("+7".parseInt()).toBe(7);
+    expect("007".parseInt()).toBe(7);
+    expect("9223372036854775807".parseInt()).toBe(i64.MAX);
+    expect("-9223372036854775808".parseInt()).toBe(i64.MIN);
+    for (const bad of [
+      "",
+      "-",
+      "+",
+      "1.5",
+      " 1",
+      "1 ",
+      "x",
+      "9223372036854775808",
+      "-9223372036854775809",
+    ]) { expect(bad.parseInt()).toBeNull(); }
+  });
+  test("floats", () => {
+    expect("0.1".parseFloat()).toBe(0.1);
+    expect("-2.5e3".parseFloat()).toBe(-2500.0);
+    expect("1e400".parseFloat()).toBe(f64.INFINITY);
+    expect("1e-400".parseFloat()).toBe(0.0);
+    expect("5e-324".parseFloat()).toBe(5e-324);
+    expect("Infinity".parseFloat()).toBe(f64.INFINITY);
+    expect("-Infinity".parseFloat()).toBe(-f64.INFINITY);
+    expect("NaN".parseFloat()).toBe(f64.NAN);
+    for (const bad of ["", ".", "1e", "0x1", "1.2.3", "one", "1 "]) {
+      expect(bad.parseFloat()).toBeNull();
+    }
+  });
+});
+
+describe("building", () => {
+  test("concatenation leaves its parts alone", () => {
+    const a = "ab".clone();
+    const b = a + "cd";
+    expect(b).toBe("abcd");
+    expect(a).toBe("ab");
+    expect(a + "").toBe("ab");
+  });
+  test("pushing bytes and characters", () => {
+    let s = "";
+    s.pushByte(65);
+    s.pushCodePoint(0x7A);
+    s.pushCodePoint(0xE0);
+    s.pushCodePoint(0x20AC);
+    s.pushCodePoint(0x1F600);
+    expect(s).toBe("Azà€😀");
+    expect(s.length()).toBe(11);
+    let t = "x";
+    unsafe {
+      t.pushByteUnchecked(0xC3);
+      t.pushByteUnchecked(0xA8);
+    }
+    expect(t).toBe("xè");
+  });
+  test.panics("half a character", "invalid byte 128 for a string", () => {
+    let s = "";
+    s.pushByte(0x80);
+  });
+  test.panics("a surrogate", "invalid code point 55296", () => {
+    let s = "";
+    s.pushCodePoint(0xD800);
+  });
+  test("room made before", () => {
+    let s = string.withCapacity(100);
+    expect(s).toBe("");
+    for (let i = 0; i < 100; i++) { s += "é"; }
+    expect(s.charCount()).toBe(100);
+  });
+  test("trim", () => {
+    expect("  a b\t\r\n".trim()).toBe("a b");
+    expect("a".trim()).toBe("a");
+    expect(" \n ".trim()).toBe("");
+    expect("".trim()).toBe("");
+  });
+  test("letter case, of the 26 letters only", () => {
+    expect("Città [z`{@Z".toUpperCase()).toBe("CITTà [Z`{@Z");
+    expect("CITTÀ [z`{@Z".toLowerCase()).toBe("cittÀ [z`{@z");
+  });
+  test("replace changes the first", () => {
+    expect("banana".replace("an", "[]")).toBe("b[]ana");
+    expect("banana".replace("x", "y")).toBe("banana");
+    expect("banana".replace("", "_")).toBe("_banana");
+    expect("banana".replace("banana", "")).toBe("");
+  });
+  test("repeat", () => {
+    expect("ab".repeat(3)).toBe("ababab");
+    expect("ab".repeat(0)).toBe("");
+    expect("ab".repeat(-1)).toBe("");
+    expect("".repeat(1_000_000)).toBe("");
+    for (let n: isize = 1; n < 20; n++) {
+      const s = "abc".repeat(n);
+      expect(s.length()).toBe(3 * n);
+      expect(s.split("abc").length()).toBe(n + 1);
+    }
+  });
+  test.panics("a repeat with no room for it", "capacity overflow", () => {
+    console.log("ab".repeat(isize.MAX));
+  });
+  test("split", () => {
+    expect("a,b,,c".split(",")).toBe(["a", "b", "", "c"]);
+    expect(",a,".split(",")).toBe(["", "a", ""]);
+    expect("".split(",")).toBe([""]);
+    expect("a--b---c".split("--")).toBe(["a", "b", "-c"]);
+    expect("tà€".split("")).toBe(["t", "à", "€"]);
+    expect("".split("")).toBe([]);
+  });
+});
+
+describe("bytes that may not be text", () => {
+  test("text", () => {
+    expect(string.fromUtf8([])).toBe("");
+    expect(string.fromUtf8([0x63, 0xC3, 0xA0, 0xE2, 0x82, 0xAC, 0xF0, 0x9F, 0x98, 0x80])).toBe(
+      "cà€😀",
+    );
+  });
+  test.each(
+    "not text",
+    () => [
+      [0x80],
+      [0xC3],
+      [0xC3, 0x41],
+      [0xC0, 0x80],
+      [0xE0, 0x80, 0x80],
+      [0xED, 0xA0, 0x80],
+      [0xE2, 0x82],
+      [0xE2, 0x82, 0x41],
+      [0xF0, 0x80, 0x80, 0x80],
+      [0xF4, 0x90, 0x80, 0x80],
+      [0xF5, 0x80, 0x80, 0x80],
+      [0x61, 0xFF],
+    ],
+    (bytes: &u8[]) => { expect(string.fromUtf8(bytes.clone())).toBeNull(); },
+  );
+});
+
+test("`asPtr` points at the first byte", () => {
+  const s = "ab";
+  unsafe {
+    const p = s.asPtr();
+    expect(*p).toBe(97);
+    expect(*p.add(1)).toBe(98);
+  }
+});
+
+private class Cut {
+  public a: isize;
+  public b: isize;
+  public want: string;
+}

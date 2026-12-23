@@ -56,6 +56,26 @@ pub fn register(h: &mut Harness) {
             "util"
         );
     });
+    h.case("paths/a module's name as another module imports it", || {
+        let seen = |to: &str, from: &str| ModulePath::new(to).seen_from(ModulePath::new(from));
+        for (to, from, name) in [
+            ("lib", "main", "./lib"),
+            ("net/http", "main", "./net/http"),
+            ("lib", "net/http", "../lib"),
+            ("net/tcp", "net/http", "./tcp"),
+            ("disk/net/tcp", "net/http/v1", "../../disk/net/tcp"),
+            // A folder with the same name as the file beside it.
+            ("net", "net/http", "../net"),
+            ("net/http", "net", "./net/http"),
+            // Itself; the library, whatever the target's layer of `os`.
+            ("lib", "lib", ""),
+            ("core/mem", "net/http", "core/mem"),
+            ("os/linux/fs", "main", "os/fs"),
+            ("os/vm/fs", "main", "os/fs"),
+        ] {
+            assert_eq!(seen(to, from), name, "{to} from {from}");
+        }
+    });
     h.case("paths/children and special segments", || {
         let class = ItemPath::item(ModulePath::new("src/main"), intern("Animal"));
         let ctor = class.child(intern(enrang_hir::CTOR_SEGMENT));

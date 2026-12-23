@@ -1,4 +1,4 @@
-// SPEC 8.4, `idt`: `os/uefi/idt`. Signatures with explicit marks; bodies arrive at M4 (ARCHITECTURE 10).
+// SPEC 8.4, `idt`: `os/uefi/idt`. Signatures; bodies arrive with the target's backend.
 public function init(): void { unreachable(); }
 
 public function set(vector: u8, h: InterruptHandler): void { unreachable(); }

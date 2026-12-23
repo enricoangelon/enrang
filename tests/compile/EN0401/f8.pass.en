@@ -1,3 +1,4 @@
+//! stdout: Generic makes a sound\nFido barks\nOk { value: 5 }
 const pets: Box<Animal>[] = [new Box(new Animal("Generic")), new Box(new Dog("Fido"))];
 for (const p of &pets) {
   console.log(p.speak());

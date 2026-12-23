@@ -1,3 +1,4 @@
+//! stdout: red
 const c = new Circle(new Box(2));
 console.log(c.color);
 

@@ -1,0 +1,7 @@
+// A literal with no written type can't store an arrow that uses outer variables either.
+let count = 0;
+const hooks = [() => { count += 1; }]; //~ EN1007 "a function pointer cannot capture variables"
+const button = { label: "one", press: () => count }; //~ EN1007 "a function pointer cannot capture variables"
+const read = () => count;
+const pair = [read, () => 2]; //~ EN1007 "a function pointer cannot capture variables"
+const picked = count > 0 ? [() => count] : []; //~ EN1007 "a function pointer cannot capture variables"

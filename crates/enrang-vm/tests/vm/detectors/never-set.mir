@@ -1,0 +1,8 @@
+//! vm: fault uninitialised read
+fn main() -> int {
+  let _1: int temp;
+  bb0: {
+    _0 = copy _1; //~
+    return;
+  }
+}

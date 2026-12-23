@@ -1,0 +1,5 @@
+for (const n of &[1, 2]) {
+  for (const i of 0..n) { //~ EN0401
+    console.log(i);
+  }
+}

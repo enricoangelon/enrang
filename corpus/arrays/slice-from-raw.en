@@ -1,0 +1,9 @@
+//! stdout: file
+let a: i64[] = [1, 2, 3];
+const p = a.asPtr();
+unsafe {
+  const s = Slice.fromRaw(p, 2);
+  console.log(s, s.length());
+  const t: &Slice<i64> = Slice.fromRaw(p.add(1), 2);
+  console.log(t);
+}

@@ -20,6 +20,7 @@ use enrang_mir::{
 };
 
 use crate::cx::{BodyCx, CallInfo, call_info};
+use crate::init::{point_dests, point_operands};
 use crate::loans::{
     Cross, LoanId, LoanKey, LoanKind, Step, Turn, container, normalize, readonly_field, ref_parts,
     strip_null,
@@ -415,6 +416,7 @@ impl Flow<'_, '_> {
                 Rvalue::Ref {
                     place,
                     origin: BorrowOrigin::Reborrow,
+                    ..
                 },
             ) if b.projs(*place) == [Proj::Deref]
                 && matches!(tcx.kind(self.ty(place.local)), TyKind::Ref(_))
@@ -475,7 +477,7 @@ impl Flow<'_, '_> {
             s
         };
         match rv {
-            Rvalue::Ref { place, origin } => self.ref_row(st, at, *place, *origin),
+            Rvalue::Ref { place, origin, .. } => self.ref_row(st, at, *place, *origin),
             Rvalue::Use(op) => self.use_row(st, at, op),
             Rvalue::Convert(_, op) => match op_local(op) {
                 Some(t) => Val {
@@ -836,6 +838,21 @@ impl Flow<'_, '_> {
         }
         for m in MAPS {
             st.map_mut(m).retain(|_, set| !set.is_empty());
+        }
+    }
+
+    /// A local whose value moved out at `at` holds nothing, as after its
+    /// `StorageDead`: a `new` in the next turn of a loop builds another there, with
+    /// no assignment that would end what the last one held.
+    fn moved(&self, st: &mut State, at: Point) {
+        let dests = point_dests(self.body(), at);
+        for op in point_operands(self.body(), at) {
+            if let Operand::Move(p) = op
+                && p.is_local()
+                && !dests.contains(p)
+            {
+                self.kill(st, SlotId::Local(p.local));
+            }
         }
     }
 
@@ -1340,8 +1357,10 @@ impl DataflowAnalysis for Flow<'_, '_> {
             | StatementKind::HostCall { dest: Some(d), .. } => {
                 self.assign(st, at, *d, Val::default(), s.span);
             }
+            StatementKind::StorageDead(l) => self.kill(st, SlotId::Local(*l)),
             _ => {}
         }
+        self.moved(st, at);
     }
 
     fn terminator(&self, st: &mut State, t: &Terminator, at: Point) {
@@ -1353,6 +1372,7 @@ impl DataflowAnalysis for Flow<'_, '_> {
         } = &t.kind
         {
             self.call(st, at, callee, args, *dest, t.span);
+            self.moved(st, at);
         }
         self.hold(st, at);
     }

@@ -67,7 +67,7 @@ impl FnCtxt<'_, '_> {
         let target = self.lower_ty(ty);
         let common = *self.sema.tcx.common();
         let literal = is_literal(operand);
-        let value = match self.sema.tcx.kind(target) {
+        let value = match self.kind(target) {
             TyKind::Int(_) | TyKind::Float(_) if literal => {
                 self.check_expr(operand, Expect::Has(target))
             }
@@ -134,7 +134,7 @@ impl FnCtxt<'_, '_> {
             format!("this is `{sf}`"),
         );
         let tcx = &*self.sema.tcx;
-        let help = match (tcx.kind(self.resolve(from)), tcx.kind(to)) {
+        let help = match (self.kind(self.resolve(from)), self.kind(to)) {
             (TyKind::Int(_) | TyKind::Infer(_), TyKind::Bool) => Some(format!(
                 "compare it instead: `{} != 0`",
                 self.snippet(value)

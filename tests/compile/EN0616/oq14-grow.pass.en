@@ -1,3 +1,4 @@
+//! stdout: abc?!\nab!
 let s: string = "abc";
 *grown(&s) += "!";
 console.log(s);

@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use enrang_base::{Idx, Symbol};
-use enrang_hir::{AdtKind, FieldIdx, Tcx, Ty, TyKind, VariantIdx, VariantValue};
+use enrang_hir::{AdtKind, FieldIdx, Tcx, Ty, TyKind, VariantIdx};
 
 use crate::body::{
     AdtNames, AggregateKind, Body, BodyNames, Callee, LoopSource, Operand, Place, Proj, Rvalue,
@@ -149,6 +149,13 @@ impl PlaceTy {
                 TyKind::Tuple(parts) => *tcx.list(parts).get(f.index())?,
                 TyKind::Object(shape) => tcx.shape(shape).fields.get(f.index())?.1,
                 TyKind::Param(param) => return PlaceTy::of(bound_of(tcx, param)?).project(tcx, p),
+                // `string`, `T[]`, `Slice<T>` and `Box<T>` have their `@lang`
+                // class's declared fields (M4 plan a.2), which its bodies read.
+                TyKind::Str | TyKind::Array(_) | TyKind::Slice(_) | TyKind::Boxed(_) => {
+                    let (adt, args) = tcx.lang_class_of(self.ty)?;
+                    tcx.adt(adt).as_class()?.fields.get(f.index())?;
+                    tcx.field_ty(adt, None, f, args)
+                }
                 _ => return None,
             },
             (Proj::Variant(v), None) => {
@@ -174,6 +181,9 @@ impl PlaceTy {
     /// The name `Field(f)` prints with here, `None` for a tuple part or a
     /// nullable's payload, which print as numbers.
     pub fn field_name(self, tcx: &Tcx, f: FieldIdx) -> Option<Symbol> {
+        if let (Some((adt, _)), None) = (tcx.lang_class_of(self.ty), self.variant) {
+            return Some(tcx.adt(adt).as_class()?.fields.get(f.index())?.name);
+        }
         match (tcx.kind(self.ty), self.variant) {
             (TyKind::Adt(adt, _), None) => {
                 Some(tcx.adt(adt).as_class()?.fields.get(f.index())?.name)
@@ -192,8 +202,20 @@ impl PlaceTy {
         }
     }
 
+    /// How a text names `Field(f)` here: by its name, or by its number where it has none
+    /// or [`PlaceTy::field_named`] finds another by it, as in a class with a field named
+    /// as a `private` one of its base.
+    pub fn field_label(self, tcx: &Tcx, f: FieldIdx) -> String {
+        let name = self.field_name(tcx, f);
+        let name = name.filter(|&n| self.field_named(tcx, n) == Some(f));
+        name.map_or_else(|| f.index().to_string(), |n| n.to_string())
+    }
+
     /// The field named `name` here.
     pub fn field_named(self, tcx: &Tcx, name: Symbol) -> Option<FieldIdx> {
+        if let (Some((adt, _)), None) = (tcx.lang_class_of(self.ty), self.variant) {
+            return tcx.adt(adt).as_class()?.field_named(name).map(|f| f.0);
+        }
         match (tcx.kind(self.ty), self.variant) {
             (TyKind::Adt(adt, _), None) => tcx.adt(adt).as_class()?.field_named(name).map(|f| f.0),
             (TyKind::Adt(adt, _), Some(v)) => tcx
@@ -256,12 +278,13 @@ pub fn variant_named(tcx: &Tcx, ty: Ty, name: Symbol) -> Option<VariantIdx> {
 
 /// The value a `Switch` on the discriminant sees for case `v` (plan b.4): the
 /// written value of a payload-free enum with values, the case index otherwise.
+/// Delegates to `hir::EnumDef::tag` (a.1) so `Switch`, the layout's tag table and
+/// sema's `as` fold all agree.
 pub fn tag_value(tcx: &Tcx, ty: Ty, v: VariantIdx) -> u128 {
     if let TyKind::Adt(adt, _) = tcx.kind(ty)
         && let Some(e) = tcx.adt(adt).as_enum()
-        && let Some(VariantValue::Int(value)) = e.variants.get(v.index()).and_then(|c| c.value)
     {
-        return value as u128;
+        return e.tag(v) as u128;
     }
     v.index() as u128
 }

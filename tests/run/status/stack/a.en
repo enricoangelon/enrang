@@ -1,0 +1,5 @@
+console.log(depth(1));
+
+private function depth(n: i32): i32 {
+  return depth(n + 1) + 1;
+}

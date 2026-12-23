@@ -1,0 +1,27 @@
+//! stdout: true false false true true\n0.99 1.2 1.10 true\ntrue
+const a = new Version { major: 1, minor: 2 };
+const b = new Version { major: 1, minor: 2 };
+const c = new Version { major: 1, minor: 10 };
+console.log(a == b, a != b, a == c, a.compare(&c) < 0, c.compare(&b) > 0);
+let all = [c.clone(), a.clone(), new Version { major: 0, minor: 99 }];
+all.sort();
+console.log(all.map(v => `${v.major}.${v.minor}`).join(" "), all.includes(&b));
+console.log(new Name { text: "Ada" } == new Name { text: "ADA" });
+
+public final class Version implements Eq, Ord, Clone {
+  public major: i64;
+  public minor: i64;
+
+  public compare(other: &Version): i32 {
+    const c = this.major.compare(&other.major);
+    return c != 0 ? c : this.minor.compare(&other.minor);
+  }
+}
+
+public final class Name implements Eq {
+  public text: string;
+
+  public equals(other: &Name): bool {
+    return this.text.toLowerCase() == other.text.toLowerCase();
+  }
+}

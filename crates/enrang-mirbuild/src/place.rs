@@ -141,8 +141,12 @@ impl Builder<'_> {
             }
         }
         for st in run {
+            let mut span = span;
             if let (StatementKind::CheckTag { place, variant }, Some(b)) = (&st, self.cursor) {
                 let case = self.body.project(*place, Proj::Variant(*variant));
+                if let Some(&at) = self.asserted.get(&case) {
+                    span = at;
+                }
                 if let Some(&fact) = self.facts_of.get(&case) {
                     let at = Point::new(b, self.body.blocks[b].stmts.len());
                     self.body.meta.narrowed_uses.push((fact, at));

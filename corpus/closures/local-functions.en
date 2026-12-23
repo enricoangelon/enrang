@@ -1,0 +1,10 @@
+//! stdout: 120 720 2
+let calls = 0;
+function fact(n: i64): i64 {
+  return n <= 1 ? 1 : n * fact(n - 1);
+}
+function counted(n: i64): i64 {
+  calls += 1;
+  return fact(n);
+}
+console.log(counted(5), counted(6), calls);

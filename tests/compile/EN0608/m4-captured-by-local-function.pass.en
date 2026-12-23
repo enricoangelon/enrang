@@ -1,0 +1,19 @@
+let xs: i64[] = [1, 2];
+const v = &xs;
+add();
+more();
+each(add);
+let t: [&i64[], i64] = [&xs, 1];
+first();
+each(first);
+let m: &i64[] | null = &xs;
+maybe();
+each(maybe);
+console.log(xs);
+
+function add(): void { v.push(3); }
+function more(): void { add(); }
+function first(): void { t[0].push(4); }
+function maybe(): void { m?.push(5); }
+
+private function each(f: () => void): void { f(); }

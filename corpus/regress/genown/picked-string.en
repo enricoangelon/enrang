@@ -1,0 +1,45 @@
+//! stdout: file
+// What picks one of its references gives back a whole string or a part of one, and
+// only the run knows which.
+let s = "some text".toUpperCase();
+let a = "another".toUpperCase();
+let o = "other";
+let t: [&string, i64] = [&s, 1];
+let k = pick(a.slice(0, 1), &t[0]);
+*k += "x";
+console.log(k);
+t[0] = "lit";
+let u: [&string, i64] = [pick(a.slice(0, 3), a.slice(1, 4)), 1];
+let f = () => { console.log(u[0], u[1]); };
+f();
+const r = &u;
+console.log(r[0]);
+u[0] = pick(&o, u[0]);
+console.log(u);
+u[0] = pick(u[0], &o);
+console.log(u);
+console.log(last(&o, u[0], 4), last(u[0], &o, 0));
+let w: &string = "";
+for (let i = 0; i < 4; i++) {
+  w = i % 2 == 0 ? pick(&s, &s) : pick(&s, w.slice(1));
+  console.log(w);
+}
+let z = pair(&s, "x", 1);
+console.log(z);
+z = pair(s.slice(0, 2), "y", 1);
+console.log(z);
+let g = () => { console.log(z[0]); };
+g();
+let v = pick(&a, &o);
+let e = v.length() > 9 ? pick("b", v) : pick("c", v);
+*e += "!";
+console.log(e);
+v = "end";
+console.log(v);
+private function pick<T>(a: &T, b: &T): &T { return b; }
+private function last(a: &string, b: &string, n: i64): &string {
+  let q = a;
+  for (let i: i64 = 0; i < n; i++) { q = pick(q, b); }
+  return q;
+}
+private function pair(a: &string, b: &string, n: i64): [&string, i64] { return [pick(b, a), n]; }

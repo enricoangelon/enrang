@@ -1,3 +1,4 @@
+//! stdout: negative age\n['negative age']\nnegative age
 console.log(AgeError.Negative);
 console.log([AgeError.Negative]);
 const r = load("-1");

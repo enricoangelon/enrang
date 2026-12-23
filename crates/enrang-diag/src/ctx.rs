@@ -33,12 +33,7 @@ impl DiagCtx {
     /// Two different command-line errors under one code are two mistakes (SPEC 13.1:
     /// each phase reports all its errors), so spanless diagnostics compare by message.
     pub fn emit(&mut self, diag: Diagnostic) {
-        let place = if diag.primary.span.is_dummy() {
-            diag.message.clone()
-        } else {
-            String::new()
-        };
-        if !self.seen.insert((diag.code, diag.primary.span, place)) {
+        if !self.seen.insert(key(&diag)) {
             return;
         }
         if diag.severity.fails() {
@@ -71,6 +66,26 @@ impl DiagCtx {
         }
     }
 
+    /// Whether a diagnostic not taken yet is one `wanted` accepts.
+    pub fn any(&self, wanted: impl FnMut(&Diagnostic) -> bool) -> bool {
+        self.buffered.iter().any(wanted)
+    }
+
+    /// Takes the diagnostics of this phase that `wanted` accepts back, as if they had
+    /// never been reported: a caller that reports them in another form does so before
+    /// it ends the phase.
+    pub fn extract(&mut self, mut wanted: impl FnMut(&Diagnostic) -> bool) -> Vec<Diagnostic> {
+        let all = std::mem::take(&mut self.buffered);
+        let (out, kept): (Vec<_>, Vec<_>) = all.into_iter().partition(|d| wanted(d));
+        for d in &out {
+            self.seen.remove(&key(d));
+        }
+        self.buffered = kept;
+        self.phase_failed = self.any(|d| d.severity.fails());
+        self.failed = self.phase_failed;
+        out
+    }
+
     /// Empties the buffer, sorted by file, then position. Global positions grow
     /// from file to file, so the primary span's order is both. Diagnostics with no
     /// span come first, and equal spans keep the order they were emitted in.
@@ -79,4 +94,13 @@ impl DiagCtx {
         diags.sort_by_key(|diag| diag.primary.span);
         diags
     }
+}
+
+/// What makes two diagnostics one report of one mistake.
+fn key(diag: &Diagnostic) -> (Code, Span, String) {
+    let place = match diag.primary.span.is_dummy() {
+        true => diag.message.clone(),
+        false => String::new(),
+    };
+    (diag.code, diag.primary.span, place)
 }

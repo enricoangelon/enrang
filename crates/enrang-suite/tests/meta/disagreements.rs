@@ -507,6 +507,7 @@ const NAMED_IDS: &[&str] = &[
     "F12",
     "OQ25-order",
     "S2-22-copy",
+    "TW-03-writer",
     "R1",
     "ONE-PART-WRITABLE",
     "TK-02-reassign-break",
@@ -526,6 +527,7 @@ const NAMED_IDS: &[&str] = &[
     "FV-02-skip",
     "FV-02-move",
     "D20-core-3",
+    "TW-04-replaced",
     "FV-02-closure",
 ];
 

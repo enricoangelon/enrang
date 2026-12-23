@@ -1,3 +1,4 @@
+//! stdout: Dune
 const lab = new Labeler {};
 const title = "Dune";
 console.log(tag(&lab, &title));
