@@ -34,8 +34,8 @@ pub(crate) fn text() -> String {
     format!(
         "The Enrang command line, milestone {CURRENT_MILESTONE}.
 
-Enrang is being built: it checks, formats, runs and tests programs, in its VM, and it
-cannot yet compile one to native code.
+Enrang is being built: it checks, formats, runs and tests programs, and compiles them to
+native code for 64-bit Linux. It cannot yet build for Windows, 32-bit CPUs or kernels.
 
 Usage: {USAGE}
 

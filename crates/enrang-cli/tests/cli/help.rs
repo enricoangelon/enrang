@@ -1,10 +1,13 @@
 //! `--help` tells the truth about what works.
 
+use std::fs;
+
 use enrang_cli::{ALIASES, DEFERRED, LATER, WORKING};
 use enrang_diag::CURRENT_MILESTONE;
-use enrang_testkit::Harness;
+use enrang_target::all_targets;
+use enrang_testkit::{Harness, TempDir};
 
-use crate::support::inproc;
+use crate::support::{inproc, inproc_at};
 
 fn help() -> String {
     inproc(&["--help"]).stdout
@@ -27,11 +30,23 @@ pub fn register(h: &mut Harness) {
         || {
             let text = help();
             let cannot = text
-                .find("cannot yet compile one to native code")
+                .find("It cannot yet build for Windows, 32-bit CPUs or kernels.")
                 .expect("it says so");
             let commands = text.find("Commands that work").expect("it lists them");
             assert!(cannot < commands);
-            assert!(text.contains("it checks, formats, runs and tests programs"));
+            assert!(text.contains("compiles them to\nnative code for 64-bit Linux."));
+            // What it says is what `build` does: every other target is still to come.
+            let dir = TempDir::new("help-targets");
+            fs::write(dir.path().join("a.en"), "console.log(\"hi\");\n").expect("a program");
+            for target in all_targets().iter().filter(|name| !name.starts_with("vm")) {
+                let flag = format!("--target={target}");
+                let stderr = inproc_at(dir.path(), &["build", &flag, "a.en"], b"").stderr;
+                assert_eq!(
+                    stderr.contains("arrives with milestone"),
+                    *target != "x86_64-linux",
+                    "{flag}: {stderr}"
+                );
+            }
         },
     );
     h.case(
@@ -70,7 +85,8 @@ pub fn register(h: &mut Harness) {
             .expect("the heading")
             .to_owned();
         assert!(!heading.contains("EN1301"), "{heading}");
-        let later = inproc(&["build"]).stderr;
+        let later = inproc(&["dev"]).stderr;
+        assert!(later.contains("arrives with milestone"), "{later}");
         assert!(!later.contains("EN1301"), "{later}");
     });
     h.case("help/no alias is advertised as a command", || {
