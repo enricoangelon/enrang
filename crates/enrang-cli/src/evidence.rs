@@ -103,9 +103,6 @@ pub fn support_table(ledger: &str) -> Option<String> {
         let commit = r.commit.get(..12).unwrap_or(&r.commit);
         proofs += &format!("{class} at {level}{of}: {}, at commit {commit}\n", r.proof);
     }
-    if reached.is_empty() {
-        proofs = "No test run is recorded yet, so nothing is claimed.\n".to_owned();
-    }
     Some(format!(
         "Support evidence per CPU family. A class is printed only once it is reached.
 

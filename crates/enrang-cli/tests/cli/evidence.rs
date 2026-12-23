@@ -83,7 +83,6 @@ pub fn register(h: &mut Harness) {
         "evidence/no word in the table claims what no run did",
         || {
             let text = support_table("[]").expect("a ledger");
-            assert!(text.contains("\nNo test run is recorded yet, so nothing is claimed.\n"));
             let cells = table(&text).concat().join("\n");
             for claim in [
                 "reached", "achieved", "proven", "verified", "passed", "yes", "commit",
